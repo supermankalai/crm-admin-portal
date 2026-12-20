@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import { GymShell } from "@/components/layout/gym-shell";
 import { GYM_NAV } from "@/components/layout/nav-config";
@@ -26,13 +27,13 @@ export default async function GymLayout({ children, params }: Props) {
   return (
     <GymShell
       gym={{ slug: ctx.gym.slug, name: ctx.gym.name, brandColor: ctx.gym.brandColor, logoUrl: ctx.gym.logoFileId ? `/api/g/${ctx.gym.slug}/files/${ctx.gym.logoFileId}` : null }}
-      notifications={canSeeNotifications ? { href: `/g/${ctx.gym.slug}/notifications`, unread } : undefined}
+      notifications={canSeeNotifications ? { href: `${gymBase(ctx.gym.slug)}/notifications`, unread } : undefined}
       roleLabel={ctx.supportSessionId ? "Support (read-only)" : ROLE_LABELS[ctx.role]}
       user={{ name: ctx.user.name, email: ctx.user.email, isSuperAdmin: ctx.user.isSuperAdmin }}
       nav={GYM_NAV.filter((item) => ctx.permissions.has(item.permission) && (!item.feature || ctx.plan?.features[item.feature])).map((item) => ({
         label: item.label,
         icon: item.icon,
-        href: `/g/${ctx.gym.slug}/${item.path}`,
+        href: `${gymBase(ctx.gym.slug)}/${item.path}`,
       }))}
       gyms={gyms.map(({ gym, role }) => ({ slug: gym.slug, name: gym.name, brandColor: gym.brandColor, roleLabel: ROLE_LABELS[role] }))}
       banner={

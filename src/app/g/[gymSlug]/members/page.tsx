@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus, Search, Upload, UserCheck, UserMinus, Users, UserX } from "lucide-react";
@@ -33,7 +34,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
   const ownOnly = !hasPermission(ctx, "members.viewAll");
   const canCreate = hasPermission(ctx, "members.create") && ctx.access.writable && !ctx.supportSessionId;
   const canImport = hasPermission(ctx, "members.import") && ctx.access.writable && !ctx.supportSessionId;
-  const base = `/g/${ctx.gym.slug}/members`;
+  const base = `${gymBase(ctx.gym.slug)}/members`;
   const deletionRequests = await openDeletionRequestCount(ctx);
   const counts = await memberStatusCounts(ctx);
   const countTiles = [
@@ -51,7 +52,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
           <>
             {deletionRequests > 0 && (
               <Button asChild variant="outline">
-                <Link href={`/g/${ctx.gym.slug}/deletion-requests`}>
+                <Link href={`${gymBase(ctx.gym.slug)}/deletion-requests`}>
                   <UserX aria-hidden /> {deletionRequests === 1 ? "1 deletion request" : `${deletionRequests} deletion requests`}
                 </Link>
               </Button>

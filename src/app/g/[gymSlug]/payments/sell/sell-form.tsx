@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -71,7 +72,7 @@ export function SellForm({
         return void toast.error(r.error);
       }
       toast.success(`Membership sold — invoice INV-${String(r.data.invoiceNumber).padStart(6, "0")}.`);
-      router.push(`/g/${gymSlug}/invoices/${r.data.invoiceId}`);
+      router.push(`${gymBase(gymSlug)}/invoices/${r.data.invoiceId}`);
     })
   );
 

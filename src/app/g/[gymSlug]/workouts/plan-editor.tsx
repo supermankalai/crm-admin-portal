@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
@@ -37,7 +38,7 @@ export function PlanEditor({ gymSlug, planId, memberId, initial }: { gymSlug: st
         const r = await savePlanAction(gymSlug, { ...form.getValues(), planId, memberId: memberId ?? null });
         if (!r.ok) return void toast.error(r.error);
         toast.success("Plan saved.");
-        router.push(`/g/${gymSlug}/workouts/${r.data.planId}`);
+        router.push(`${gymBase(gymSlug)}/workouts/${r.data.planId}`);
         router.refresh();
       }),
     () => toast.error("Please check the highlighted fields.")

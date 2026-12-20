@@ -1,5 +1,6 @@
 "use client";
 
+import { gymUrl } from "@/lib/gym-url";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -105,7 +106,7 @@ function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
         <DropdownMenuLabel className="text-xs text-muted-foreground">Switch gym</DropdownMenuLabel>
         {gyms.map((g) => (
           <DropdownMenuItem key={g.slug} asChild>
-            <Link href={`/g/${g.slug}/dashboard`} className="flex items-center gap-2">
+            <Link href={gymUrl(g.slug, "/dashboard", "")} className="flex items-center gap-2">
               <GymMark color={g.brandColor} className="size-6 rounded-md [&_svg]:size-3" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{g.name}</span>

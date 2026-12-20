@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
@@ -42,7 +43,7 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
   const tz = ctx.gym.timezone;
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
   const now = new Date().getTime();
-  const base = `/g/${slug}/pt/sessions`;
+  const base = `${gymBase(slug)}/pt/sessions`;
   const qs = (f: string) => `${base}?${new URLSearchParams({ from: f, ...(sp.trainer ? { trainer: sp.trainer } : {}), ...(status ? { status } : {}) })}`;
 
   // Group by gym-local day.
@@ -144,7 +145,7 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
                           {localTime(s.startsAt, tz)}–{localTime(s.endsAt, tz)}
                         </TableCell>
                         <TableCell>
-                          <Link href={`/g/${slug}/pt/clients/${s.member.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                          <Link href={`${gymBase(slug)}/pt/clients/${s.member.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
                             {s.member.name}
                           </Link>
                         </TableCell>

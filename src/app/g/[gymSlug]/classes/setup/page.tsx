@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -20,7 +21,7 @@ export default async function ClassSetupPage({ params }: { params: Promise<{ gym
 
   return (
     <>
-      <Link href={`/g/${slug}/classes`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(slug)}/classes`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Timetable
       </Link>
       <PageHeader title="Class types & rooms" description="What you teach, and where." />

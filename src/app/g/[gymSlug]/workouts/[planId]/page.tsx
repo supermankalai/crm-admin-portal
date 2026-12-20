@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -27,7 +28,7 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
   });
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
   const { clients } = await trainerClients(ctx);
-  const base = `/g/${gymSlug}/workouts`;
+  const base = `${gymBase(gymSlug)}/workouts`;
 
   return (
     <>
@@ -39,7 +40,7 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
           <h1 className="text-2xl font-bold tracking-tight">{plan.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={PLAN_STATUS[plan.status].variant}>{PLAN_STATUS[plan.status].label}</Badge>
-            <span>{plan.member ? <>For <Link href={`/g/${gymSlug}/members/${plan.member.id}`} className="hover:underline">{plan.member.name}</Link></> : "Template"}</span>
+            <span>{plan.member ? <>For <Link href={`${gymBase(gymSlug)}/members/${plan.member.id}`} className="hover:underline">{plan.member.name}</Link></> : "Template"}</span>
             <span>· by {plan.trainer}</span>
           </div>
         </div>

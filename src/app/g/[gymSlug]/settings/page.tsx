@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -32,7 +33,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
   const tabs = TABS.filter((t) => t.key !== "devices" || biometricAvailable(ctx));
   const tab = tabs.find((t) => t.key === requested)?.key ?? "general";
   const settings = await getSettings(ctx);
-  const base = `/g/${ctx.gym.slug}/settings`;
+  const base = `${gymBase(ctx.gym.slug)}/settings`;
   const readOnly = !ctx.access.writable || !!ctx.supportSessionId;
   const plan = planLimitsOf(ctx);
   const activeLocations = settings.locations.filter((l) => l.isActive).length;
@@ -45,7 +46,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
         actions={
           hasPermission(ctx, "billing.manage") && (
             <Button asChild variant="outline">
-              <Link href={`/g/${ctx.gym.slug}/billing`}>
+              <Link href={`${gymBase(ctx.gym.slug)}/billing`}>
                 Plan &amp; billing <ArrowRight aria-hidden />
               </Link>
             </Button>

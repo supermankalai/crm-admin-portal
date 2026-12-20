@@ -1,10 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { routeGymHost } from "@/lib/gym-host";
 
 /**
  * Per-request CSP nonce. Authorization is NOT done here — every page, action and route
  * handler checks the session and tenant itself (see src/server/auth and src/server/tenant).
  */
 export function proxy(request: NextRequest) {
+  // Gym subdomains: <slug>.aatralx.com is served from the internal /g/<slug> routes.
+  const route = routeGymHost({
+    host: request.headers.get("host"),
+    pathname: request.nextUrl.pathname,
+    search: request.nextUrl.search,
+    domain: process.env.NEXT_PUBLIC_GYM_DOMAIN?.trim().toLowerCase() || null,
+    mainHost: mainHost(),
+    protocol: request.headers.get("x-forwarded-proto") === "http" ? "http:" : request.nextUrl.protocol,
+  });
+  if (route.kind === "redirect") return NextResponse.redirect(route.url, 308);
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
 
@@ -30,12 +42,24 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   // Used by the support-access audit trail to record which page was viewed.
-  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  requestHeaders.set("x-pathname", route.kind === "rewrite" ? route.pathname : request.nextUrl.pathname);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response =
+    route.kind === "rewrite"
+      ? NextResponse.rewrite(new URL(`${route.pathname}${request.nextUrl.search}`, request.url), { request: { headers: requestHeaders } })
+      : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
+}
+
+/** The main site's host name (login, signup, admin), from APP_URL. */
+function mainHost(): string {
+  try {
+    return new URL(process.env.APP_URL ?? "").hostname.toLowerCase();
+  } catch {
+    return "";
+  }
 }
 
 /** " wss://host https://host" for the configured LiveKit server, or "" when there is none. */

@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -49,7 +50,7 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
 
   return (
     <>
-      <Link href={`/g/${gymSlug}/pt/clients`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(gymSlug)}/pt/clients`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> PT clients
       </Link>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
@@ -60,7 +61,7 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
             <MemberStatusBadge status={d.member.status} />
             {d.member.membership && <span>{d.member.membership}</span>}
             {hasPermission(ctx, "members.viewAll") && (
-              <Link href={`/g/${gymSlug}/members/${d.member.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`${gymBase(gymSlug)}/members/${d.member.id}`} className="text-primary underline-offset-4 hover:underline">
                 Member profile
               </Link>
             )}
@@ -199,7 +200,7 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
           <CardContent className="grid gap-4">
             {d.workouts.plans.length === 0 ? (
               <p className="text-sm text-muted-foreground">No workout plan yet.{" "}
-                <Link href={`/g/${gymSlug}/workouts`} className="text-primary underline-offset-4 hover:underline">
+                <Link href={`${gymBase(gymSlug)}/workouts`} className="text-primary underline-offset-4 hover:underline">
                   Workout plans
                 </Link>
               </p>
@@ -207,7 +208,7 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
               <ul className="divide-y text-sm">
                 {d.workouts.plans.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
-                    <Link href={`/g/${gymSlug}/workouts/${p.id}`} className="text-primary underline-offset-4 hover:underline">
+                    <Link href={`${gymBase(gymSlug)}/workouts/${p.id}`} className="text-primary underline-offset-4 hover:underline">
                       {p.title}
                     </Link>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -26,7 +27,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
   const monday = weekStart(sp.week && isDateString(sp.week) ? sp.week : today);
   const { shifts, classes, pts } = await mySchedule(ctx, monday);
   const tz = ctx.gym.timezone;
-  const base = `/g/${ctx.gym.slug}/schedule`;
+  const base = `${gymBase(ctx.gym.slug)}/schedule`;
 
   return (
     <>
@@ -47,7 +48,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
         </Button>
         {ctx.staffId && (
           <Button asChild variant="ghost" className="ml-auto">
-            <Link href={`/g/${ctx.gym.slug}/staff/${ctx.staffId}`}>My profile</Link>
+            <Link href={`${gymBase(ctx.gym.slug)}/staff/${ctx.staffId}`}>My profile</Link>
           </Button>
         )}
       </div>
@@ -71,7 +72,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
                   ))}
                   {dayClasses.map((c) => (
                     <li key={c.id} className="flex flex-wrap items-center gap-2">
-                      <Link href={`/g/${ctx.gym.slug}/classes/${c.id}`} className={cn("flex items-center gap-2 hover:underline", c.status === "CANCELLED" && "line-through opacity-60")}>
+                      <Link href={`${gymBase(ctx.gym.slug)}/classes/${c.id}`} className={cn("flex items-center gap-2 hover:underline", c.status === "CANCELLED" && "line-through opacity-60")}>
                         <span className="size-2 rounded-full" style={{ backgroundColor: c.classType.color }} aria-hidden />
                         {localTime(c.startsAt, tz)} {c.classType.name} · {placeLabel(c.deliveryMode, c.room?.name)} · {c._count.bookings}/{c.capacity} booked
                       </Link>

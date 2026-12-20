@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { AlertTriangle, Clock } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -99,7 +100,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
                     {d.held.slice(0, 30).map((m) => (
                       <li key={m.pin}>
-                        <Link href={`/g/${gymSlug}/members/${m.memberId}`} className="underline-offset-4 hover:underline">
+                        <Link href={`${gymBase(gymSlug)}/members/${m.memberId}`} className="underline-offset-4 hover:underline">
                           {m.name}
                         </Link>
                       </li>
@@ -195,7 +196,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 <TableRow key={l.pin}>
                   <TableCell className="font-mono">{l.pin}</TableCell>
                   <TableCell>
-                    <Link href={`/g/${gymSlug}/members/${l.member.id}`} className="underline-offset-4 hover:underline">
+                    <Link href={`${gymBase(gymSlug)}/members/${l.member.id}`} className="underline-offset-4 hover:underline">
                       {l.member.firstName} {l.member.lastName}
                     </Link>{" "}
                     <span className="font-mono text-xs text-muted-foreground">{formatMemberNumber(l.member.memberNumber)}</span>

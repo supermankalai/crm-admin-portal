@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarCheck, IndianRupee, Megaphone, UserPlus, UserRoundCheck } from "lucide-react";
@@ -33,7 +34,7 @@ export default async function MarketingOverviewPage({ params, searchParams }: { 
   const canWrite = ctx.access.writable && !ctx.supportSessionId && hasPermission(ctx, "leads.manage");
   const canManage = hasPermission(ctx, "marketing.manage");
   const money = (minor: number | null) => (minor === null ? "—" : formatMoney(minor, ctx.gym.currency));
-  const lead = (id: string) => `/g/${slug}/marketing/leads/${id}`;
+  const lead = (id: string) => `${gymBase(slug)}/marketing/leads/${id}`;
   const adMoney = (minor: number | null) => (minor === null ? "—" : formatMoney(minor, meta.currency ?? ctx.gym.currency));
   const showMeta = meta.connected || meta.funnel.leads > 0 || meta.campaigns.length > 0;
   const showSpend = meta.spendMinor !== null;
@@ -150,7 +151,7 @@ export default async function MarketingOverviewPage({ params, searchParams }: { 
               {o.bySource.map((s) => (
                 <TableRow key={s.source}>
                   <TableCell>
-                    <Link href={`/g/${slug}/marketing/leads?view=list&source=${s.source}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                    <Link href={`${gymBase(slug)}/marketing/leads?view=list&source=${s.source}`} className="font-medium text-primary underline-offset-4 hover:underline">
                       {LEAD_SOURCE_LABELS[s.source]}
                     </Link>
                   </TableCell>

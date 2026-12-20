@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertCircle, CalendarCheck, Dumbbell, UserCheck, Users } from "lucide-react";
@@ -27,7 +28,7 @@ export default async function PtOverviewPage({ params }: { params: Promise<{ gym
   const slug = ctx.gym.slug;
   const tz = ctx.gym.timezone;
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
-  const client = (id: string) => `/g/${slug}/pt/clients/${id}`;
+  const client = (id: string) => `${gymBase(slug)}/pt/clients/${id}`;
   const w = o.totals.week;
 
   return (
@@ -134,7 +135,7 @@ export default async function PtOverviewPage({ params }: { params: Promise<{ gym
                 {o.trainers.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell>
-                      <Link href={`/g/${slug}/pt/clients?trainer=${t.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                      <Link href={`${gymBase(slug)}/pt/clients?trainer=${t.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
                         {t.name}
                       </Link>
                     </TableCell>

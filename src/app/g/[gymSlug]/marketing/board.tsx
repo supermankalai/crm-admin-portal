@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -69,7 +70,7 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
           {columns[stage].map((c) => (
             <Link
               key={c.id}
-              href={`/g/${gymSlug}/marketing/leads/${c.id}`}
+              href={`${gymBase(gymSlug)}/marketing/leads/${c.id}`}
               draggable={canMove}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = "move";

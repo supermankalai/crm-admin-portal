@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -71,7 +72,7 @@ export default async function LeadFormsPage({ params }: { params: Promise<{ gymS
             {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL */}
             <img src={qr} alt={`QR code for ${base}`} width={160} height={160} className="rounded-lg border bg-white p-1" />
             <Button asChild variant="outline">
-              <Link href={`/g/${slug}/marketing/poster`} target="_blank">
+              <Link href={`${gymBase(slug)}/marketing/poster`} target="_blank">
                 <Printer aria-hidden /> Print poster
               </Link>
             </Button>

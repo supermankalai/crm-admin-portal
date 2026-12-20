@@ -1,4 +1,4 @@
-/** Gym URL slugs: /g/<slug>/… */
+/** Gym URL slugs: <slug>.aatralx.com, internally /g/<slug>/… */
 
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 
@@ -7,6 +7,9 @@ export const RESERVED_SLUGS = new Set([
   "admin", "api", "app", "auth", "billing", "dashboard", "g", "help", "login", "logout", "new",
   "platform", "pricing", "select-gym", "settings", "signup", "static", "status", "support", "www",
   "fitcrm", "gympilot", "root", "system",
+  // Gyms are also served at <slug>.aatralx.com: keep mail, DNS and company names free.
+  "mail", "webmail", "email", "smtp", "imap", "pop", "mx", "ftp", "ns1", "ns2", "autodiscover", "autoconfig",
+  "cdn", "assets", "media", "blog", "docs", "careers", "shop", "aatralx",
 ]);
 
 export function slugify(name: string): string {

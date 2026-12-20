@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessDenied } from "@/components/access-denied";
@@ -46,7 +47,7 @@ export default async function StaffPage({ params }: { params: Promise<{ gymSlug:
             {staff.map((s) => (
               <TableRow key={s.id}>
                 <TableCell>
-                  <Link href={`/g/${ctx.gym.slug}/staff/${s.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                  <Link href={`${gymBase(ctx.gym.slug)}/staff/${s.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
                     {s.user.name}
                   </Link>
                   {s.title && <span className="block text-xs text-muted-foreground">{s.title}</span>}
@@ -62,7 +63,7 @@ export default async function StaffPage({ params }: { params: Promise<{ gymSlug:
                   {s.role !== "TRAINER" ? (
                     "—"
                   ) : canInvite ? (
-                    <Link href={`/g/${ctx.gym.slug}/staff/${s.id}#clients`} className="text-primary underline-offset-4 hover:underline">
+                    <Link href={`${gymBase(ctx.gym.slug)}/staff/${s.id}#clients`} className="text-primary underline-offset-4 hover:underline">
                       {s._count.clients} · Assign clients
                     </Link>
                   ) : (

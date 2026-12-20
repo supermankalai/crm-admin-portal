@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -76,7 +77,7 @@ export function RemoveStaffButton({ gymSlug, staffId, name }: { gymSlug: string;
           return false;
         }
         toast.success(r.data.futureClasses ? `${name} removed. ${r.data.futureClasses} upcoming class(es) need a new trainer.` : `${name} removed.`);
-        router.push(`/g/${gymSlug}/staff`);
+        router.push(`${gymBase(gymSlug)}/staff`);
         return true;
       }}
     />

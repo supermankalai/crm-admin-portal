@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UserPlus } from "lucide-react";
@@ -52,7 +53,7 @@ export function AssignPlan({ gymSlug, planId, clients }: { gymSlug: string; plan
       if (!r.ok) return void toast.error(r.error);
       toast.success("Plan given to the client.");
       setOpen(false);
-      router.push(`/g/${gymSlug}/workouts/${r.data.planId}`);
+      router.push(`${gymBase(gymSlug)}/workouts/${r.data.planId}`);
     });
   return (
     <>

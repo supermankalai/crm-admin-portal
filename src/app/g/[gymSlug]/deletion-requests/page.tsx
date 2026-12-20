@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, UserX } from "lucide-react";
@@ -25,7 +26,7 @@ export default async function DeletionRequestsPage({ params }: { params: Promise
 
   return (
     <>
-      <Link href={`/g/${ctx.gym.slug}/members`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(ctx.gym.slug)}/members`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Members
       </Link>
       <PageHeader title="Deletion requests" description="Members can ask, from the app, for their account and personal data to be deleted. Please handle each request promptly." />
@@ -44,7 +45,7 @@ export default async function DeletionRequestsPage({ params }: { params: Promise
                       {r.status === "COMPLETED" ? (
                         r.member.name
                       ) : (
-                        <Link href={`/g/${ctx.gym.slug}/members/${r.member.id}`} className="hover:underline">
+                        <Link href={`${gymBase(ctx.gym.slug)}/members/${r.member.id}`} className="hover:underline">
                           {r.member.name}
                         </Link>
                       )}{" "}

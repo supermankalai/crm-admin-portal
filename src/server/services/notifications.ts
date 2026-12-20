@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import "server-only";
 import { logger } from "@/server/logger";
 import { generateGymNotifications } from "@/server/notifications";
@@ -77,7 +78,7 @@ export async function markAllNotificationsRead(ctx: TenantContext) {
 
 /** Where a notification leads, if the user may open it. */
 async function entityHref(tx: Parameters<Parameters<typeof inTenant>[1]>[0], ctx: TenantContext, entityType: string | null, entityId: string | null): Promise<string | null> {
-  const base = `/g/${ctx.gym.slug}`;
+  const base = gymBase(ctx.gym.slug);
   if (entityType === "Membership" && entityId && ctx.permissions.has("members.view")) {
     const ms = await tx.membership.findUnique({ where: { id: entityId }, select: { memberId: true } });
     return ms ? `${base}/members/${ms.memberId}` : null;

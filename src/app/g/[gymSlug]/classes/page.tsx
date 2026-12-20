@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Settings2 } from "lucide-react";
@@ -32,7 +33,7 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
   const own = ownSessionsOnly(ctx);
   const [sessions, setup] = await Promise.all([listWeek(ctx, monday, { trainerId: own ? undefined : sp.trainer || undefined, locationId: sp.location || undefined }), listClassSetup(ctx)]);
   const days = weekDays(monday);
-  const base = `/g/${ctx.gym.slug}/classes`;
+  const base = `${gymBase(ctx.gym.slug)}/classes`;
   const q = (week: string) => `${base}?week=${week}${sp.trainer ? `&trainer=${sp.trainer}` : ""}${sp.location ? `&location=${sp.location}` : ""}`;
   const canManage = hasPermission(ctx, "classes.manage") && ctx.access.writable && !ctx.supportSessionId;
   const tz = ctx.gym.timezone;

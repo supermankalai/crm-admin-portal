@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessDenied } from "@/components/access-denied";
@@ -151,7 +152,7 @@ async function ListView({ ctxSlug, filters, page, tz, qs, ctx }: { ctxSlug: stri
           {r.rows.map((l) => (
             <TableRow key={l.id}>
               <TableCell>
-                <Link href={`/g/${ctxSlug}/marketing/leads/${l.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                <Link href={`${gymBase(ctxSlug)}/marketing/leads/${l.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
                   {l.name}
                 </Link>
               </TableCell>

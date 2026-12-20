@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Dumbbell, Plus } from "lucide-react";
@@ -27,7 +28,7 @@ export default async function WorkoutsPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   const status = (STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as Status) : undefined;
   const { plans, trainers } = await listGymPlans(ctx, { status, trainerId: sp.trainer || undefined });
-  const base = `/g/${ctx.gym.slug}/workouts`;
+  const base = `${gymBase(ctx.gym.slug)}/workouts`;
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
   const qs = (s?: string) => `${base}?${new URLSearchParams({ ...(s ? { status: s } : {}), ...(sp.trainer ? { trainer: sp.trainer } : {}) })}`;
 

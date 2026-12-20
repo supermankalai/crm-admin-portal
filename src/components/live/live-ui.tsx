@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +38,7 @@ export function JoinCallButton({ gymSlug, kind, sessionId, startsAt, endsAt, tim
   }
   return (
     <Button size={size} asChild>
-      <Link href={`/g/${gymSlug}/live/${kind}/${sessionId}`}>
+      <Link href={`${gymBase(gymSlug)}/live/${kind}/${sessionId}`}>
         <Video aria-hidden /> Join call
       </Link>
     </Button>

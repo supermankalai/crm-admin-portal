@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, type FieldErrors } from "react-hook-form";
@@ -66,7 +67,7 @@ export function MemberForm({ gymSlug, mode, defaults, canManageBilling }: { gymS
       }
       const id = mode.kind === "create" ? (result.data as { id: string }).id : mode.memberId;
       toast.success(mode.kind === "create" ? "Member added." : "Changes saved.");
-      router.push(`/g/${gymSlug}/members/${id}`);
+      router.push(`${gymBase(gymSlug)}/members/${id}`);
       router.refresh();
     })
   );

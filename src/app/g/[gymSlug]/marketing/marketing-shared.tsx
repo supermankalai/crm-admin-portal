@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { LinkTabs } from "@/components/link-tabs";
@@ -9,7 +10,7 @@ import type { TenantContext } from "@/server/tenant/types";
 /** Pieces shared by the marketing pages (server components; no client state). */
 
 export function MarketingTabs({ slug, active, canManage }: { slug: string; active: "overview" | "leads" | "forms" | "meta"; canManage: boolean }) {
-  const base = `/g/${slug}/marketing`;
+  const base = `${gymBase(slug)}/marketing`;
   return (
     <div className="mb-4">
       <LinkTabs
@@ -50,7 +51,7 @@ export function NotInPlan({ slug, canManageBilling }: { slug: string; canManageB
       <h1 className="text-xl font-semibold">Marketing &amp; leads isn&apos;t in your plan</h1>
       <p className="mt-2 text-sm text-muted-foreground">Track enquiries, free trials and who joined from which ad.</p>
       {canManageBilling && (
-        <a href={`/g/${slug}/billing`} className="mt-4 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">
+        <a href={`${gymBase(slug)}/billing`} className="mt-4 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">
           See plans
         </a>
       )}
@@ -68,7 +69,7 @@ export function MetaBanner({ slug, status, reason, hideLink = false }: { slug: s
         <strong>Meta needs reconnecting.</strong> Leads from Facebook and Instagram are paused{reason ? ` (${reason})` : ""}. They&apos;ll come in once you reconnect.
       </span>
       {!hideLink && (
-        <Link href={`/g/${slug}/marketing/meta`} className="font-medium underline underline-offset-4">
+        <Link href={`${gymBase(slug)}/marketing/meta`} className="font-medium underline underline-offset-4">
           Reconnect
         </Link>
       )}

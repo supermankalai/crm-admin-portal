@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CreditCard, FileText, Plus } from "lucide-react";
@@ -38,7 +39,7 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
   if (!hasPermission(ctx, "payments.view")) return <AccessDenied what="payments" />;
   const sp = await searchParams;
   const view = sp.view === "invoices" ? "invoices" : "payments";
-  const base = `/g/${ctx.gym.slug}/payments`;
+  const base = `${gymBase(ctx.gym.slug)}/payments`;
   const money = (v: number) => formatMoney(v, ctx.gym.currency);
   const canSell = hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId;
   const tz = ctx.gym.timezone;
@@ -132,14 +133,14 @@ async function PaymentsView({ ctx, sp, money, tz, base }: { ctx: TenantContext; 
                     <span className="block text-muted-foreground">by {p.recordedBy}</span>
                   </TableCell>
                   <TableCell>
-                    <Link href={`/g/${ctxSlug}/members/${p.member.id}`} className="font-medium hover:underline">
+                    <Link href={`${gymBase(ctxSlug)}/members/${p.member.id}`} className="font-medium hover:underline">
                       {p.memberName}
                     </Link>
                     <span className="block font-mono text-xs text-muted-foreground">{p.memberNumber}</span>
                   </TableCell>
                   <TableCell className="text-xs">
                     {p.invoice ? (
-                      <Link href={`/g/${ctxSlug}/invoices/${p.invoice.id}`} className="hover:underline">
+                      <Link href={`${gymBase(ctxSlug)}/invoices/${p.invoice.id}`} className="hover:underline">
                         <span className="font-mono">{formatInvoiceNumber(p.invoice.number)}</span>
                         <span className="block text-muted-foreground">{p.invoice.description}</span>
                       </Link>
@@ -209,13 +210,13 @@ async function InvoicesView({ ctx, sp, money, base }: { ctx: TenantContext; sp: 
             {result.rows.map((i) => (
               <TableRow key={i.id}>
                 <TableCell>
-                  <Link href={`/g/${ctxSlug}/invoices/${i.id}`} className="font-mono font-medium hover:underline">
+                  <Link href={`${gymBase(ctxSlug)}/invoices/${i.id}`} className="font-mono font-medium hover:underline">
                     {formatInvoiceNumber(i.number)}
                   </Link>
                   <span className="block text-xs text-muted-foreground">{i.description}</span>
                 </TableCell>
                 <TableCell>
-                  <Link href={`/g/${ctxSlug}/members/${i.member.id}`} className="hover:underline">
+                  <Link href={`${gymBase(ctxSlug)}/members/${i.member.id}`} className="hover:underline">
                     {i.memberName}
                   </Link>
                   <span className="block font-mono text-xs text-muted-foreground">{i.memberNumber}</span>

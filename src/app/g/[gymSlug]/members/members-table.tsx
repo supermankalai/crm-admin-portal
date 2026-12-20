@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useMemo } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -30,7 +31,7 @@ export function MembersTable({ rows, gymSlug, timeZone }: { rows: MemberRow[]; g
       {
         header: "Member",
         cell: ({ row }) => (
-          <Link href={`/g/${gymSlug}/members/${row.original.id}`} className="group flex items-center gap-3">
+          <Link href={`${gymBase(gymSlug)}/members/${row.original.id}`} className="group flex items-center gap-3">
             <MemberAvatar name={row.original.name} gymSlug={gymSlug} photoFileId={row.original.photoFileId} size="sm" />
             <span>
               <span className="block font-medium group-hover:underline">{row.original.name}</span>

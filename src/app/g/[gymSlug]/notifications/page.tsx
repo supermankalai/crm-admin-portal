@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Info, Megaphone, UserX, Users, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
@@ -51,7 +52,7 @@ export default async function NotificationsPage({ params, searchParams }: { para
   const unreadOnly = sp.view !== "all";
   await refreshNotifications(ctx);
   const result = await listNotifications(ctx, { unreadOnly, page: Number(sp.page) || 1 });
-  const base = `/g/${ctx.gym.slug}/notifications`;
+  const base = `${gymBase(ctx.gym.slug)}/notifications`;
   const canWrite = !ctx.supportSessionId; // marking read works in read-only gyms too
 
   return (

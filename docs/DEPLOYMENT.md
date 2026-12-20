@@ -124,6 +124,8 @@ Then create `/srv/fitcrm/app/.env` with `nano .env`. The `CHANGE_ME` values come
 ```ini
 NODE_ENV=production
 APP_URL=https://gympilot.aatralx.com
+# Gym pages at <gym>.aatralx.com (see "Gym subdomains"); leave out to keep /g/<gym>/ paths.
+NEXT_PUBLIC_GYM_DOMAIN=aatralx.com
 
 MIGRATION_DATABASE_URL=postgresql://postgres:POSTGRES_PASSWORD_FROM_STEP_3@localhost:5432/gym_saas?schema=gym-admin-portal
 DATABASE_URL=postgresql://gym_app:APP_DB_PASSWORD@localhost:5432/gym_saas?schema=gym-admin-portal
@@ -292,6 +294,32 @@ Then make new builds with EAS (`npx eas-cli build --profile production`). See mo
 When the biometric attendance feature is deployed, set each device's **Cloud/ADMS server** to
 `gympilot.aatralx.com`, port **80**. Nginx passes `/iclock/*` over plain HTTP, because most device
 firmware can't use HTTPS. Everything else is redirected to HTTPS.
+
+## Gym subdomains (`<gym>.aatralx.com`)
+
+Each gym is served from its own address, e.g. `https://runandfit.aatralx.com/marketing`, while
+`gympilot.aatralx.com` keeps login, signup, admin, the legal pages, `/api` and `/iclock`. Old
+`/g/<gym>/…` links redirect to the gym's address. Design:
+`docs/superpowers/specs/2026-12-20-gym-subdomains-design.md`.
+
+1. **DNS.** A wildcard record `*` → the server's IP. A wildcard certificate needs a DNS challenge,
+   so the domain's DNS must be at a provider certbot can drive (aatralx.com uses Cloudflare, all
+   records "DNS only").
+2. **Certificate.** Put a Cloudflare API token (template *Edit zone DNS*, this zone only) in
+   `/root/.secrets/cloudflare.ini` as `dns_cloudflare_api_token = …`, `chmod 600`, then:
+   ```bash
+   sudo apt -y install python3-certbot-dns-cloudflare
+   sudo certbot certonly --dns-cloudflare --dns-cloudflare-credentials /root/.secrets/cloudflare.ini \
+     --cert-name gym-wildcard -d "*.aatralx.com" -d aatralx.com --agree-tos -n
+   printf '#!/bin/sh\nnginx -t -q && systemctl reload nginx\n' | sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+   sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+   ```
+3. **Nginx.** Install `deploy/nginx/fitcrm.conf` with both replacements (see its first lines); it
+   adds a `*.aatralx.com` block. The company site's exact names keep their own block.
+4. **Settings.** Add `NEXT_PUBLIC_GYM_DOMAIN=aatralx.com` to `.env`, then deploy: the value is
+   built into the pages, so a restart alone is not enough. Everyone signs in again once, because
+   the sign-in cookie now covers `.aatralx.com`.
+5. **Meta.** In the Meta app's *App settings → Basic → App domains*, use `aatralx.com`.
 
 ## Meta lead ads (marketing part 2)
 

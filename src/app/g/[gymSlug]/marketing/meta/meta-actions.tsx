@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Search, Unplug } from "lucide-react";
@@ -143,7 +144,7 @@ export function ConfirmConnectionForm({ gymSlug, choices, gymCurrency }: { gymSl
           const r = await saveMetaConnectionAction(gymSlug, { pageId, adAccountId: adAccountId || null, datasetId: adAccountId && datasetId ? datasetId : null });
           if (!r.ok) return void toast.error(r.error);
           toast.success("Connected. New lead-ad leads will arrive on your board.");
-          router.push(`/g/${gymSlug}/marketing/meta`);
+          router.push(`${gymBase(gymSlug)}/marketing/meta`);
           router.refresh();
         });
       }}

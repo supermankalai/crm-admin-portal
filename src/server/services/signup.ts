@@ -1,3 +1,4 @@
+import { gymUrl } from "@/lib/gym-url";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { recordPlatformAudit } from "@/server/audit/platform-audit";
@@ -156,7 +157,7 @@ function emailWelcome(to: string, name: string, gymName: string, slug: string) {
       "Your 14-day free trial has started. A few things to do first:",
       "1. Add your membership plans and prices.  2. Import or add your members.  3. Invite your staff (front desk, trainers).  4. Set your opening hours and classes.",
     ],
-    button: { label: "Open your dashboard", url: `${appUrl()}/g/${slug}/dashboard` },
+    button: { label: "Open your dashboard", url: gymUrl(slug, "/dashboard", appUrl()) },
     note: "Questions or want a walkthrough? Just reply to this email.",
   });
 }

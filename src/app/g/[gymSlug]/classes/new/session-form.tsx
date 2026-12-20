@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -48,7 +49,7 @@ export function SessionForm({ gymSlug, setup, today, canScheduleOnline = false }
                 return void toast.error(r.error);
               }
               toast.success(r.data.created === 1 ? "Class scheduled." : `${r.data.created} classes scheduled.`);
-              router.push(`/g/${gymSlug}/classes?week=${form.getValues("date")}`);
+              router.push(`${gymBase(gymSlug)}/classes?week=${form.getValues("date")}`);
             })
           )}
         >

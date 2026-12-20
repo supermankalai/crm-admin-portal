@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessDenied } from "@/components/access-denied";
@@ -33,7 +34,7 @@ export default async function NewSessionPage({ params }: { params: Promise<{ gym
             description="You need at least one class type, one room and one trainer."
             action={
               <Button asChild>
-                <Link href={`/g/${ctx.gym.slug}/classes/setup`}>Class types &amp; rooms</Link>
+                <Link href={`${gymBase(ctx.gym.slug)}/classes/setup`}>Class types &amp; rooms</Link>
               </Button>
             }
           />

@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -15,7 +16,7 @@ export default async function NewPlanPage({ params }: { params: Promise<{ gymSlu
   if (!hasPermission(ctx, "workouts.manage") || !ctx.access.writable || ctx.supportSessionId) return <AccessDenied what="new workout plans" />;
   return (
     <>
-      <Link href={`/g/${ctx.gym.slug}/workouts`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(ctx.gym.slug)}/workouts`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Workout plans
       </Link>
       <PageHeader title="New template" description="Write it once, then give a copy to any of your clients." />

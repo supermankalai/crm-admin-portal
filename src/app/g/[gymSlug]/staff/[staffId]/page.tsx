@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -37,7 +38,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ g
   return (
     <>
       {hasPermission(ctx, "staff.view") && (
-        <Link href={`/g/${gymSlug}/staff`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link href={`${gymBase(gymSlug)}/staff`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Staff
         </Link>
       )}
@@ -90,7 +91,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ g
                 <ul className="grid gap-1.5 text-sm">
                   {profile.upcoming.map((c) => (
                     <li key={c.id}>
-                      <Link href={`/g/${gymSlug}/classes/${c.id}`} className="flex items-center gap-2 hover:underline">
+                      <Link href={`${gymBase(gymSlug)}/classes/${c.id}`} className="flex items-center gap-2 hover:underline">
                         <span className="size-2 rounded-full" style={{ backgroundColor: c.classType.color }} aria-hidden />
                         {when.format(c.startsAt)} {localTime(c.startsAt, tz)} · {c.classType.name} · {c.room?.name ?? "Online"}
                       </Link>
@@ -113,7 +114,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ g
                   <ul className="divide-y">
                     {profile.clients.map((m) => (
                       <li key={m.id} className="flex items-center gap-2 py-1.5 text-sm">
-                        <Link href={`/g/${gymSlug}/pt/clients/${m.id}`} className="flex-1 hover:underline">
+                        <Link href={`${gymBase(gymSlug)}/pt/clients/${m.id}`} className="flex-1 hover:underline">
                           {m.firstName} {m.lastName} <span className="font-mono text-xs text-muted-foreground">{formatMemberNumber(m.memberNumber)}</span>
                         </Link>
                         {writable && isManager && <UnassignClient gymSlug={gymSlug} staffId={staff.id} memberId={m.id} name={`${m.firstName} ${m.lastName}`} />}

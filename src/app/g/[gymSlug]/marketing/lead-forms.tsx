@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -138,7 +139,7 @@ export function LeadDialog({
                 d.close();
                 if (!editing) {
                   form.reset();
-                  router.push(`/g/${gymSlug}/marketing/leads/${r.data.leadId}`);
+                  router.push(`${gymBase(gymSlug)}/marketing/leads/${r.data.leadId}`);
                 } else router.refresh();
               })
             )}
@@ -670,7 +671,7 @@ export function DeleteLeadDialog({ gymSlug, leadId, hasProspect }: { gymSlug: st
                   if (!report(await deleteLeadAction(gymSlug, { leadId, deleteProspect: hasProspect && alsoProspect }))) return;
                   toast.success("Lead deleted.");
                   d.close();
-                  router.push(`/g/${gymSlug}/marketing/leads`);
+                  router.push(`${gymBase(gymSlug)}/marketing/leads`);
                 })
               }
             >

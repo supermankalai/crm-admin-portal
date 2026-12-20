@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -55,7 +56,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
 
   return (
     <>
-      <Link href={`/g/${slug}/marketing/leads`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(slug)}/marketing/leads`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Leads
       </Link>
       <PageHeader
@@ -121,7 +122,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
           )}
           {canSell && (
             <Button asChild size="sm">
-              <Link href={`/g/${slug}/payments/sell?memberId=${lead.member!.id}`}>Sell membership</Link>
+              <Link href={`${gymBase(slug)}/payments/sell?memberId=${lead.member!.id}`}>Sell membership</Link>
             </Button>
           )}
           <StageMenu gymSlug={slug} leadId={lead.id} stage={lead.stage} />
@@ -185,14 +186,14 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
               {lead.interestedPlan && <Row label="Interested in">{lead.interestedPlan.name}</Row>}
               {lead.referredBy && (
                 <Row label="Referred by">
-                  <Link href={`/g/${slug}/members/${lead.referredBy.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={`${gymBase(slug)}/members/${lead.referredBy.id}`} className="text-primary underline-offset-4 hover:underline">
                     {lead.referredBy.name}
                   </Link>
                 </Row>
               )}
               {lead.member && (
                 <Row label={lead.member.prospect ? "Trial visitor" : "Member"}>
-                  <Link href={`/g/${slug}/members/${lead.member.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={`${gymBase(slug)}/members/${lead.member.id}`} className="text-primary underline-offset-4 hover:underline">
                     {lead.member.name} (#{lead.member.memberNumber})
                   </Link>
                 </Row>

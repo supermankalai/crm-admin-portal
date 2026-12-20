@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Activity, CalendarClock, IndianRupee, ScanLine, UserPlus, Users } from "lucide-react";
@@ -38,7 +39,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ gymS
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {d.myClients !== null ? (
-          <StatTile label="My clients" value={d.myClients} icon={<Users />} hint={<Link href={`/g/${slug}/members`} className="underline-offset-4 hover:underline">View clients</Link>} />
+          <StatTile label="My clients" value={d.myClients} icon={<Users />} hint={<Link href={`${gymBase(slug)}/members`} className="underline-offset-4 hover:underline">View clients</Link>} />
         ) : (
           <StatTile label="Active members" value={d.activeMembers.toLocaleString("en-IN")} icon={<Users />} hint="With a membership covering today" />
         )}
@@ -98,7 +99,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ gymS
                   const days = diffDays(d.today, e.endDate);
                   return (
                     <li key={e.membershipId}>
-                      <Link href={`/g/${slug}/members/${e.memberId}`} className="flex items-center justify-between gap-3 rounded-md border p-2.5 text-sm hover:bg-accent">
+                      <Link href={`${gymBase(slug)}/members/${e.memberId}`} className="flex items-center justify-between gap-3 rounded-md border p-2.5 text-sm hover:bg-accent">
                         <span className="min-w-0">
                           <span className="block truncate font-medium">{e.name}</span>
                           <span className="block text-xs text-muted-foreground">{e.plan}</span>
@@ -111,7 +112,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ gymS
                 {d.expiring.length > 8 && (
                   <li>
                     <Button asChild variant="link" className="px-0">
-                      <Link href={`/g/${slug}/members?status=active`}>and {d.expiring.length - 8} more…</Link>
+                      <Link href={`${gymBase(slug)}/members?status=active`}>and {d.expiring.length - 8} more…</Link>
                     </Button>
                   </li>
                 )}

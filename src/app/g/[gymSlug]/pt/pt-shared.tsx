@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { LinkTabs } from "@/components/link-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { PACKAGE_STATE_LABELS, PT_GOAL_LABELS, type PackageState, type PtGoal } 
 /** Pieces shared by the PT module's pages (server components; no client state). */
 
 export function PtTabs({ slug, active }: { slug: string; active: "overview" | "clients" | "sessions" | "packages" }) {
-  const base = `/g/${slug}/pt`;
+  const base = `${gymBase(slug)}/pt`;
   return (
     <div className="mb-4">
       <LinkTabs
@@ -87,7 +88,7 @@ export function MemberPackagesList({ packages, slug, showInvoices }: { packages:
             {p.trainer ? ` · with ${p.trainer.name}` : " · any trainer"}
             {" · "}
             {showInvoices ? (
-              <Link href={`/g/${slug}/invoices/${p.invoice.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`${gymBase(slug)}/invoices/${p.invoice.id}`} className="text-primary underline-offset-4 hover:underline">
                 {formatInvoiceNumber(p.invoice.number)}
               </Link>
             ) : (

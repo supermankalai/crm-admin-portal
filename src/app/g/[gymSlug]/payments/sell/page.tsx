@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessDenied } from "@/components/access-denied";
@@ -44,7 +45,7 @@ export default async function SellMembershipPage({ params, searchParams }: { par
             action={
               hasPermission(ctx, "plans.manage") && (
                 <Button asChild>
-                  <Link href={`/g/${ctx.gym.slug}/plans`}>Membership plans</Link>
+                  <Link href={`${gymBase(ctx.gym.slug)}/plans`}>Membership plans</Link>
                 </Button>
               )
             }

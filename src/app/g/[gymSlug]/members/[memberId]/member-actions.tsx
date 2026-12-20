@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useRef, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -59,7 +60,7 @@ export function MemberActions({
       )}
       {canEdit && (
         <Button asChild variant="outline">
-          <Link href={`/g/${gymSlug}/members/${memberId}/edit`}>
+          <Link href={`${gymBase(gymSlug)}/members/${memberId}/edit`}>
             <Pencil aria-hidden /> Edit
           </Link>
         </Button>
@@ -81,7 +82,7 @@ export function MemberActions({
               return false;
             }
             toast.success(`${memberName} was deleted.`);
-            router.push(`/g/${gymSlug}/members`);
+            router.push(`${gymBase(gymSlug)}/members`);
             return true;
           }}
         />

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { sharedCookieDomain } from "@/lib/gym-url";
 import { AppError } from "@/server/errors";
 import { publicUrl } from "@/server/http/public-url";
 import { logger } from "@/server/logger";
@@ -23,6 +24,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/api/meta",
+      // Set on a gym subdomain, read by the callback on the main site.
+      domain: sharedCookieDomain(),
       maxAge: META_STATE_MAX_AGE,
     });
     return res;

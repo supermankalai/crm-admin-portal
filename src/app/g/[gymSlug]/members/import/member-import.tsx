@@ -1,5 +1,6 @@
 "use client";
 
+import { gymBase } from "@/lib/gym-url";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -130,7 +131,7 @@ export function MemberImport({ gymSlug, remaining }: { gymSlug: string; remainin
           )}
           <div className="flex flex-wrap gap-2">
             <Button asChild>
-              <Link href={`/g/${gymSlug}/members`}>Go to members</Link>
+              <Link href={`${gymBase(gymSlug)}/members`}>Go to members</Link>
             </Button>
             <Button variant="outline" onClick={reset}>
               Import another file

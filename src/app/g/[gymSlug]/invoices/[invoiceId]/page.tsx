@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,7 +40,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href={`/g/${gymSlug}/payments?view=invoices`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link href={`${gymBase(gymSlug)}/payments?view=invoices`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Invoices
         </Link>
         <div className="flex flex-wrap gap-2">
@@ -73,7 +74,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
           <div className="grid gap-4 text-sm sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground">Billed to</p>
-              <Link href={`/g/${gymSlug}/members/${invoice.member.id}`} className="font-medium hover:underline print:no-underline">
+              <Link href={`${gymBase(gymSlug)}/members/${invoice.member.id}`} className="font-medium hover:underline print:no-underline">
                 {invoice.member.firstName} {invoice.member.lastName}
               </Link>
               <p className="font-mono text-xs">{formatMemberNumber(invoice.member.memberNumber)}</p>

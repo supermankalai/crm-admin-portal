@@ -5,6 +5,7 @@ import { loginSchema } from "@/lib/validation/auth";
 import { recordPlatformAudit, recordPlatformAuditStandalone } from "@/server/audit/platform-audit";
 import { withAnonymous, withUser } from "@/server/db/context";
 import { getEnv } from "@/server/env";
+import { sharedCookieDomain } from "@/lib/gym-url";
 import { logger } from "@/server/logger";
 import { enforce, hashIdentifier, RATE_LIMITS, RateLimitError, reset } from "@/server/security/rate-limit";
 import { metaFromHeaders } from "@/server/security/request-meta";
@@ -28,6 +29,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS, updateAge: 60 * 60 },
   // Auth.js sets HttpOnly + SameSite=Lax cookies, and Secure + __Secure- prefix on HTTPS.
   useSecureCookies: getEnv().APP_URL.startsWith("https://"),
+  // Gym subdomains (<slug>.aatralx.com): one sign-in for the main site and every gym.
+  ...(sharedCookieDomain() ? { cookies: { sessionToken: { options: { domain: sharedCookieDomain() } } } } : {}),
   pages: { signIn: "/login", error: "/login" },
   logger: {
     error: (error) => {

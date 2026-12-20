@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -74,7 +75,7 @@ export default async function MemberProfilePage({
   const requested = (await searchParams).tab as Tab | undefined;
   const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : true));
   const tab: Tab = requested && available.includes(requested) ? requested : "overview";
-  const base = `/g/${gymSlug}/members/${memberId}`;
+  const base = `${gymBase(gymSlug)}/members/${memberId}`;
   const current = profile.memberships.find((m) => m.state === "active" || m.state === "frozen");
   const tz = ctx.gym.timezone;
   const app = ctx.plan?.features.memberApp ? await memberAppStatus(ctx, member.id) : null;
@@ -90,7 +91,7 @@ export default async function MemberProfilePage({
 
   return (
     <>
-      <Link href={`/g/${gymSlug}/members`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(gymSlug)}/members`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Members
       </Link>
 
@@ -111,7 +112,7 @@ export default async function MemberProfilePage({
         </div>
         {writable && hasPermission(ctx, "payments.record") && (
           <Button asChild>
-            <Link href={`/g/${gymSlug}/payments/sell?memberId=${member.id}`}>{current ? "Renew membership" : "Sell membership"}</Link>
+            <Link href={`${gymBase(gymSlug)}/payments/sell?memberId=${member.id}`}>{current ? "Renew membership" : "Sell membership"}</Link>
           </Button>
         )}
         {writable && (
@@ -198,7 +199,7 @@ export default async function MemberProfilePage({
                   <Detail label="Trainer">
                     {profile.trainers.length ? profile.trainers.map((t) => t.name).join(", ") : "None"}
                     {hasPermission(ctx, "workouts.manage") && (profile.trainers.length > 0 || hasPermission(ctx, "pt.manage")) && (
-                      <Link href={`/g/${gymSlug}/pt/clients/${member.id}`} className="ml-2 text-primary underline-offset-4 hover:underline">
+                      <Link href={`${gymBase(gymSlug)}/pt/clients/${member.id}`} className="ml-2 text-primary underline-offset-4 hover:underline">
                         {profile.trainers.length ? "PT results" : "Assign a trainer"}
                       </Link>
                     )}
@@ -313,7 +314,7 @@ export default async function MemberProfilePage({
                     const overdue = inv.dueDate.toISOString().slice(0, 10) < today;
                     return (
                       <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
-                        <Link href={`/g/${gymSlug}/invoices/${inv.id}`} className="font-mono hover:underline">
+                        <Link href={`${gymBase(gymSlug)}/invoices/${inv.id}`} className="font-mono hover:underline">
                           {formatInvoiceNumber(inv.number)}
                         </Link>
                         <span>

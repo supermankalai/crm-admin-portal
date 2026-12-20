@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,7 +26,7 @@ export default async function LiveCallPage({ params }: { params: Promise<{ gymSl
   if (!s) notFound();
 
   const tz = ctx.gym.timezone;
-  const back = kind === "class" ? `/g/${gymSlug}/classes/${s.id}` : `/g/${gymSlug}/pt/sessions?from=${localDate(s.startsAt, tz)}`;
+  const back = kind === "class" ? `${gymBase(gymSlug)}/classes/${s.id}` : `${gymBase(gymSlug)}/pt/sessions?from=${localDate(s.startsAt, tz)}`;
   const timing = joinTiming(s.startsAt, s.endsAt);
   const blocked = !s.isTrainer
     ? kind === "pt"

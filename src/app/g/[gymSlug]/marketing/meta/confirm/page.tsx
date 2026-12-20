@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/access-denied";
@@ -19,7 +20,7 @@ export default async function ConfirmMetaPage({ params }: { params: Promise<{ gy
   if (!marketingAvailable(ctx)) return <NotInPlan slug={slug} canManageBilling={hasPermission(ctx, "billing.manage")} />;
   const choices = await pendingChoices(ctx);
   // The choice is kept 30 minutes; after that, start again.
-  if (!choices) redirect(`/g/${slug}/marketing/meta?error=expired`);
+  if (!choices) redirect(`${gymBase(slug)}/marketing/meta?error=expired`);
 
   return (
     <>

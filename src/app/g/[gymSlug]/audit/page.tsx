@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
@@ -42,7 +43,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
     to: sp.to && isDateString(sp.to) ? sp.to : undefined,
   };
   const result = await listAuditLog(ctx, { ...filters, page: Number(sp.page) || 1 });
-  const base = `/g/${ctx.gym.slug}/audit`;
+  const base = `${gymBase(ctx.gym.slug)}/audit`;
 
   return (
     <>

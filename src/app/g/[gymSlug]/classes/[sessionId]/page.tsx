@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -62,7 +63,7 @@ export default async function SessionPage({ params }: { params: Promise<{ gymSlu
       <li key={b.id} className="flex flex-wrap items-center gap-3 py-2">
         {b.status === "WAITLISTED" && <span className="w-6 text-center font-mono text-sm text-muted-foreground">#{b.waitlistPosition}</span>}
         <MemberAvatar name={name} gymSlug={gymSlug} photoFileId={b.member.photoFileId} size="sm" />
-        <Link href={`/g/${gymSlug}/members/${b.member.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
+        <Link href={`${gymBase(gymSlug)}/members/${b.member.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline">
           {name} <span className="font-mono text-xs text-muted-foreground">{formatMemberNumber(b.member.memberNumber)}</span>
         </Link>
         {presence?.get(b.member.id) && <span className="text-xs text-sky-700 dark:text-sky-400">{presenceLabel(presence.get(b.member.id)!)}</span>}
@@ -74,7 +75,7 @@ export default async function SessionPage({ params }: { params: Promise<{ gymSlu
 
   return (
     <>
-      <Link href={`/g/${gymSlug}/classes?week=${localDate(session.startsAt, tz)}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(gymSlug)}/classes?week=${localDate(session.startsAt, tz)}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Timetable
       </Link>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">

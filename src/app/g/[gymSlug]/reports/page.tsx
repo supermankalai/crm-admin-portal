@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
@@ -34,7 +35,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "reports.view")) return <AccessDenied what="reports" />;
   const sp = await searchParams;
-  const base = `/g/${ctx.gym.slug}/reports`;
+  const base = `${gymBase(ctx.gym.slug)}/reports`;
 
   if (!hasFeature(ctx, "reports")) {
     return (

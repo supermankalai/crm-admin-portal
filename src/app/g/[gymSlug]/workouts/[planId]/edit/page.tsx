@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ gymSl
   if (!plan.canEdit) return <AccessDenied what="editing this plan (only its trainer or a manager can)" />;
   return (
     <>
-      <Link href={`/g/${gymSlug}/workouts/${plan.id}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(gymSlug)}/workouts/${plan.id}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> {plan.title}
       </Link>
       <PageHeader title="Edit plan" description={plan.member ? `For ${plan.member.name}. Days keep their history when you rename them or change exercises.` : "Template."} />

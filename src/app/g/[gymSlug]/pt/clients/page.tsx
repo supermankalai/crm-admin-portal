@@ -1,3 +1,4 @@
+import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertCircle, Users } from "lucide-react";
@@ -65,7 +66,7 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
         </Button>
         {filtered && (
           <Button asChild variant="ghost">
-            <Link href={`/g/${slug}/pt/clients`}>Clear</Link>
+            <Link href={`${gymBase(slug)}/pt/clients`}>Clear</Link>
           </Button>
         )}
       </form>
@@ -95,7 +96,7 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
                 {clients.map((c) => (
                   <TableRow key={c.memberId}>
                     <TableCell>
-                      <Link href={`/g/${slug}/pt/clients/${c.memberId}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                      <Link href={`${gymBase(slug)}/pt/clients/${c.memberId}`} className="font-medium text-primary underline-offset-4 hover:underline">
                         {c.name}
                       </Link>
                       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
