@@ -35,6 +35,12 @@ export function gymUrl(slug: string, path: string, appOrigin: string): string {
   return d ? `https://${slug}.${d}${path}` : `${appOrigin}/g/${slug}${path}`;
 }
 
+/** The gym's public join page ("Book your free trial"), the link gyms share with clients. */
+export function gymJoinUrl(slug: string, appOrigin: string): string {
+  const d = domain();
+  return d ? `https://${slug}.${d}/join` : `${appOrigin}/join/${slug}`;
+}
+
 /** Cookie domain shared by the main site and every gym subdomain, e.g. ".aatralx.com". */
 export function sharedCookieDomain(): string | undefined {
   const d = domain();

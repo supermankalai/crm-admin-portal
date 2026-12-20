@@ -1,8 +1,8 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { routeGymHost, SHARED_PATHS } from "@/lib/gym-host";
-import { gymBase, gymHome, gymUrl, sharedCookieDomain } from "@/lib/gym-url";
+import { GYM_PUBLIC_PATHS, routeGymHost, SHARED_PATHS } from "@/lib/gym-host";
+import { gymBase, gymHome, gymJoinUrl, gymUrl, sharedCookieDomain } from "@/lib/gym-url";
 
 const base = { domain: "aatralx.com", mainHost: "gympilot.aatralx.com", protocol: "https:", search: "" };
 const route = (host: string | null, pathname: string, search = "") => routeGymHost({ ...base, host, pathname, search });
@@ -49,6 +49,13 @@ describe("routeGymHost", () => {
     expect(route("runandfit.aatralx.com", "/meta/deletion")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/meta/deletion" });
   });
 
+  it("serves the gym's public join page at <gym>.<domain>/join", () => {
+    expect(route("runandfit.aatralx.com", "/join", "?src=ig")).toEqual({ kind: "rewrite", pathname: "/join/runandfit" });
+    expect(route("gympilot.aatralx.com", "/join/runandfit", "?c=poster")).toEqual({ kind: "redirect", url: "https://runandfit.aatralx.com/join?c=poster" });
+    expect(route("runandfit.aatralx.com", "/join/kalai")).toEqual({ kind: "redirect", url: "https://kalai.aatralx.com/join" });
+    expect(route("runandfit.aatralx.com", "/join/runandfit", "?src=fb")).toEqual({ kind: "redirect", url: "https://runandfit.aatralx.com/join?src=fb" });
+  });
+
   it("does not treat a gym section that merely starts like a shared path as shared", () => {
     expect(route("runandfit.aatralx.com", "/loginx")).toEqual({ kind: "rewrite", pathname: "/g/runandfit/loginx" });
   });
@@ -69,7 +76,8 @@ describe("routeGymHost", () => {
       .filter((d) => d.isDirectory())
       .flatMap((d) => (d.name.startsWith("(") ? readdirSync(path.join(appDir, d.name), { withFileTypes: true }).filter((c) => c.isDirectory()).map((c) => c.name) : [d.name]))
       .filter((name) => !internal.has(name));
-    for (const name of top) expect(SHARED_PATHS, `/${name} must be in SHARED_PATHS`).toContain(`/${name}`);
+    const known: readonly string[] = [...SHARED_PATHS, ...GYM_PUBLIC_PATHS];
+    for (const name of top) expect(known, `/${name} must be in SHARED_PATHS or GYM_PUBLIC_PATHS`).toContain(`/${name}`);
   });
 });
 
@@ -83,6 +91,7 @@ describe("gym links", () => {
     expect(gymUrl("runandfit", "/dashboard", "https://gympilot.aatralx.com")).toBe("https://gympilot.aatralx.com/g/runandfit/dashboard");
     expect(gymUrl("runandfit", "/dashboard", "")).toBe("/g/runandfit/dashboard");
     expect(sharedCookieDomain()).toBeUndefined();
+    expect(gymJoinUrl("runandfit", "https://gympilot.aatralx.com")).toBe("https://gympilot.aatralx.com/join/runandfit");
   });
 
   it("uses the gym's subdomain when a gym domain is configured", () => {
@@ -92,5 +101,6 @@ describe("gym links", () => {
     expect(gymUrl("runandfit", "/dashboard", "https://gympilot.aatralx.com")).toBe("https://runandfit.aatralx.com/dashboard");
     expect(gymUrl("runandfit", "/dashboard", "")).toBe("https://runandfit.aatralx.com/dashboard");
     expect(sharedCookieDomain()).toBe(".aatralx.com");
+    expect(gymJoinUrl("runandfit", "https://gympilot.aatralx.com")).toBe("https://runandfit.aatralx.com/join");
   });
 });

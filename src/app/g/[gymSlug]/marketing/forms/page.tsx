@@ -1,4 +1,4 @@
-import { gymBase } from "@/lib/gym-url";
+import { gymBase, gymJoinUrl } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -32,7 +32,7 @@ export default async function LeadFormsPage({ params }: { params: Promise<{ gymS
   if (!marketingAvailable(ctx)) return <NotInPlan slug={slug} canManageBilling={hasPermission(ctx, "billing.manage")} />;
   const settings = await getMarketingSettings(ctx);
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
-  const base = `${getEnv().APP_URL.replace(/\/$/, "")}/join/${slug}`;
+  const base = gymJoinUrl(slug, getEnv().APP_URL.replace(/\/$/, ""));
   const qr = await QRCode.toDataURL(`${base}?c=poster`, { margin: 1, width: 220 });
 
   return (

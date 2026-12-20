@@ -6,7 +6,10 @@ import { RESERVED_SLUGS, SLUG_PATTERN } from "@fitcrm/shared/domain/slug";
  */
 
 /** Top-level pages that belong to the main site, never to a gym subdomain. */
-export const SHARED_PATHS = ["/login", "/signup", "/invite", "/admin", "/account", "/select-gym", "/join", "/privacy", "/terms", "/meta"] as const;
+export const SHARED_PATHS = ["/login", "/signup", "/invite", "/admin", "/account", "/select-gym", "/privacy", "/terms", "/meta"] as const;
+
+/** Public per-gym pages outside /g: /<page>/<slug> on the main site, /<page> on the gym's subdomain. */
+export const GYM_PUBLIC_PATHS = ["/join"] as const;
 
 export type HostRoute = { kind: "next" } | { kind: "redirect"; url: string } | { kind: "rewrite"; pathname: string };
 
@@ -22,14 +25,17 @@ type Input = {
 };
 
 const GYM_PATH = /^\/g\/([^/]+)(\/.*)?$/;
+const PUBLIC_PATH = new RegExp(`^(${GYM_PUBLIC_PATHS.join("|")})(?:/([^/]+))?(/.*)?$`);
 
 export function routeGymHost({ host, pathname, search, domain, mainHost, protocol }: Input): HostRoute {
   if (!domain || !host) return { kind: "next" };
   const name = host.toLowerCase().replace(/:\d+$/, "");
   const gymOrigin = (slug: string) => `${protocol}//${slug}.${domain}`;
   const gymPath = GYM_PATH.exec(pathname);
+  const publicPath = PUBLIC_PATH.exec(pathname);
 
   if (name === mainHost) {
+    if (publicPath?.[2]) return { kind: "redirect", url: `${gymOrigin(publicPath[2].toLowerCase())}${publicPath[1]}${publicPath[3] ?? ""}${search}` };
     if (!gymPath) return { kind: "next" };
     return { kind: "redirect", url: `${gymOrigin(gymPath[1].toLowerCase())}${gymPath[2] ?? "/"}${search}` };
   }
@@ -41,6 +47,10 @@ export function routeGymHost({ host, pathname, search, domain, mainHost, protoco
 
   if (gymPath) {
     return { kind: "redirect", url: `${gymOrigin(gymPath[1].toLowerCase())}${gymPath[2] ?? "/"}${search}` };
+  }
+  if (publicPath) {
+    if (publicPath[2]) return { kind: "redirect", url: `${gymOrigin(publicPath[2].toLowerCase())}${publicPath[1]}${publicPath[3] ?? ""}${search}` };
+    return { kind: "rewrite", pathname: `${publicPath[1]}/${slug}` };
   }
   if (SHARED_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return { kind: "redirect", url: `${protocol}//${mainHost}${pathname}${search}` };

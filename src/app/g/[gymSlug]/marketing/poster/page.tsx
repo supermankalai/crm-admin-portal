@@ -1,3 +1,4 @@
+import { gymJoinUrl } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import QRCode from "qrcode";
 import { AccessDenied } from "@/components/access-denied";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Free trial poster" };
 export default async function PosterPage({ params }: { params: Promise<{ gymSlug: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "marketing.manage") || !marketingAvailable(ctx)) return <AccessDenied what="the poster" />;
-  const url = `${getEnv().APP_URL.replace(/\/$/, "")}/join/${ctx.gym.slug}?c=poster`;
+  const url = `${gymJoinUrl(ctx.gym.slug, getEnv().APP_URL.replace(/\/$/, ""))}?c=poster`;
   // SVG from our own URL (no user input), so it is safe to inline.
   const qr = await QRCode.toString(url, { type: "svg", margin: 1 });
   const shown = url.replace(/^https?:\/\//, "").replace(/\?c=poster$/, "");
