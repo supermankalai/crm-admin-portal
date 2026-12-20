@@ -8,7 +8,7 @@ import { decryptJson, encryptJson } from "@/server/crypto";
 import { AppError, ValidationError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { metaConfig } from "@/server/meta/config";
-import type { MetaGraph, MetaPage } from "@/server/meta/graph";
+import { MetaApiError, type MetaGraph, type MetaPage } from "@/server/meta/graph";
 import { metaKey } from "@/server/meta/keys";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
@@ -87,15 +87,28 @@ export function checkState(cookie: string | undefined, state: string | null): { 
 const pendingContext = (ctx: TenantContext) => ({ gymId: ctx.gym.id, model: "MetaConnectPending", field: "data", recordId: ctx.user.id });
 
 /** Meta sent the owner back: swap the code for the token and keep what was granted for 30 minutes. */
+/** An optional Meta list: refused or failed → empty, logged without tokens. */
+async function optional<T>(what: string, load: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await load();
+  } catch (error) {
+    if (!(error instanceof MetaApiError)) throw error;
+    logger.warn("meta optional list refused", { what, status: error.status, code: error.code });
+    return [];
+  }
+}
+
 export async function finishCallback(ctx: TenantContext, graph: MetaGraph, code: string): Promise<void> {
   guardManage(ctx);
   const cfg = config();
   const { accessToken } = await graph.exchangeCode(code, cfg.redirectUri);
   const pages = (await graph.listPages(accessToken)).slice(0, MAX_PAGES);
-  const adAccounts = (await graph.listAdAccounts(accessToken)).slice(0, MAX_PAGES);
+  // Ad accounts and datasets are optional (spend and sending stages back): if Meta refuses them,
+  // e.g. the owner didn't grant ads access, the Page and its leads still connect.
+  const adAccounts = (await optional("ad accounts", () => graph.listAdAccounts(accessToken))).slice(0, MAX_PAGES);
   const datasets = new Map<string, { id: string; name: string }>();
   for (const a of adAccounts) {
-    for (const d of await graph.listDatasets(accessToken, a.id)) if (datasets.size < MAX_DATASETS) datasets.set(d.id, d);
+    for (const d of await optional("datasets", () => graph.listDatasets(accessToken, a.id))) if (datasets.size < MAX_DATASETS) datasets.set(d.id, d);
   }
   const data: Pending = { token: accessToken, pages, adAccounts, datasets: [...datasets.values()] };
   const dataEnc = encryptJson(data, pendingContext(ctx));

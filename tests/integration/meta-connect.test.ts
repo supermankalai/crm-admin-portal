@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { getEnv } from "@/server/env";
+import { publicUrl } from "@/server/http/public-url";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { checkState, datasetChoices, disconnectMeta, finishCallback, metaStatus, pendingChoices, saveConnection, setDataset, startConnect } from "@/server/services/marketing/meta/connect";
 import { metaTokens } from "@/server/services/marketing/meta/tokens";
@@ -79,6 +81,14 @@ describe("starting the connection", () => {
   });
 });
 
+describe("coming back from Meta", () => {
+  it("builds browser redirects from APP_URL, not the app's internal address", () => {
+    // Behind nginx the app sees itself as 127.0.0.1:3000; the browser must go to the public address.
+    expect(publicUrl("/g/gym-a/marketing/meta?error=meta").toString()).toBe(new URL("/g/gym-a/marketing/meta?error=meta", getEnv().APP_URL).toString());
+    expect(publicUrl("//evil.example/x").origin).toBe(new URL(getEnv().APP_URL).origin);
+  });
+});
+
 describe("choosing what to connect", () => {
   it("offers the granted Pages, ad accounts and datasets without tokens", async () => {
     await finishCallback(owner, graph, "code-1");
@@ -91,6 +101,26 @@ describe("choosing what to connect", () => {
     expect(JSON.stringify(choices)).not.toContain("token");
     // Only people who can connect may see it.
     await expect(pendingChoices(desk)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("still offers the Pages when Meta refuses the ad accounts (they're optional)", async () => {
+    graph.failWith = FakeMetaGraph.error(200, 403);
+    graph.failOn = "listAdAccounts";
+    await finishCallback(owner, graph, "code-1");
+    expect(await pendingChoices(owner)).toMatchObject({ pages: [{ id: "111" }, { id: "222" }], adAccounts: [], datasets: [] });
+  });
+
+  it("still offers the Pages and ad accounts when Meta refuses the datasets", async () => {
+    graph.failWith = FakeMetaGraph.error(200, 403);
+    graph.failOn = "listDatasets";
+    await finishCallback(owner, graph, "code-1");
+    expect(await pendingChoices(owner)).toMatchObject({ pages: [{ id: "111" }, { id: "222" }], adAccounts: [{ id: "act_555" }], datasets: [] });
+  });
+
+  it("fails when Meta refuses the Pages (nothing to connect)", async () => {
+    graph.failWith = FakeMetaGraph.error(200, 403);
+    graph.failOn = "listPages";
+    await expect(finishCallback(owner, graph, "code-1")).rejects.toThrow();
   });
 
   it("connects the chosen Page, subscribes it and lists its forms", async () => {

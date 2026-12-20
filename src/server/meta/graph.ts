@@ -105,7 +105,8 @@ export function createMetaGraph(cfg: Pick<MetaConfig, "appId" | "appSecret" | "g
     const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number } } & T;
     if (!res.ok || json.error) {
       const code = json.error?.code ?? -1;
-      logger.warn("meta api error", { status: res.status, code, subcode: json.error?.error_subcode ?? null });
+      // The path names the endpoint (ids only); the query, which holds tokens, is never logged.
+      logger.warn("meta api error", { status: res.status, code, subcode: json.error?.error_subcode ?? null, path: new URL(url).pathname, message: json.error?.message?.slice(0, 300) ?? null });
       throw new MetaApiError(json.error?.message ?? "Meta request failed.", res.status, code, json.error?.error_subcode ?? null);
     }
     return json;

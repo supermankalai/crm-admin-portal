@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { publicUrl } from "@/server/http/public-url";
 import { logger } from "@/server/logger";
 import { metaGraph } from "@/server/meta/graph";
 import { checkState, finishCallback, META_STATE_COOKIE } from "@/server/services/marketing/meta/connect";
@@ -12,9 +13,8 @@ import { getGymAccess } from "@/server/tenant";
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams;
   const found = checkState(request.cookies.get(META_STATE_COOKIE)?.value, q.get("state"));
-  const origin = request.nextUrl.origin;
   const done = (path: string) => {
-    const res = NextResponse.redirect(new URL(path, origin), 302);
+    const res = NextResponse.redirect(publicUrl(path), 302);
     res.cookies.set(META_STATE_COOKIE, "", { path: "/api/meta", maxAge: 0 });
     return res;
   };
