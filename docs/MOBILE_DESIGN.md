@@ -1,4 +1,4 @@
-# FitCRM Mobile: design (approved)
+# GymPilot Mobile: design (approved)
 
 This document covers the staff, trainer and member mobile app, built on the existing Next.js backend and the same PostgreSQL database. **No code has been written yet.** This is Step 0 of the request: what we reuse, the structure plan, new tables, RLS, the API, the auth flow and the screens. Decisions that need your input are marked **[DECIDE]** and collected in §11.
 

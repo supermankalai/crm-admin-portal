@@ -1,3 +1,4 @@
+import { PoweredBy } from "@/components/layout/powered-by";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Dumbbell } from "lucide-react";
@@ -17,7 +18,7 @@ export default async function SignupPage() {
     <main className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 px-4 py-10 sm:px-6">
       <header className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2 font-semibold">
-          <Dumbbell className="size-5 text-primary" aria-hidden /> FitCRM
+          <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
         </Link>
         {!user && (
           <p className="text-sm text-muted-foreground">
@@ -41,6 +42,7 @@ export default async function SignupPage() {
         timezones={timezones}
         signedInAs={user ? { name: user.name, email: user.email } : null}
       />
+      <PoweredBy className="mt-auto text-center" />
     </main>
   );
 }

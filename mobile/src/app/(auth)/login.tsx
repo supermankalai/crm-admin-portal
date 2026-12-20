@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -50,7 +50,7 @@ export default function LoginScreen() {
             <Ionicons name="barbell" size={30} color="#fff" />
           </View>
           <Text accessibilityRole="header" className="text-3xl font-bold text-zinc-900 dark:text-zinc-50">
-            Sign in to Kangaroo Gym Pilot
+            Sign in to GymPilot
           </Text>
           <Text className="text-base text-zinc-600 dark:text-zinc-400">Gym staff, trainers and members.</Text>
         </View>
@@ -107,6 +107,13 @@ export default function LoginScreen() {
           <Button label="Email or text me a code instead" variant="ghost" onPress={() => router.push("/otp")} />
           <Button label="I have an invite from my gym" variant="ghost" onPress={() => router.push("/invite")} />
         </View>
+
+        <Text className="text-center text-xs text-zinc-500 dark:text-zinc-400">
+          Powered by{" "}
+          <Text accessibilityRole="link" className="font-medium" onPress={() => void Linking.openURL("https://aatralx.com")}>
+            Aatralx.com
+          </Text>
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

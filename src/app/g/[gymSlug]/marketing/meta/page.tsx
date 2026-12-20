@@ -71,7 +71,7 @@ export default async function MetaAdsPage({ params, searchParams }: { params: Pr
               ))}
             </ul>
             {!s.configured ? (
-              <p className="text-sm text-muted-foreground">Meta connect isn&apos;t set up on this server yet. Ask the FitCRM team to turn it on.</p>
+              <p className="text-sm text-muted-foreground">Meta connect isn&apos;t set up on this server yet. Ask the GymPilot team to turn it on.</p>
             ) : canWrite ? (
               <div>
                 <a href={connectHref} className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">

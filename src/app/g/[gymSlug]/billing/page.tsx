@@ -36,7 +36,7 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
 
   return (
     <>
-      <PageHeader title="Plan & billing" description="Your FitCRM subscription, what it includes, and how much of it you use." />
+      <PageHeader title="Plan & billing" description="Your GymPilot subscription, what it includes, and how much of it you use." />
 
       {full.length > 0 && (
         <div className="mb-4 grid gap-2">
@@ -65,7 +65,7 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">Billing is handled by the FitCRM team. Contact them to upgrade or renew.</p>
+            <p className="text-xs text-muted-foreground">Billing is handled by the GymPilot team. Contact them to upgrade or renew.</p>
           </CardContent>
         </Card>
 

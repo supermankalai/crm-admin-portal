@@ -136,7 +136,7 @@ describe("sending stages to Meta", () => {
     expect(graph.sent).toHaveLength(1);
     expect(graph.sent[0]).toMatchObject({ datasetId: "777", token: "user-token" });
     const joined = graph.sent[0].events.find((e) => e.event_name === "joined")!;
-    expect(joined).toMatchObject({ action_source: "system_generated", user_data: { lead_id: "1234567890123456789" }, custom_data: { event_source: "crm", lead_event_source: "FitCRM", value: 4500, currency: "INR" } });
+    expect(joined).toMatchObject({ action_source: "system_generated", user_data: { lead_id: "1234567890123456789" }, custom_data: { event_source: "crm", lead_event_source: "GymPilot", value: 4500, currency: "INR" } });
     expect(typeof joined.event_time).toBe("number");
     expect(await db().metaConversionEvent.count({ where: { status: "SENT" } })).toBe(3);
   });

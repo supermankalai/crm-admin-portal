@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { PoweredBy } from "@/components/layout/powered-by";
 import type { NavIcon } from "@/components/layout/nav-config";
 import { cn, initials } from "@/lib/utils";
 
@@ -164,6 +165,7 @@ export function GymShell({ gym, notifications, roleLabel, user, nav, gyms, banne
       <p className="px-3 text-xs text-muted-foreground">
         Signed in as <Badge variant="secondary">{roleLabel}</Badge>
       </p>
+      <PoweredBy className="px-3" />
     </div>
   );
 

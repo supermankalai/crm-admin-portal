@@ -14,7 +14,7 @@ const valid = () => ({
   ENCRYPTION_ACTIVE_KEY_VERSION: "2",
   BLIND_INDEX_KEY: key(),
   MOBILE_SECRET: key(),
-  EMAIL_FROM: "FitCRM <no-reply@example.com>",
+  EMAIL_FROM: "GymPilot <no-reply@example.com>",
 });
 
 function issuesFor(env: Record<string, string | undefined>) {

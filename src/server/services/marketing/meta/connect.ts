@@ -134,9 +134,9 @@ export async function saveConnection(ctx: TenantContext, graph: MetaGraph, input
   const p = await readPending(ctx);
   if (!p) throw new ValidationError("That connection window has expired. Click Connect again.");
   const page = p.pages.find((x) => x.id === input.pageId);
-  if (!page) throw new ValidationError("Choose one of the Pages you gave FitCRM access to.", { pageId: ["Choose a Page"] });
+  if (!page) throw new ValidationError("Choose one of the Pages you gave GymPilot access to.", { pageId: ["Choose a Page"] });
   const ad = input.adAccountId ? p.adAccounts.find((x) => x.id === input.adAccountId) : null;
-  if (input.adAccountId && !ad) throw new ValidationError("Choose one of the ad accounts you gave FitCRM access to.", { adAccountId: ["Choose an ad account"] });
+  if (input.adAccountId && !ad) throw new ValidationError("Choose one of the ad accounts you gave GymPilot access to.", { adAccountId: ["Choose an ad account"] });
   const ds = input.datasetId ? p.datasets.find((x) => x.id === input.datasetId) : null;
   if (input.datasetId && !ds) throw new ValidationError("Choose one of the datasets listed.", { datasetId: ["Choose a dataset"] });
 
@@ -185,7 +185,7 @@ export async function saveConnection(ctx: TenantContext, graph: MetaGraph, input
       });
     });
   } catch (error) {
-    if (isLivePageClash(error)) throw new ValidationError("This Facebook Page is connected to another FitCRM gym. Disconnect it there first.", { pageId: ["Already connected elsewhere"] });
+    if (isLivePageClash(error)) throw new ValidationError("This Facebook Page is connected to another GymPilot gym. Disconnect it there first.", { pageId: ["Already connected elsewhere"] });
     throw error;
   }
 }

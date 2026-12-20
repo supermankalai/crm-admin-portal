@@ -147,7 +147,7 @@ export function RefundButton({
           >
             <DialogHeader>
               <DialogTitle>Refund payment</DialogTitle>
-              <DialogDescription>Up to {formatMoney(refundableMinor, currency)} can be refunded. Pay the member back outside FitCRM, then record it here.</DialogDescription>
+              <DialogDescription>Up to {formatMoney(refundableMinor, currency)} can be refunded. Pay the member back outside GymPilot, then record it here.</DialogDescription>
             </DialogHeader>
             <div className="grid gap-2">
               <Label htmlFor={`refund-amount-${paymentId}`}>Amount ({currency})</Label>

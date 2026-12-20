@@ -9,7 +9,7 @@ export function UpgradeNotice({ message, canManageBilling }: { message: string; 
         <p className="font-medium">{message}</p>
         <p className="mt-1 text-muted-foreground">
           {canManageBilling
-            ? "To upgrade, contact the FitCRM team. Plan changes take effect immediately."
+            ? "To upgrade, contact the GymPilot team. Plan changes take effect immediately."
             : "Ask your gym owner to upgrade the plan."}
         </p>
       </div>

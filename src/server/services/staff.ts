@@ -255,7 +255,7 @@ export async function inviteStaff(ctx: TenantContext, input: { email: string; ro
 
   await getEmailProvider().send({
     to: input.email,
-    subject: `You're invited to join ${ctx.gym.name} on FitCRM`,
+    subject: `You're invited to join ${ctx.gym.name} on GymPilot`,
     text: `${ctx.user.name} has invited you to join ${ctx.gym.name} as ${input.role.replace("_", " ").toLowerCase()}.\n\nAccept the invitation (valid for ${INVITATION_DAYS} days, single use):\n${link}\n\nIf you weren't expecting this, you can ignore this email.`,
   });
   return { invitationId: invitation.id, link, expiresAt: invitation.expiresAt };

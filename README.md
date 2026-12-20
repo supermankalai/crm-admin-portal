@@ -1,4 +1,4 @@
-# FitCRM: multi-tenant gym management SaaS
+# GymPilot: multi-tenant gym management SaaS
 
 One platform, many gyms. Each gym subscribes to a plan and manages only its own members, staff, payments and classes. Tenant isolation is enforced in PostgreSQL itself (Row-Level Security), in a tenant-scoped data layer, and in server-side checks on every entry point.
 
@@ -79,7 +79,7 @@ All variables are validated with Zod at startup ([src/server/env.ts](src/server/
 | `SMS_PROVIDER`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | `dev-outbox` (default) or `twilio`; the Twilio values are required when `twilio` is chosen |
 | `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN` | — | `dev-outbox` (default: pushes are written to `.dev-outbox/*.push.json`) or `expo` (real phones). The token is needed only if your Expo project has enhanced push security on |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | — | Live sessions (online PT, live classes) on a LiveKit server: all three or none. The URL must be `wss://` (`ws://` only on localhost). Check them with `npm run live:check`. See [docs/LIVE_SESSIONS.md](docs/LIVE_SESSIONS.md). |
-| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` | — | Meta connect (Facebook/Instagram lead ads, ad spend): all four or none. From the FitCRM app in Meta's developer dashboard; the verify token is any long random string you also enter in the app's Webhooks setting. Keep the app secret only here. `META_GRAPH_VERSION` defaults to `v25.0`. See [docs/MARKETING_META.md](docs/MARKETING_META.md). |
+| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` | — | Meta connect (Facebook/Instagram lead ads, ad spend): all four or none. From the GymPilot app in Meta's developer dashboard; the verify token is any long random string you also enter in the app's Webhooks setting. Keep the app secret only here. `META_GRAPH_VERSION` defaults to `v25.0`. See [docs/MARKETING_META.md](docs/MARKETING_META.md). |
 | `TRUSTED_PROXY_HOPS` | — | How many reverse proxies in front of the app append to `X-Forwarded-For` (default `1`). The client IP is read that many entries from the right; anything further left is client-supplied and ignored. |
 
 The web app reads one file, `.env`, in the project root. It holds secrets, so it's gitignored and never shared in the repository; each comment in it explains its setting, and optional ones are commented out. The table below lists every setting.
@@ -412,7 +412,7 @@ Staff use the mobile app with their normal logins above. Pro and Growth include 
 
 ## 6a. Mobile API (`/api/mobile/v1`)
 
-This is the backend for the FitCRM mobile app. The design is in [docs/MOBILE_DESIGN.md](docs/MOBILE_DESIGN.md).
+This is the backend for the GymPilot mobile app. The design is in [docs/MOBILE_DESIGN.md](docs/MOBILE_DESIGN.md).
 - **One contract.** Every endpoint is defined once in [packages/shared/src/api/contract.ts](packages/shared/src/api/contract.ts) with Zod schemas. The server validates requests with it, and every response is filtered through it, so unknown fields never leave the server.
 - **Generated from it:**
   - the OpenAPI document, served at `/api/mobile/v1/openapi.json`, or written to `packages/shared/openapi.json` with `npm run openapi:generate`;

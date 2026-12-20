@@ -4,7 +4,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "FitCRM", template: "%s · FitCRM" },
+  title: { default: "GymPilot", template: "%s · GymPilot" },
   description: "Multi-tenant gym management platform",
 };
 

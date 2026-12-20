@@ -6,7 +6,7 @@ Owners can do everything a Manager can (section 2), plus these owner-only things
 Owner-only
 
 Gym settings: gym profile, contact details, logo, brand colour (used to brand the app), locations and opening hours, member app settings
-Subscription and billing: the gym's current FitCRM plan, usage against its limits, subscription history
+Subscription and billing: the gym's current GymPilot plan, usage against its limits, subscription history
 Audit log: a record of every action taken in the gym
 Staff management: change roles and deactivate staff. Owners can invite any role, including other owners and managers.
 Member deletion requests: handle members' requests to delete their account

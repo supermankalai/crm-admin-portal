@@ -5,7 +5,7 @@ import { logger } from "@/server/logger";
 import { metaConfig, type MetaConfig } from "./config";
 
 /**
- * Every call FitCRM makes to Meta goes through this interface, so services take it as a parameter
+ * Every call GymPilot makes to Meta goes through this interface, so services take it as a parameter
  * and tests pass an in-memory fake (tests/support/fake-meta.ts). Logs carry only HTTP status and
  * Meta's error code: never tokens, never lead answers.
  */
@@ -45,7 +45,7 @@ export type CapiEvent = {
   action_source: "system_generated";
   /** Digits as text: Meta lead IDs are past JavaScript's safe integer range. Sent as a JSON number. */
   user_data: { lead_id: string };
-  custom_data: { event_source: "crm"; lead_event_source: "FitCRM"; value?: number; currency?: string };
+  custom_data: { event_source: "crm"; lead_event_source: "GymPilot"; value?: number; currency?: string };
 };
 
 export type MetaPage = { id: string; name: string; accessToken: string; instagram: { id: string; username: string } | null };

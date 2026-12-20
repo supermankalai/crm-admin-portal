@@ -83,11 +83,11 @@ export async function createMemberAppInvite(ctx: TenantContext, memberId: string
     await getEmailProvider().send({
       to: prepared.bindTo.email,
       subject: `${ctx.gym.name} invited you to the member app`,
-      text: `Hi ${prepared.firstName},\n\n${ctx.gym.name} has invited you to the FitCRM member app: your membership card, class bookings and workouts in one place.\n\nOpen this link on your phone to set up your account (valid for ${INVITE_LINK_DAYS} days):\n${link}\n\nIf you weren't expecting this, you can ignore this email.`,
+      text: `Hi ${prepared.firstName},\n\n${ctx.gym.name} has invited you to the GymPilot member app: your membership card, class bookings and workouts in one place.\n\nOpen this link on your phone to set up your account (valid for ${INVITE_LINK_DAYS} days):\n${link}\n\nIf you weren't expecting this, you can ignore this email.`,
     });
     sentTo = maskEmail(prepared.bindTo.email);
   } else if (channel === "SMS" && "phone" in prepared.bindTo) {
-    await getSmsProvider().send({ to: prepared.bindTo.phone, text: `${ctx.gym.name} invited you to the FitCRM member app. Set up your account (valid ${INVITE_LINK_DAYS} days): ${link}` });
+    await getSmsProvider().send({ to: prepared.bindTo.phone, text: `${ctx.gym.name} invited you to the GymPilot member app. Set up your account (valid ${INVITE_LINK_DAYS} days): ${link}` });
     sentTo = maskPhone(prepared.bindTo.phone);
   }
 

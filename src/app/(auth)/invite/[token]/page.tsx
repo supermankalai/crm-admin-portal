@@ -45,7 +45,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     body = (
       <div className="grid gap-3 text-sm">
         <p>
-          You already have a FitCRM account for <span className="font-medium">{invitation.email}</span>. Sign in to accept.
+          You already have a GymPilot account for <span className="font-medium">{invitation.email}</span>. Sign in to accept.
         </p>
         <Button asChild>
           <Link href={`/login?callbackUrl=/invite/${token}`}>Sign in to accept</Link>
@@ -59,7 +59,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-6 p-6">
       <Link href="/" className="flex items-center gap-2 font-semibold">
-        <Dumbbell className="size-5 text-primary" aria-hidden /> FitCRM
+        <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
       </Link>
       <Card>
         <CardHeader>

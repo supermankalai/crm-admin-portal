@@ -60,10 +60,10 @@ export function buildOpenApiDocument(serverUrl = "") {
   return {
     openapi: "3.1.0",
     info: {
-      title: "FitCRM Mobile API",
+      title: "GymPilot Mobile API",
       version: "1.0.0",
       description:
-        "Versioned API for the FitCRM mobile app. Access tokens last 15 minutes; refresh tokens rotate and reusing one revokes the device session. The gym always comes from the verified token, never from the request.",
+        "Versioned API for the GymPilot mobile app. Access tokens last 15 minutes; refresh tokens rotate and reusing one revokes the device session. The gym always comes from the verified token, never from the request.",
     },
     servers: serverUrl ? [{ url: serverUrl }] : [],
     components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } } },

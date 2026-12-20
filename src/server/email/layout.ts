@@ -6,7 +6,7 @@ import "server-only";
  * text. Every value is escaped; links are only ever ones we built.
  */
 
-export const BRAND = "FitCRM";
+export const BRAND = "GymPilot";
 const ACCENT = "#ea580c";
 
 export type EmailContent = {
@@ -31,6 +31,7 @@ export function renderEmail(c: EmailContent): { text: string; html: string } {
     ...(c.button ? [`${c.button.label}:`, c.button.url, ""] : []),
     ...(c.note ? [c.note, ""] : []),
     `— The ${BRAND} team`,
+    "Powered by Aatralx.com (https://aatralx.com)",
   ].join("\n");
 
   const details = c.details?.length
@@ -54,7 +55,7 @@ ${c.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:
 ${details}${button}
 ${c.note ? `<p style="margin:0 0 8px;font-size:13px;color:#71717a;line-height:1.5">${escape(c.note)}</p>` : ""}
 </td></tr>
-<tr><td style="padding:16px 4px;font-size:12px;color:#a1a1aa;line-height:1.5">You're receiving this because of a request made on ${BRAND}. If it wasn't you, you can ignore this email.</td></tr>
+<tr><td style="padding:16px 4px;font-size:12px;color:#a1a1aa;line-height:1.5">You're receiving this because of a request made on ${BRAND}. If it wasn't you, you can ignore this email.<br>Powered by <a href="https://aatralx.com" style="color:#a1a1aa">Aatralx.com</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 }

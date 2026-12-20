@@ -86,7 +86,7 @@ describe("Meta settings", () => {
     ENCRYPTION_ACTIVE_KEY_VERSION: "1",
     BLIND_INDEX_KEY: key(),
     MOBILE_SECRET: key(),
-    EMAIL_FROM: "FitCRM <no-reply@example.com>",
+    EMAIL_FROM: "GymPilot <no-reply@example.com>",
   };
   it("needs all of them or none", () => {
     expect(() => parseEnv(base)).not.toThrow();

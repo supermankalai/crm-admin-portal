@@ -21,7 +21,7 @@ the front desk within seconds and closes the loop: spend → leads → trials �
 ## Goals
 
 - A gym owner connects in under two minutes, with no Meta developer knowledge.
-- Every Meta lead-ad lead becomes a FitCRM lead automatically, without duplicates, even when a
+- Every Meta lead-ad lead becomes a GymPilot lead automatically, without duplicates, even when a
   webhook is missed or the server is down for a while.
 - Lead stages flow back to Meta automatically, reliably (outbox with retries), with no personal
   data sent beyond Meta's own lead ID.
@@ -31,7 +31,7 @@ the front desk within seconds and closes the loop: spend → leads → trials �
 
 ## Non-goals
 
-- Creating or editing ads in FitCRM (`ads_management`): part 3.
+- Creating or editing ads in GymPilot (`ads_management`): part 3.
 - Google Ads, TikTok, other networks.
 - Several Pages or ad accounts per gym, or routing one Page's leads to several gyms (decided
   2026-12-13: one Page + one ad account per gym; routing by form later if customers need it).
@@ -40,11 +40,11 @@ the front desk within seconds and closes the loop: spend → leads → trials �
 
 ## Anti-goals
 
-- A slow or failing Meta must never slow or break a FitCRM page: Meta calls happen only in the
+- A slow or failing Meta must never slow or break a GymPilot page: Meta calls happen only in the
   connect flow, in `after()` work, and in the jobs worker — never while rendering a page.
 - No secrets leak: tokens are encrypted at rest, never sent to the browser, never logged; the
   app secret lives only in the server's `.env`.
-- No fake numbers: spend is Meta's; leads, trials, joins and revenue are FitCRM's own, matched by
+- No fake numbers: spend is Meta's; leads, trials, joins and revenue are GymPilot's own, matched by
   campaign ID. Test leads never count.
 - No duplicate leads from Meta retries, webhook + poll overlap, or the connect-time import.
 
@@ -114,7 +114,7 @@ the front desk within seconds and closes the loop: spend → leads → trials �
      context (staff, fingerprint device, join page).
    - The jobs worker sends due rows in batches per dataset: `event_name`, `event_time` (the stage
      time), `action_source: system_generated`, `user_data.lead_id`, `custom_data.event_source:
-     crm`, `custom_data.lead_event_source: FitCRM` (+ `value`, `currency` for joined). Retries with
+     crm`, `custom_data.lead_event_source: GymPilot` (+ `value`, `currency` for joined). Retries with
      backoff; events older than 6 days are marked EXPIRED. No dataset on the connection → rows wait
      (shown as "Choose a dataset to send stages to Meta").
    - The lead page shows "sent to Meta ✓" on each history entry whose stage was sent.
@@ -143,15 +143,15 @@ the front desk within seconds and closes the loop: spend → leads → trials �
    are stored as SKIPPED, jobs skip it, the connection is kept.
 
 10. **Meta's data-deletion callback** `POST /api/meta/data-deletion` (signed request, verified with
-    the app secret). FitCRM stores no Facebook profile data about the person who connects (only the
+    the app secret). GymPilot stores no Facebook profile data about the person who connects (only the
     gym's Page, ad account and business tokens, owned by the gym), so the callback records the
     request (a hash of the app-scoped user ID, a confirmation code, the time) and answers
-    `{ url, confirmation_code }`; `/meta/deletion?code=` says what FitCRM holds (nothing personal)
+    `{ url, confirmation_code }`; `/meta/deletion?code=` says what GymPilot holds (nothing personal)
     and how a gym disconnects. Lead data belongs to the gym (the data controller) and is deleted
     through the gym's own lead deletion.
 
 11. **Public legal pages** `/privacy` and `/terms` (no login), and the deletion status page, written
-    for FitCRM as operated by the platform owner. Company details come from one file the owner
+    for GymPilot as operated by the platform owner. Company details come from one file the owner
     edits. The text must be reviewed by the owner before going live.
 
 12. **Platform settings.** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`,
@@ -188,7 +188,7 @@ the front desk within seconds and closes the loop: spend → leads → trials �
       stage change (`now()` in the trigger; `trialVisitedAt` when set); JOINED uses `joinedAt` and
       `joinedAmountMinor`, which part 1 writes in the same update as the stage.
     - *Dataset:* chosen from existing datasets (listed from the ad account and the business); none
-      → the Meta tab explains how to create one in Events Manager and offers "Look again". FitCRM
+      → the Meta tab explains how to create one in Events Manager and offers "Look again". GymPilot
       never creates datasets (no `ads_management`).
     - *Data deletion:* see decision 10 (record and confirm; nothing personal is stored).
     - *Currency:* each joined event carries the gym's currency code; Meta converts as needed.

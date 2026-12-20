@@ -41,7 +41,7 @@ const MICROPHONE_TEXT = "Allow $(PRODUCT_NAME) to use the microphone in online t
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: `Kangaroo Gym Pilot${nameSuffix}`,
+  name: `GymPilot${nameSuffix}`,
   // Your Expo account or organisation (set EXPO_OWNER), used by EAS.
   ...(process.env.EXPO_OWNER ? { owner: process.env.EXPO_OWNER } : {}),
   slug: "fitcrm",

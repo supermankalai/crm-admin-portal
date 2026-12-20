@@ -162,12 +162,12 @@ export async function requestOtp(input: { identifier: string }, meta: RequestMet
   const code = newOtpCode();
   const idHash = otpIdentifierHash(identifier.normalised);
   await withAnonymous((tx) => tx.$executeRaw`SELECT otp_issue(${user.id}, ${idHash}, ${otpCodeHash(idHash, code)}, ${OTP_TTL_SECONDS}::int)`);
-  const text = `Your FitCRM sign-in code is ${code}. It expires in 5 minutes. Never share it — FitCRM staff will never ask for it.`;
+  const text = `Your GymPilot sign-in code is ${code}. It expires in 5 minutes. Never share it — GymPilot staff will never ask for it.`;
   // Delivered in the background: waiting for the email/SMS provider would make a known identifier
   // answer measurably slower than an unknown one (account enumeration by timing).
   void (async () => {
     try {
-      if (identifier.kind === "email") await getEmailProvider().send({ to: identifier.email, subject: "Your FitCRM sign-in code", text });
+      if (identifier.kind === "email") await getEmailProvider().send({ to: identifier.email, subject: "Your GymPilot sign-in code", text });
       else await getSmsProvider().send({ to: identifier.phone, text });
     } catch (error) {
       logger.error("otp delivery failed", { kind: identifier.kind, error });
@@ -286,7 +286,7 @@ export async function sendInviteVerification(input: { token: string }, meta: Req
     rateLimited(error, "member.invite_rate_limited", meta, { inviteId: row.invite_id });
   }
   const code = inviteVerificationCode(row.invite_id, who.value, Math.floor(Date.now() / 1000 / INVITE_VERIFY_WINDOW_SECONDS));
-  const text = `Your code to join ${row.gym_name} on FitCRM is ${code}. It's valid for about 10 minutes. If you didn't ask for it, ignore this message.`;
+  const text = `Your code to join ${row.gym_name} on GymPilot is ${code}. It's valid for about 10 minutes. If you didn't ask for it, ignore this message.`;
   if (who.kind === "email") await getEmailProvider().send({ to: who.value, subject: `Your code to join ${row.gym_name}`, text });
   else await getSmsProvider().send({ to: who.value, text });
   await recordPlatformAuditStandalone({ action: "member.invite_code_sent", metadata: { channel: "mobile", inviteId: row.invite_id, via: who.kind }, meta });

@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <span className="flex size-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
               <ShieldCheck className="size-4" aria-hidden />
             </span>
-            <span className="hidden sm:inline">FitCRM Platform</span>
+            <span className="hidden sm:inline">GymPilot Platform</span>
           </Link>
           <div className="flex-1" />
           <span className="hidden text-sm text-muted-foreground md:inline">{admin.email}</span>

@@ -214,7 +214,7 @@ function toCapi(e: DueEvent): CapiEvent {
     user_data: { lead_id: e.metaLeadId },
     custom_data: {
       event_source: "crm",
-      lead_event_source: "FitCRM",
+      lead_event_source: "GymPilot",
       ...(e.valueMinor !== null && e.currency ? { value: e.valueMinor / 100, currency: e.currency } : {}),
     },
   };

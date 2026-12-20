@@ -8,7 +8,7 @@ import { metaKey } from "@/server/meta/keys";
 import { parseSignedRequest } from "@/server/meta/signature";
 
 /**
- * Meta's data-deletion callback (docs/MARKETING_META.md D10). FitCRM keeps no Facebook profile data
+ * Meta's data-deletion callback (docs/MARKETING_META.md D10). GymPilot keeps no Facebook profile data
  * (lead-ad leads belong to the gym that ran the ad), so a request is recorded, by a keyed hash of
  * the app-scoped user id, and answered with a status link.
  */

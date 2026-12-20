@@ -9,7 +9,7 @@ This guide sets up one Ubuntu 24.04 server running everything:
 The LiveKit video server is separate and stays where it is.
 
 Commands are run on the server over SSH. Lines starting with `sudo` need an admin account. The
-others run as the `fitcrm` user created in step 4. Replace `gym.apms.ai` with your domain
+others run as the `fitcrm` user created in step 4. Replace `gympilot.aatralx.com` with your domain
 throughout.
 
 | What | Where on the server |
@@ -33,8 +33,8 @@ The repo files used here are:
   memory; step 1 adds swap for headroom.
 - **The cloud firewall** (AWS security group, Azure NSG and so on) allows inbound **22** (SSH),
   **80** and **443**. Nothing else. PostgreSQL and the app are never exposed.
-- **DNS:** an **A record** for `gym.apms.ai` points at the server's public IP. Check with
-  `nslookup gym.apms.ai` before step 8, or the certificate can't be issued.
+- **DNS:** an **A record** for `gympilot.aatralx.com` points at the server's public IP. Check with
+  `nslookup gympilot.aatralx.com` before step 8, or the certificate can't be issued.
 - **The code is on GitHub** on the branch you deploy (this guide uses `main`). Merge your
   feature branches into it first.
 - **From your PC:** the Firebase service-account key (`firebase/service-account.json`), your
@@ -123,7 +123,7 @@ Then create `/srv/fitcrm/app/.env` with `nano .env`. The `CHANGE_ME` values come
 
 ```ini
 NODE_ENV=production
-APP_URL=https://gym.apms.ai
+APP_URL=https://gympilot.aatralx.com
 
 MIGRATION_DATABASE_URL=postgresql://postgres:POSTGRES_PASSWORD_FROM_STEP_3@localhost:5432/gym_saas?schema=gym-admin-portal
 DATABASE_URL=postgresql://gym_app:APP_DB_PASSWORD@localhost:5432/gym_saas?schema=gym-admin-portal
@@ -145,12 +145,12 @@ LOG_LEVEL=info
 
 # Email: sign-up confirmations, welcome mails, alerts to the platform team.
 EMAIL_PROVIDER=smtp
-EMAIL_FROM=Kangaroo Gym Pilot <no-reply@apms.ai>
+EMAIL_FROM=GymPilot <no-reply@aatralx.com>
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=CHANGE_ME
 SMTP_PASSWORD=CHANGE_ME
-# TRIAL_REQUEST_NOTIFY_EMAIL=you@apms.ai
+# TRIAL_REQUEST_NOTIFY_EMAIL=you@aatralx.com
 
 # SMS for member app invites and one-time codes (dev-outbox = not sent). Twilio when ready:
 SMS_PROVIDER=dev-outbox
@@ -164,7 +164,7 @@ PUSH_PROVIDER=live
 FIREBASE_SERVICE_ACCOUNT_FILE=/srv/fitcrm/secrets/firebase-service-account.json
 
 # Live sessions (LiveKit).
-LIVEKIT_URL=wss://appc-dragonflydb.apms.ai
+LIVEKIT_URL=wss://YOUR-LIVEKIT-HOST
 LIVEKIT_API_KEY=CHANGE_ME
 LIVEKIT_API_SECRET=CHANGE_ME
 ```
@@ -186,7 +186,7 @@ chmod 600 .env
 ```bash
 npm run db:setup-roles    # creates the restricted gym_app role the app connects as
 npm run db:migrate        # creates the tables, row-level security, functions and grants
-npm run platform:bootstrap -- --email you@apms.ai --name "Your Name"
+npm run platform:bootstrap -- --email you@aatralx.com --name "Your Name"
 ```
 
 The bootstrap adds the Starter, Growth and Pro plans and creates your platform administrator
@@ -222,12 +222,12 @@ sudo rm -f /etc/nginx/sites-enabled/default
 # The certificate, by webroot: Nginx keeps running, so other sites on the server stay up.
 # A temporary port-80 site answers Let's Encrypt's check.
 sudo mkdir -p /var/www/letsencrypt
-printf 'server {\n listen 80;\n server_name gym.apms.ai;\n location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }\n}\n' | sudo tee /etc/nginx/sites-enabled/fitcrm-acme >/dev/null
+printf 'server {\n listen 80;\n server_name gympilot.aatralx.com;\n location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }\n}\n' | sudo tee /etc/nginx/sites-enabled/fitcrm-acme >/dev/null
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot certonly --webroot -w /var/www/letsencrypt -d gym.apms.ai --agree-tos -m you@apms.ai -n
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d gympilot.aatralx.com --agree-tos -m you@aatralx.com -n
 sudo rm /etc/nginx/sites-enabled/fitcrm-acme
 
-sudo sed "s/gym.example.com/gym.apms.ai/g" /srv/fitcrm/app/deploy/nginx/fitcrm.conf | sudo tee /etc/nginx/sites-available/fitcrm >/dev/null
+sudo sed "s/gym.example.com/gympilot.aatralx.com/g" /srv/fitcrm/app/deploy/nginx/fitcrm.conf | sudo tee /etc/nginx/sites-available/fitcrm >/dev/null
 sudo ln -sf /etc/nginx/sites-available/fitcrm /etc/nginx/sites-enabled/fitcrm
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -238,13 +238,13 @@ renewal: `sudo certbot renew --dry-run`.
 
 ## 9. Check it works
 
-1. Open **https://gym.apms.ai/login** and sign in with the administrator from step 6.
+1. Open **https://gympilot.aatralx.com/login** and sign in with the administrator from step 6.
 2. In **Admin → Plans**, review prices, limits and features, including **Live video sessions**.
-3. Gyms sign up at **https://gym.apms.ai/signup**. You approve them in **Admin → Trial requests**,
+3. Gyms sign up at **https://gympilot.aatralx.com/signup**. You approve them in **Admin → Trial requests**,
    and their owner then sets a password.
 4. On the server, as `fitcrm`, in `/srv/fitcrm/app`, run `npm run live:check`. It should
    report the key accepted, the test room working and the webhook URL rejecting unsigned calls.
-5. On the **LiveKit server**, set the webhook to `https://gym.apms.ai/api/livekit/webhook`, using
+5. On the **LiveKit server**, set the webhook to `https://gympilot.aatralx.com/api/livekit/webhook`, using
    the same API key. Set up TURN as described in docs/LIVE_SESSIONS.md.
 6. `pm2 logs fitcrm-jobs --lines 20` should show a `jobs:run` line every minute.
 
@@ -282,7 +282,7 @@ The app's builds must point at the server. In `mobile/.env.production` (and
 `mobile/.env.staging` if you use one), set:
 
 ```ini
-EXPO_PUBLIC_API_URL=https://gym.apms.ai
+EXPO_PUBLIC_API_URL=https://gympilot.aatralx.com
 ```
 
 Then make new builds with EAS (`npx eas-cli build --profile production`). See mobile/README.md.
@@ -290,7 +290,7 @@ Then make new builds with EAS (`npx eas-cli build --profile production`). See mo
 ## Attendance devices (eSSL / ZKTeco)
 
 When the biometric attendance feature is deployed, set each device's **Cloud/ADMS server** to
-`gym.apms.ai`, port **80**. Nginx passes `/iclock/*` over plain HTTP, because most device
+`gympilot.aatralx.com`, port **80**. Nginx passes `/iclock/*` over plain HTTP, because most device
 firmware can't use HTTPS. Everything else is redirected to HTTPS.
 
 ## Meta lead ads (marketing part 2)
@@ -308,10 +308,10 @@ https://claude.ai/artifact/VS42JP9yGZF1tMeeQobcFS.
    ```
 
 2. In the Meta app dashboard, use these URLs (replace the host with yours):
-   - Valid OAuth redirect URI: `https://gym.apms.ai/api/meta/callback`
-   - Webhooks → Page → `leadgen`: callback `https://gym.apms.ai/api/meta/webhook`, verify token = `META_WEBHOOK_VERIFY_TOKEN`
-   - Privacy policy `https://gym.apms.ai/privacy`, terms `https://gym.apms.ai/terms`
-   - Data deletion callback `https://gym.apms.ai/api/meta/data-deletion`
+   - Valid OAuth redirect URI: `https://gympilot.aatralx.com/api/meta/callback`
+   - Webhooks → Page → `leadgen`: callback `https://gympilot.aatralx.com/api/meta/webhook`, verify token = `META_WEBHOOK_VERIFY_TOKEN`
+   - Privacy policy `https://gympilot.aatralx.com/privacy`, terms `https://gympilot.aatralx.com/terms`
+   - Data deletion callback `https://gympilot.aatralx.com/api/meta/data-deletion`
 3. `pm2 restart all --update-env`. The jobs worker (`fitcrm-jobs`) does the polling, sending and spend sync; its
    log line includes a `meta` object with counts.
 

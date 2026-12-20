@@ -10,7 +10,7 @@ import { leadCrypto } from "../shared";
 import { metaTokens } from "./tokens";
 
 /**
- * Turns one stored Meta "new lead" event into a FitCRM lead (docs/MARKETING_META.md D3, D14).
+ * Turns one stored Meta "new lead" event into a GymPilot lead (docs/MARKETING_META.md D3, D14).
  * Shared by the webhook's after-response work, the jobs worker and the connect-time import. All
  * database work goes through the app_meta_* functions, each in its own short transaction; the Graph
  * call runs outside any transaction.

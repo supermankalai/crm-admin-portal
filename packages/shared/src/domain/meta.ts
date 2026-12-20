@@ -49,7 +49,7 @@ const clip = (s: string, n: number) => s.trim().slice(0, n);
 const label = (name: string) => name.replace(/[_?]+/g, " ").replace(/\s+/g, " ").trim();
 const match = <T>(words: [RegExp, T][], answer: string): T | null => words.find(([re]) => re.test(answer))?.[1] ?? null;
 
-/** A Meta lead-ad form's answers as a FitCRM lead. Unplaced answers go into the note. */
+/** A Meta lead-ad form's answers as a GymPilot lead. Unplaced answers go into the note. */
 export function mapMetaLead(fields: MetaFieldData, disclaimers: MetaDisclaimer[] = []): MappedMetaLead {
   const get = (n: string) => fields.find((x) => x.name === n)?.values.find((v) => v.trim())?.trim() ?? null;
   let firstName = get("first_name");

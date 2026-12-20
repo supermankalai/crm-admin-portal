@@ -1,3 +1,4 @@
+import { PoweredBy } from "@/components/layout/powered-by";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="grid min-h-svh lg:grid-cols-2">
       <section className="relative hidden flex-col justify-between bg-zinc-950 p-10 text-white lg:flex">
         <div className="flex items-center gap-2 text-lg font-semibold">
-          <Dumbbell className="size-6 text-orange-500" aria-hidden /> FitCRM
+          <Dumbbell className="size-6 text-orange-500" aria-hidden /> GymPilot
         </div>
         <div className="space-y-3">
           <h2 className="text-3xl font-bold">Run every gym from one secure platform.</h2>
@@ -31,14 +32,17 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.
           </p>
         </div>
-        <p className="text-sm text-zinc-500">© {new Date().getFullYear()} FitCRM</p>
+        <div className="space-y-1 text-sm text-zinc-500">
+          <p>© {new Date().getFullYear()} GymPilot</p>
+          <PoweredBy className="text-zinc-500" />
+        </div>
       </section>
 
-      <section className="flex items-center justify-center p-6">
+      <section className="relative flex flex-col items-center justify-center p-6">
         <Card className="w-full max-w-sm">
           <CardHeader>
             <div className="mb-2 flex items-center gap-2 font-semibold lg:hidden">
-              <Dumbbell className="size-5 text-primary" aria-hidden /> FitCRM
+              <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
             </div>
             <CardTitle>
               <h1 className="text-2xl">Sign in</h1>
@@ -53,13 +57,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             )}
             <LoginForm callbackUrl={safeRedirectPath(callbackUrl, "/")} />
             <p className="mt-4 text-center text-sm text-muted-foreground">
-              New to FitCRM?{" "}
+              New to GymPilot?{" "}
               <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
                 Request a free trial
               </Link>
             </p>
           </CardContent>
         </Card>
+        <PoweredBy className="absolute bottom-4 lg:hidden" />
       </section>
     </main>
   );

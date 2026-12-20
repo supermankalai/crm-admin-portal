@@ -117,7 +117,7 @@ describe("choosing what to connect", () => {
     await finishCallback(ownerB, graph, "code-1");
     await saveConnection(ownerB, graph, { pageId: "111", adAccountId: null, datasetId: null });
     await finishCallback(owner, graph, "code-2");
-    await expect(saveConnection(owner, graph, { pageId: "111", adAccountId: null, datasetId: null })).rejects.toThrow(/another FitCRM gym/);
+    await expect(saveConnection(owner, graph, { pageId: "111", adAccountId: null, datasetId: null })).rejects.toThrow(/another GymPilot gym/);
   });
 
   it("moves to another Page on reconnect, letting go of the old one", async () => {

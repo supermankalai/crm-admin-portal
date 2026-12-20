@@ -1,6 +1,6 @@
-# FitCRM mobile app
+# GymPilot mobile app
 
-This is the Expo app (SDK 57, React Native 0.86, TypeScript strict) for gym staff, trainers and members. It talks only to the FitCRM backend's mobile API (`/api/mobile/v1`), using the shared contract in [`../packages/shared`](../packages/shared). The design is in [docs/MOBILE_DESIGN.md](../docs/MOBILE_DESIGN.md).
+This is the Expo app (SDK 57, React Native 0.86, TypeScript strict) for gym staff, trainers and members. It talks only to the GymPilot backend's mobile API (`/api/mobile/v1`), using the shared contract in [`../packages/shared`](../packages/shared). The design is in [docs/MOBILE_DESIGN.md](../docs/MOBILE_DESIGN.md).
 
 > **Status:** all 7 mobile phases are complete. The app has:
 > - sign-in, biometric lock, gym switching, branding, and tabs by role;
@@ -128,10 +128,10 @@ To try an invite:
 
 | Profile | APP_ENV | App | API | Use |
 |---|---|---|---|---|
-| `development` | development | Kangaroo Gym Pilot (Dev), `com.kangagympilot.member.dev` | your PC (from `.env.development(.local)`), plain HTTP allowed | development build: real Face ID, push, Maestro |
+| `development` | development | GymPilot (Dev), `com.kangagympilot.member.dev` | your PC (from `.env.development(.local)`), plain HTTP allowed | development build: real Face ID, push, Maestro |
 | `development-simulator` | development | same, iOS simulator build | | |
-| `preview` | staging | Kangaroo Gym Pilot (Staging), `com.kangagympilot.member.staging` | `https://staging.fitcrm.example` (HTTPS only) | testers (internal distribution) |
-| `production` | production | Kangaroo Gym Pilot, `com.kangagympilot.member` | `https://app.fitcrm.example` (HTTPS only) | Play Store / App Store |
+| `preview` | staging | GymPilot (Staging), `com.kangagympilot.member.staging` | `https://staging.fitcrm.example` (HTTPS only) | testers (internal distribution) |
+| `production` | production | GymPilot, `com.kangagympilot.member` | `https://app.fitcrm.example` (HTTPS only) | Play Store / App Store |
 
 **One-time setup** (needs your Expo account):
 1. Run `npx eas-cli@latest login` in `mobile/`. (The command is `eas-cli`; `npx eas` doesn't work.)

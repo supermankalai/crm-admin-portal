@@ -227,9 +227,9 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
     }
     switch (kind) {
       case "MEMBERSHIP_EXPIRING":
-        return "Some memberships end soon. Open FitCRM to see who.";
+        return "Some memberships end soon. Open GymPilot to see who.";
       case "PAYMENT_OVERDUE":
-        return "There are overdue payments. Open FitCRM for details.";
+        return "There are overdue payments. Open GymPilot for details.";
       case "CLASS_FULL":
         return "A class is fully booked.";
       case "DEVICE_OFFLINE":
@@ -241,7 +241,7 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
       case "LEAD_FOLLOW_UP_DUE":
         return "A lead follow-up is due.";
       case "META_RECONNECT":
-        return "Facebook and Instagram leads are paused. Reconnect in FitCRM.";
+        return "Facebook and Instagram leads are paused. Reconnect in GymPilot.";
       case "DELETION_REQUEST":
         return "A member asked to delete their account.";
       case "PT_ASSIGNED":
@@ -261,7 +261,7 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
       case "LIVE_PT_STARTING":
         return "Your online PT session is about to start. Tap to join.";
       default:
-        return "Open FitCRM for details.";
+        return "Open GymPilot for details.";
     }
   })();
   return { title: gymName, body };

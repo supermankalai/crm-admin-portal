@@ -161,7 +161,7 @@ export function SignupWizard({ plans, timezones, signedInAs }: { plans: Plan[]; 
               <div className="grid gap-2">
                 <Label htmlFor="slug">Your gym&apos;s address</Label>
                 <div className="flex items-center rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-                  <span className="pl-3 text-sm text-muted-foreground">fitcrm.app/g/</span>
+                  <span className="pl-3 text-sm text-muted-foreground">gympilot.aatralx.com/g/</span>
                   <input id="slug" className="h-9 min-w-0 flex-1 bg-transparent pr-3 text-sm outline-none" aria-invalid={!!ge.slug} aria-describedby="slug-error slug-hint" {...gymForm.register("slug", { onChange: () => setSlugEdited(true) })} />
                 </div>
                 <p id="slug-hint" className="text-xs text-muted-foreground">

@@ -6,7 +6,7 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 export const RESERVED_SLUGS = new Set([
   "admin", "api", "app", "auth", "billing", "dashboard", "g", "help", "login", "logout", "new",
   "platform", "pricing", "select-gym", "settings", "signup", "static", "status", "support", "www",
-  "fitcrm", "root", "system",
+  "fitcrm", "gympilot", "root", "system",
 ]);
 
 export function slugify(name: string): string {

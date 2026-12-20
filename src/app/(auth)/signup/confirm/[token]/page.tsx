@@ -12,7 +12,7 @@ export default async function ConfirmTrialEmailPage({ params }: { params: Promis
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-6 p-6">
       <Link href="/" className="flex items-center gap-2 font-semibold">
-        <Dumbbell className="size-5 text-primary" aria-hidden /> FitCRM
+        <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
       </Link>
       <Card>
         <CardHeader>
