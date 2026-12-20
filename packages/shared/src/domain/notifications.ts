@@ -30,10 +30,11 @@ export type NotificationKind =
   | "DEVICE_REVIEW"
   | "LEAD_NEW"
   | "LEAD_FOLLOW_UP_DUE"
-  | "META_RECONNECT";
+  | "META_RECONNECT"
+  | "WHATSAPP_ATTENTION";
 
 /** Marketing alerts to staff about leads (switched by "leads"). */
-export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT"];
+export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT", "WHATSAPP_ATTENTION"];
 
 /** Shown when Meta stops accepting a gym's connection (docs/MARKETING_META.md D8). */
 export const META_RECONNECT_TEXT = { title: "Meta needs reconnecting", body: "Leads from Facebook and Instagram are paused. Reconnect in Marketing → Meta ads." } as const;

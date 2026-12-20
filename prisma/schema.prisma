@@ -160,6 +160,7 @@ enum NotificationType {
   LEAD_NEW
   LEAD_FOLLOW_UP_DUE
   META_RECONNECT
+  WHATSAPP_ATTENTION
 }
 
 enum FileKind {
@@ -299,6 +300,11 @@ model Gym {
   metaConversions     MetaConversionEvent[]
   metaAdSpend         MetaAdSpendDaily[]
   metaConnectPending  MetaConnectPending[]
+  whatsappConnection  WhatsAppConnection?
+  whatsappTemplates   WhatsAppTemplate[]
+  whatsappMessages    WhatsAppMessage[]
+  whatsappUsage       WhatsAppUsageDaily[]
+  whatsappEvents      WhatsAppWebhookEvent[]
   memberNotes         MemberNote[]
   memberships         Membership[]
   freezes             MembershipFreeze[]
@@ -649,27 +655,35 @@ model MembershipPlan {
 }
 
 model Member {
-  id                  String    @id @default(cuid(2))
-  gymId               String
-  memberNumber        Int
-  firstName           String
-  lastName            String
-  email               String?
-  emailKey            String? // trigger: lower(email) while not deleted
-  phoneEnc            String?
-  phoneBlindIndex     String?
-  addressEnc          String?
-  dateOfBirthEnc      String?
-  emergencyContactEnc String?
-  healthNotesEnc      String?
-  photoFileId         String?
-  checkInCode         String
-  joinedAt            DateTime  @default(now()) @db.Timestamptz(3)
+  id                   String           @id @default(cuid(2))
+  gymId                String
+  memberNumber         Int
+  firstName            String
+  lastName             String
+  email                String?
+  emailKey             String? // trigger: lower(email) while not deleted
+  phoneEnc             String?
+  phoneBlindIndex      String?
+  addressEnc           String?
+  dateOfBirthEnc       String?
+  emergencyContactEnc  String?
+  healthNotesEnc       String?
+  photoFileId          String?
+  checkInCode          String
+  joinedAt             DateTime         @default(now()) @db.Timestamptz(3)
   /// A trial visitor booked from a lead: hidden from member lists and numbers until they buy a plan.
-  prospect            Boolean   @default(false)
-  deletedAt           DateTime? @db.Timestamptz(3)
-  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  prospect             Boolean          @default(false)
+  /// The client agreed to WhatsApp messages from the gym (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md).
+  whatsappOptIn        Boolean          @default(false)
+  whatsappOptInAt      DateTime?        @db.Timestamptz(3)
+  whatsappOptInById    String?
+  whatsappOptInSource  WaConsentSource?
+  /// Set when the client replied STOP or staff switched them off; a bulk opt-in never overrides it.
+  whatsappOptOutAt     DateTime?        @db.Timestamptz(3)
+  whatsappOptOutSource WaConsentSource?
+  deletedAt            DateTime?        @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
 
   gym                Gym                      @relation(fields: [gymId], references: [id])
   photo              FileAsset?               @relation(fields: [gymId, photoFileId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -696,6 +710,7 @@ model Member {
   devicePunches      DevicePunch[]
   leads              Lead[]
   referredLeads      Lead[]                   @relation("LeadReferrer")
+  whatsappMessages   WhatsAppMessage[]
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -1855,6 +1870,8 @@ model Lead {
   nextFollowUpNote   String?
   followUpNotifiedAt DateTime?          @db.Timestamptz(3)
   marketingConsent   Boolean            @default(false)
+  /// Ticked on the join page: "Send me updates about my membership on WhatsApp" (carried to the member).
+  whatsappUpdates    Boolean            @default(false)
   consentAt          DateTime?          @db.Timestamptz(3)
   memberId           String?
   trialMembershipId  String?
@@ -2083,4 +2100,180 @@ model MetaDeletionRequest {
   code      String   @id
   userHash  String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+// ═══════════════════ WhatsApp automatic messages (Marketing part 3) ═══════════════════
+
+enum WaConnectionStatus {
+  CONNECTED
+  PAYMENT_NEEDED
+  NEEDS_RECONNECT
+  DISCONNECTED
+}
+
+enum WaKind {
+  WELCOME
+  EXPIRING
+  EXPIRED
+  PAYMENT
+}
+
+enum WaTemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WaMessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum WaConsentSource {
+  STAFF
+  BULK
+  JOIN_FORM
+  STOP_REPLY
+}
+
+enum WaEventStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+/// A gym's WhatsApp Business number. The business token and registration PIN are encrypted (record-bound).
+model WhatsAppConnection {
+  id                 String             @id @default(cuid(2))
+  gymId              String             @unique
+  status             WaConnectionStatus @default(CONNECTED)
+  statusReason       String?
+  statusChangedAt    DateTime           @default(now()) @db.Timestamptz(3)
+  businessId         String?
+  wabaId             String
+  phoneNumberId      String             @unique
+  displayPhone       String
+  verifiedName       String
+  quality            String?
+  nameStatus         String?
+  limitTier          String?
+  currency           String?
+  /// Connected from the WhatsApp Business app (no registration; the app keeps working).
+  coexistence        Boolean            @default(false)
+  tokenEnc           String?
+  pinEnc             String?
+  connectedById      String
+  connectedAt        DateTime           @default(now()) @db.Timestamptz(3)
+  /// While PAYMENT_NEEDED: the next time sending is tried again.
+  pausedUntil        DateTime?          @db.Timestamptz(3)
+  lastHealthAt       DateTime?          @db.Timestamptz(3)
+  lastTemplatePollAt DateTime?          @db.Timestamptz(3)
+  lastUsageSyncAt    DateTime?          @db.Timestamptz(3)
+  lastUsageRefreshAt DateTime?          @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@unique([gymId, id])
+  @@index([wabaId])
+}
+
+/// One automatic message per gym and kind: the approved (live) wording and at most one waiting for Meta.
+model WhatsAppTemplate {
+  gymId         String
+  kind          WaKind
+  enabled       Boolean           @default(false)
+  daysBefore    Int               @default(3)
+  liveName      String?
+  liveId        String?
+  liveBody      String?
+  liveCategory  String?
+  /// Meta paused or disabled the live template: nothing is queued until it is approved again.
+  liveBlocked   Boolean           @default(false)
+  liveVersion   Int               @default(0)
+  pendingName   String?
+  pendingId     String?
+  pendingBody   String?
+  pendingStatus WaTemplateStatus?
+  rejectReason  String?
+  submittedAt   DateTime?         @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@id([gymId, kind])
+}
+
+/// The outbox: one row per message a client should get, sent by the jobs worker.
+model WhatsAppMessage {
+  id           String          @id @default(cuid(2))
+  gymId        String
+  memberId     String
+  kind         WaKind
+  /// welcome:<memberId> · payment:<paymentId> · expiring|expired:<membershipId>:<endDate>
+  dedupeKey    String
+  templateName String?
+  /// The wording that was sent, details filled in (encrypted).
+  bodyEnc      String?
+  paramsEnc    String
+  status       WaMessageStatus @default(QUEUED)
+  statusReason String?
+  waMessageId  String?         @unique
+  attempts     Int             @default(0)
+  nextTryAt    DateTime        @default(now()) @db.Timestamptz(3)
+  notAfter     DateTime        @db.Timestamptz(3)
+  errorCode    Int?
+  errorText    String?
+  sendingAt    DateTime?       @db.Timestamptz(3)
+  sentAt       DateTime?       @db.Timestamptz(3)
+  deliveredAt  DateTime?       @db.Timestamptz(3)
+  readAt       DateTime?       @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+
+  gym    Gym    @relation(fields: [gymId], references: [id])
+  member Member @relation(fields: [gymId, memberId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([gymId, dedupeKey])
+  @@unique([gymId, id])
+  @@index([status, nextTryAt])
+  @@index([gymId, memberId, createdAt])
+}
+
+/// Meta's approximate WhatsApp cost per day and pricing category (pricing_analytics).
+model WhatsAppUsageDaily {
+  gymId     String
+  date      DateTime @db.Date
+  category  String
+  volume    Int
+  costMinor Int
+  currency  String
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@id([gymId, date, category])
+}
+
+/// Meta's WhatsApp webhook notices, stored by app_wa_webhook_store() and processed by the jobs worker.
+model WhatsAppWebhookEvent {
+  id         String        @id @default(cuid(2))
+  gymId      String
+  field      String
+  payload    Json
+  status     WaEventStatus @default(PENDING)
+  attempts   Int           @default(0)
+  lastError  String?
+  receivedAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@index([status, receivedAt])
 }

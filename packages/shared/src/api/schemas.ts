@@ -610,6 +610,7 @@ export const notificationTypeSchema = z.enum([
   "LEAD_NEW",
   "LEAD_FOLLOW_UP_DUE",
   "META_RECONNECT",
+  "WHATSAPP_ATTENTION",
   "DELETION_REQUEST",
   "PT_ASSIGNED",
   "PT_ENDED",

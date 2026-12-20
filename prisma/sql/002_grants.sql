@@ -86,3 +86,7 @@ FROM gym_app;
 -- requests are reached only through app_meta_deletion_record() / _lookup().
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."MetaWebhookEvent", "gym-admin-portal"."MetaConversionEvent" FROM gym_app;
 REVOKE ALL ON "gym-admin-portal"."MetaDeletionRequest" FROM gym_app;
+
+-- WhatsApp (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md): webhook notices are
+-- written only by app_wa_webhook_store() and processed by the jobs worker.
+REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."WhatsAppWebhookEvent" FROM gym_app;
