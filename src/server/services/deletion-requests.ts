@@ -89,6 +89,8 @@ export async function completeDeletionRequest(ctx: TenantContext, requestId: str
     });
     if (photo) await tx.fileAsset.delete({ where: { id: photo.id } });
     await tx.memberNote.deleteMany({ where: { memberId: r.memberId } });
+    // Their leads hold the same name, phone and notes (history goes with them).
+    await tx.lead.deleteMany({ where: { memberId: r.memberId } });
     await tx.memberAccount.updateMany({ where: { memberId: r.memberId }, data: { status: "DISABLED" } });
     await tx.memberAppInvite.updateMany({ where: { memberId: r.memberId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
     await tx.accountDeletionRequest.update({ where: { id: r.id }, data: { status: "COMPLETED", resolvedAt: new Date(), resolvedById: ctx.staffId, resolutionNote: note, reasonEnc: null }, select: { id: true } });

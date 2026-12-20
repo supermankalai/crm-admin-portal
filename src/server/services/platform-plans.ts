@@ -22,6 +22,8 @@ export function listPublicPlans() {
         featureMobileApp: true,
         featureMemberApp: true,
         featureLiveSessions: true,
+        featureBiometricDevices: true,
+        featureMarketing: true,
       },
     })
   );

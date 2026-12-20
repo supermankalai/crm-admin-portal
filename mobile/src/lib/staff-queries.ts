@@ -6,38 +6,17 @@ import { api } from "./session";
 
 /**
  * Staff app data (front desk, owner, manager). Anything with member names, contact details or
- * money is `sensitive`: memory only, never written to the device's cache. Class timetables and
- * check-in locations are cached for offline viewing.
+ * money is `sensitive`: memory only, never written to the device's cache. Class timetables are
+ * cached for offline viewing.
  */
 
 export type StaffMemberRow = ResponseOf<"staffMembers">["items"][number];
 export type StaffMemberProfile = ResponseOf<"staffMember">;
 export type StaffClass = ResponseOf<"staffClasses">["classes"][number];
-export type CheckInCandidate = ResponseOf<"staffCheckInLookup">["candidates"][number];
-export type CheckInResult = ResponseOf<"staffCheckIn">;
 export type MemberStatus = StaffMemberRow["status"];
 
 function useGymSlug() {
   return useSession().gym?.slug ?? "none";
-}
-
-export function useCheckInSetup() {
-  const slug = useGymSlug();
-  return useQuery({ queryKey: gymKey(slug, "staff", "check-in"), queryFn: () => api.call("staffCheckInSetup") });
-}
-
-/** Lookups are one-off actions (a scan or a search), not cached data. */
-export function useCheckInLookup() {
-  return useMutation({ mutationFn: (query: string) => api.call("staffCheckInLookup", { body: { query } }) });
-}
-
-export function useCheckIn() {
-  const slug = useGymSlug();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: RequestOf<"staffCheckIn">["body"]) => api.call("staffCheckIn", { body }),
-    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: gymKey(slug, "staff", "check-in") }), qc.invalidateQueries({ queryKey: gymKey(slug, "staff", "dashboard") })]),
-  });
 }
 
 export function useStaffDashboard() {

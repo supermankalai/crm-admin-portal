@@ -11,6 +11,7 @@ import type { TenantContext } from "@/server/tenant/types";
 import { todayFor } from "../members/shared";
 import { billingRule, mapRefundGuard } from "./shared";
 import { cancelPurchaseOfInvoice } from "../pt/packages";
+import { onInvoiceVoided } from "../marketing/tracking";
 
 /** Record a payment against an open invoice. The invoice row is locked, so concurrent payments can't overpay. */
 export async function recordPayment(
@@ -126,6 +127,7 @@ export async function voidInvoice(ctx: TenantContext, invoiceId: string, reason:
         select: { id: true },
       });
     }
+    if (isMembershipSale) await onInvoiceVoided(tx, ctx, invoiceId);
     const cancelledPackage = await cancelPurchaseOfInvoice(tx, ctx, invoiceId, `Invoice voided: ${reason}`, meta);
     await recordAudit(tx, ctx, { action: "invoice.void", entityType: "Invoice", entityId: invoiceId, changes: { reason, cancelledMembership: isMembershipSale ? invoice.membershipId : null, cancelledPtPackage: cancelledPackage?.purchaseId ?? null } }, meta);
   });

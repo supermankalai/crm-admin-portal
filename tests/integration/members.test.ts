@@ -6,7 +6,7 @@ import { ForbiddenError, NotFoundError, PlanLimitError, ValidationError } from "
 import { getDashboard } from "@/server/services/dashboard";
 import { archiveMembershipPlan, createMembershipPlan, listMembershipPlans } from "@/server/services/membership-plans";
 import { addMemberNote, createMember, readGymFile, setMemberPhoto, softDeleteMember, updateMember } from "@/server/services/members/commands";
-import { listMembers } from "@/server/services/members/list";
+import { listMembers, memberStatusCounts } from "@/server/services/members/list";
 import { cancelMembership, freezeMembership, unfreezeMembership } from "@/server/services/members/memberships";
 import { getMemberProfile } from "@/server/services/members/profile";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -120,6 +120,17 @@ describe("searching and filtering", () => {
     await giveMembership(ravi.id, addDays(today(), -10), addDays(today(), 80));
     expect((await listMembers(ownerA, { status: "active" })).rows.map((r) => r.id)).toContain(ravi.id);
     expect((await listMembers(ownerA, { status: "none" })).rows.map((r) => r.id)).not.toContain(ravi.id);
+    expect((await listMembers(ownerA, { status: "inactive" })).rows.map((r) => r.id)).not.toContain(ravi.id);
+  });
+
+  it("counts active and inactive members, matching the filters", async () => {
+    const counts = await memberStatusCounts(ownerA);
+    expect(counts.active + counts.inactive).toBe(counts.total);
+    expect(counts.total).toBe((await listMembers(ownerA, {})).total);
+    expect(counts.active).toBe((await listMembers(ownerA, { status: "active" })).total);
+    expect(counts.inactive).toBe((await listMembers(ownerA, { status: "inactive" })).total);
+    expect(counts.inactive).toBeGreaterThan(0);
+    expect(await memberStatusCounts(trainerA)).toEqual({ total: 0, active: 0, inactive: 0 });
   });
 
   it("never returns another gym's members", async () => {

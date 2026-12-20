@@ -6,13 +6,13 @@ import type { MembershipRecord } from "@/domain/membership";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import type { Tx } from "@/server/db/context";
 import { NotFoundError, ValidationError } from "@/server/errors";
-import { QR_REJECTION, verifyMemberQr } from "@/server/mobile/qr";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor, visibilityWhere } from "./members/shared";
+import { onCheckIn } from "./marketing/tracking";
 
-async function membershipRecords(tx: Tx, memberId: string): Promise<MembershipRecord[]> {
+export async function membershipRecords(tx: Tx, memberId: string): Promise<MembershipRecord[]> {
   const rows = await tx.membership.findMany({
     where: { memberId },
     orderBy: { endDate: "desc" },
@@ -45,22 +45,15 @@ export async function lookupForCheckIn(ctx: TenantContext, raw: string) {
   const query = parseCheckInQuery(raw);
   if (query.kind === "none") return { method: "NAME_SEARCH" as const, candidates: [] };
   if (query.kind === "code" && !ctx.gym.acceptStaticCheckInCodes) {
-    throw new ValidationError("Printed check-in codes are turned off at this gym. Ask the member to show the QR code in their FitCRM app.");
+    throw new ValidationError("Printed check-in codes are turned off at this gym. Search by name or member ID.");
   }
-  // The member app's rotating code: verify for this gym and spend it (a screenshot can't be reused).
-  let signedMemberId: string | null = null;
-  if (query.kind === "signed") {
-    const check = await verifyMemberQr(query.token, ctx.gym.id);
-    if (!check.ok) throw new ValidationError(QR_REJECTION[check.reason]);
-    signedMemberId = check.memberId;
-  }
+  // The member app no longer shows a rotating QR code; old codes are refused.
+  if (query.kind === "signed") throw new ValidationError("The member app no longer has a check-in QR code. Search by name or member ID.");
   const today = todayFor(ctx);
   return inTenant(ctx, async (tx) => {
     const base = visibilityWhere(ctx);
     const where =
-      query.kind === "signed"
-        ? { ...base, id: signedMemberId! }
-        : query.kind === "code"
+      query.kind === "code"
         ? { ...base, checkInCode: query.code }
         : query.kind === "memberNumber"
           ? { ...base, memberNumber: query.value }
@@ -85,7 +78,7 @@ export async function lookupForCheckIn(ctx: TenantContext, raw: string) {
         overdueInvoices: await overdueCount(tx, m.id, today),
       });
     }
-    return { method: query.kind === "code" || query.kind === "signed" ? ("QR" as const) : query.kind === "memberNumber" ? ("MEMBER_ID" as const) : ("NAME_SEARCH" as const), candidates };
+    return { method: query.kind === "code" ? ("QR" as const) : query.kind === "memberNumber" ? ("MEMBER_ID" as const) : ("NAME_SEARCH" as const), candidates };
   });
 }
 
@@ -124,6 +117,7 @@ export async function checkInMember(
       data: { gymId: ctx.gym.id, memberId: member.id, locationId: location.id, method: input.method, result: decision.result, recordedById: ctx.staffId },
       select: { id: true, checkedInAt: true },
     });
+    if (decision.result === "ALLOWED") await onCheckIn(tx, ctx.gym.id, member.id, { method: input.method, at: checkIn.checkedInAt, timeZone: ctx.gym.timezone, locationName: location.name });
     await recordAudit(tx, ctx, { action: "checkin.record", entityType: "CheckIn", entityId: checkIn.id, changes: { memberId: member.id, result: decision.result, method: input.method, location: location.name } }, meta);
     return { ...decision, name, checkInId: checkIn.id, checkedInAt: checkIn.checkedInAt, duplicate: false, overdueInvoices: await overdueCount(tx, member.id, today) };
   });

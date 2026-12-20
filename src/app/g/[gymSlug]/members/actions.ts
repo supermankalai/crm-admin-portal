@@ -6,6 +6,7 @@ import {
   cancelMembershipSchema,
   freezeSchema,
   memberIdSchema,
+  memberImportSchema,
   memberNoteSchema,
   memberSchema,
   membershipIdSchema,
@@ -14,6 +15,7 @@ import { memberAppAccessSchema, memberAppInviteSchema } from "@/lib/validation/a
 import { gymAction, type ActionResult } from "@/server/actions/gym-action";
 import { getRequestMeta } from "@/server/security/request-meta";
 import { addMemberNote, createMember, setMemberPhoto, softDeleteMember, updateMember } from "@/server/services/members/commands";
+import { importMembers, previewMemberImport } from "@/server/services/members/import";
 import { cancelMembership, freezeMembership, unfreezeMembership } from "@/server/services/members/memberships";
 import { createMemberAppInvite, setMemberAppAccess } from "@/server/services/member-app-invites";
 
@@ -84,6 +86,18 @@ const uploadPhoto = gymAction({ permission: "members.editContact", schema: photo
 export async function uploadMemberPhotoAction(gymSlug: string, formData: FormData): Promise<ActionResult<{ uploaded: boolean }>> {
   return uploadPhoto(gymSlug, { memberId: formData.get("memberId"), file: formData.get("file") });
 }
+
+// ── Bulk import (owners) ──
+
+export const previewMemberImportAction = gymAction({ permission: "members.import", schema: memberImportSchema, write: true }, async (ctx, { rows }) => {
+  return previewMemberImport(ctx, rows);
+});
+
+export const importMembersAction = gymAction({ permission: "members.import", schema: memberImportSchema, write: true }, async (ctx, { rows }) => {
+  const result = await importMembers(ctx, rows, await getRequestMeta());
+  refresh(ctx.gym.slug);
+  return result;
+});
 
 // ── Member app ──
 

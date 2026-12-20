@@ -32,7 +32,7 @@ export async function getSettings(ctx: TenantContext) {
   return inTenant(ctx, async (tx) => {
     const gym = await tx.gym.findUniqueOrThrow({
       where: { id: ctx.gym.id },
-      select: { name: true, email: true, phone: true, address: true, timezone: true, currency: true, taxRateBps: true, brandColor: true, logoFileId: true, memberBookingDaysAhead: true, memberCancelHours: true, acceptStaticCheckInCodes: true },
+      select: { name: true, email: true, phone: true, address: true, timezone: true, currency: true, taxRateBps: true, brandColor: true, logoFileId: true, memberBookingDaysAhead: true, memberCancelHours: true },
     });
     const locations = await tx.location.findMany({
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -157,11 +157,11 @@ export async function removeGymLogo(ctx: TenantContext, meta: RequestMeta) {
   if (oldKey) await getStorage().remove(oldKey);
 }
 
-/** Member app rules: how far ahead members may book, when cancelling closes, printed codes. */
+/** Member app rules: how far ahead members may book, when cancelling closes. */
 export async function updateMemberAppSettings(ctx: TenantContext, input: z.infer<typeof memberAppSettingsSchema>, meta: RequestMeta) {
   guard(ctx);
   return inTenant(ctx, async (tx) => {
-    const before = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { memberBookingDaysAhead: true, memberCancelHours: true, acceptStaticCheckInCodes: true } });
+    const before = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { memberBookingDaysAhead: true, memberCancelHours: true } });
     const changes = diff(before, input);
     if (Object.keys(changes).length === 0) return { changed: 0 };
     await tx.gym.update({ where: { id: ctx.gym.id }, data: input, select: { id: true } });

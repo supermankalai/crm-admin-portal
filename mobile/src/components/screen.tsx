@@ -46,7 +46,7 @@ export function Screen({ title, children, onRefresh, scroll = true }: { title: s
       <GymHeader title={title} />
       {!online || offline ? (
         <Banner tone="warning" icon="cloud-offline-outline">
-          You&apos;re offline. Showing the last saved data — check-ins, bookings and payments need a connection.
+          You&apos;re offline. Showing the last saved data — bookings and payments need a connection.
         </Banner>
       ) : null}
       {readOnly ? (

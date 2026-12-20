@@ -4,7 +4,7 @@ import type { Tx } from "@/server/db/context";
 import { NotFoundError } from "@/server/errors";
 import type { GymAuth } from "@/server/mobile/context";
 import { before, decodeCursor, page } from "@/server/mobile/cursor";
-import { inTenant } from "@/server/tenant/guards";
+import { hasPermission, inTenant } from "@/server/tenant/guards";
 import { inMember } from "@/server/tenant/member";
 
 /**
@@ -88,6 +88,8 @@ function availableFor(auth: GymAuth): PreferenceKey[] {
   const who = auth.kind === "member" ? "member" : "staff";
   return PREFERENCE_KEYS.filter((k) => {
     if (k === "training" && auth.kind === "staff" && auth.staff.role === "FRONT_DESK") return false;
+    // Lead alerts only reach people who work leads, in gyms whose plan has marketing.
+    if (k === "leads" && (auth.kind !== "staff" || !hasPermission(auth.staff, "leads.view") || !auth.staff.plan?.features.marketing)) return false;
     return PREFERENCE_LABELS[k].for === "both" || PREFERENCE_LABELS[k].for === who;
   });
 }

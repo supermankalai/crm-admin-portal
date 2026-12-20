@@ -13,7 +13,7 @@ tags: [member]
     timeout: 20000
 - tapOn: "Iron Temple Fitness.*"
 - extendedWaitUntil:
-    visible: "My card"
+    visible: "Membership"
     timeout: 20000
 - assertVisible: "Iron Temple Fitness"
 - tapOn: "More"
@@ -23,7 +23,7 @@ tags: [member]
     timeout: 20000
 - tapOn: "Zen Strength Collective.*"
 - extendedWaitUntil:
-    visible: "My card"
+    visible: "Membership"
     timeout: 20000
 - assertVisible: "Zen Strength Collective"
 - assertNotVisible: "Iron Temple Fitness"

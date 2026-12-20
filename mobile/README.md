@@ -4,8 +4,8 @@ This is the Expo app (SDK 57, React Native 0.86, TypeScript strict) for gym staf
 
 > **Status:** all 7 mobile phases are complete. The app has:
 > - sign-in, biometric lock, gym switching, branding, and tabs by role;
-> - **member features**: the card with a live check-in QR, membership details, class booking and waitlist, attendance history, payments and invoices, **workout plans, marking workouts done, measurements with a chart, and private progress photos**;
-> - **front desk, owner and manager features**: QR check-in scanner, dashboard, member search and profiles, add member, sell memberships, record payments, alerts, and the class overview;
+> - **member features**: membership details, class booking and waitlist, attendance history, payments and invoices, **workout plans, marking workouts done, measurements with a chart, and private progress photos**;
+> - **front desk, owner and manager features**: dashboard, member search and profiles, add member, sell memberships, record payments, alerts, and the class overview;
 > - **trainer features**: schedule (classes, PT sessions, shifts), class attendance, clients with progress, photos and private notes, workout plans and templates, and PT session booking;
 > - **for everyone**: a notification inbox (unread count on the More tab), push alerts with per-category settings, and gym announcements; for members, editing contact details and asking for account deletion.
 >
@@ -69,24 +69,20 @@ npx expo start         # scan the QR code with Expo Go (Android) or the Camera a
 | `priya.nair@fitcrm.example` | `GymStaff#2026` | Trainer at Iron Temple, Manager at Zen Strength |
 
 **Member features to try** (as `member1@irontemple.example`):
-- **My card:** the QR code changes every 30 seconds. Screenshots are blocked on the card, and the screen brightens while it's open.
-  - To check in with it, open the web portal's **Check-in** page as `frontdesk1@irontemple.example` and use **Scan with camera** (Chrome) on your phone's screen.
-  - A second scan of the same code, or of a screenshot, is refused. Under Settings → Member app, an owner can stop accepting printed codes.
+- **Membership** (home tab): your name, member number, current plan and expiry.
 - **Classes:** book, see "Booked" or your waitlist number, and cancel or leave the waitlist. A booked spot can't be cancelled less than 2 hours before the class (the default, set per gym in Settings → Member app).
 - **More → My membership, Attendance, Payments & invoices.**
 
 **Staff features to try:**
 - **Front desk** (`frontdesk1@irontemple.example`):
-  - Open the **Check-in** tab, tap *Scan with camera*, and point it at a member's live card. The card can be on a second phone signed in as `member1@irontemple.example`.
-  - The result fills the screen: green for allowed, red with the reason otherwise. Scanning the same code again is refused as already used.
-  - You can also search by name or member number.
+  - Starts on the **Dashboard** (today's figures and classes).
 - **Members tab:**
   - search and filter;
   - open a profile, then record a payment on an open invoice or sell a membership;
   - *Add member*, then *Save and sell membership*, for a quick sign-up;
   - *Invite to the member app* with a code, which the member enters under *I have an invite*.
 - **Owner** (`owner@irontemple.example`):
-  - **Dashboard** shows check-ins, revenue today and this month, active members, expiring memberships, overdue payments and today's classes. *Check in a member* opens the scanner.
+  - **Dashboard** shows check-ins, revenue today and this month, active members, expiring memberships, overdue payments and today's classes.
   - **Alerts** lists expiring memberships, overdue invoices and full classes.
   - The front desk sees no revenue.
 - **Classes** (any staff): the next 7 days with booking numbers. Tap a class for its booking list and waitlist. Trainers see only their own classes.
@@ -153,11 +149,8 @@ To try an invite:
 
 ## End-to-end tests (Maestro)
 
-`.maestro/` holds the five journeys from the spec:
-- **`01-member-login-card`:** a member signs in and sees the rotating check-in QR code.
-- **`02-frontdesk-scan-qr`:** the front desk checks the member in from their live code and sees *Allowed in*. A second use of the same code is refused.
-  - An emulator can't point its camera at another phone, so the flow fetches the member's live code from the API (`scripts/member-qr.js`) and enters it in the check-in search.
-  - That search runs the same lookup and check-in as a camera scan.
+`.maestro/` holds four journeys:
+- **`01-member-login-card`:** a member signs in and sees their membership.
 - **`03-member-book-and-waitlist`:** a member books an open class, then joins the waitlist of a full one.
 - **`04-trainer-attendance`:** a trainer opens a class they teach and marks a member attended.
 - **`05-gym-switching`:** `alex.member@fitcrm.example` picks Iron Temple, then switches to Zen Strength.

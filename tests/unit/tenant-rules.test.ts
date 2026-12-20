@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assignableRoles, can, PERMISSIONS, permissionsFor } from "@/domain/permissions";
 import { slugify, slugProblem } from "@/domain/slug";
 import { computeSubscriptionAccess } from "@/domain/subscription-access";
-import { signupExistingUserSchema, signupNewUserSchema } from "@/lib/validation/signup";
+import { completeSignupNewUserSchema, trialRequestExistingUserSchema, trialRequestNewUserSchema } from "@/lib/validation/signup";
 
 describe("role permissions", () => {
   it("owners can do everything", () => {
@@ -112,24 +112,37 @@ describe("gym slugs", () => {
   });
 });
 
-describe("sign-up validation (shared by wizard and server)", () => {
-  const base = { gymName: "Test Gym", slug: "test-gym", timezone: "Asia/Kolkata", currency: "INR", planCode: "growth" };
+describe("trial request and sign-up validation (shared by the forms and the server)", () => {
+  const base = { gymName: "Test Gym", slug: "test-gym", timezone: "Asia/Kolkata", currency: "INR", city: "Chennai", membersRange: "100-300", locations: "2", planCode: "growth", heardFrom: "", message: "" };
 
-  it("accepts a complete new-owner payload and normalises it", () => {
-    const parsed = signupNewUserSchema.parse({ ...base, ownerName: "Asha", email: " Asha@Example.COM ", password: "Strong-Pass1", confirmPassword: "Strong-Pass1" });
-    expect(parsed.email).toBe("asha@example.com");
-    expect(parsed.planCode).toBe("GROWTH");
+  it("accepts a complete request without a password and normalises it", () => {
+    const parsed = trialRequestNewUserSchema.parse({ ...base, ownerName: "Asha", email: " Asha@Example.COM ", phone: "+91 98765 43210" });
+    expect(parsed).toMatchObject({ email: "asha@example.com", planCode: "GROWTH", phone: "+91 98765 43210", locations: 2, heardFrom: null, message: null });
   });
 
-  it("rejects mismatched passwords, weak passwords and bad time zones", () => {
-    const result = signupNewUserSchema.safeParse({ ...base, timezone: "Mars/Olympus", ownerName: "A", email: "x", password: "weak", confirmPassword: "other" });
+  it("needs a mobile number, a city and a member count", () => {
+    const r = trialRequestNewUserSchema.safeParse({ ...base, city: "", membersRange: "lots", ownerName: "Asha", email: "asha@example.com", phone: "" });
+    expect(new Set(r.error!.issues.map((i) => i.path[0]))).toEqual(new Set(["city", "membersRange", "phone"]));
+  });
+
+  it("rejects bad names, emails, phones and time zones", () => {
+    const result = trialRequestNewUserSchema.safeParse({ ...base, timezone: "Mars/Olympus", ownerName: "A", email: "x", phone: "12" });
     expect(result.success).toBe(false);
     const fields = new Set(result.error!.issues.map((i) => i.path[0]));
-    expect([...fields]).toEqual(expect.arrayContaining(["timezone", "ownerName", "email", "password", "confirmPassword"]));
+    expect([...fields]).toEqual(expect.arrayContaining(["timezone", "ownerName", "email", "phone"]));
   });
 
-  it("signed-in users only need gym details and a plan", () => {
-    expect(signupExistingUserSchema.safeParse(base).success).toBe(true);
-    expect(signupExistingUserSchema.safeParse({ ...base, slug: "api" }).success).toBe(false);
+  it("signed-in users give gym details, their name and phone (their account's email is used)", () => {
+    const signedIn = { ...base, ownerName: "Asha", phone: "+91 98765 43210" };
+    expect(trialRequestExistingUserSchema.safeParse(signedIn).success).toBe(true);
+    expect(trialRequestExistingUserSchema.safeParse({ ...signedIn, slug: "api" }).success).toBe(false);
+    expect(trialRequestExistingUserSchema.safeParse(base).success).toBe(false);
+  });
+
+  it("finishing sign-up needs the link and a strong, confirmed password", () => {
+    const token = "a".repeat(43);
+    expect(completeSignupNewUserSchema.safeParse({ token, ownerName: "Asha", password: "Strong-Pass1", confirmPassword: "Strong-Pass1" }).success).toBe(true);
+    const bad = completeSignupNewUserSchema.safeParse({ token: "short", ownerName: "Asha", password: "weak", confirmPassword: "other" });
+    expect(new Set(bad.error!.issues.map((i) => i.path[0]))).toEqual(new Set(["token", "password", "confirmPassword"]));
   });
 });

@@ -31,7 +31,8 @@ let trainer2: TenantContext;
 const ids = { trainer1: "", trainer2: "", trainer1User: "", memberUser: "", ten: "", two: "" };
 
 async function sell(ctx: TenantContext, packageId: string, extra: Partial<Parameters<typeof sellPackage>[1]> = {}) {
-  return sellPackage(ctx, { memberId: w.memberA.id, packageId, trainerId: null, startsOn: today(), ...pay, ...extra }, meta);
+  // Started yesterday, so a session "an hour ago" is covered even just after midnight.
+  return sellPackage(ctx, { memberId: w.memberA.id, packageId, trainerId: null, startsOn: addDays(today(), -1), ...pay, ...extra }, meta);
 }
 const book = (ctx: TenantContext, days: number, extra: Partial<Parameters<typeof bookSession>[1]> = {}) =>
   bookSession(ctx, { memberId: w.memberA.id, startsAt: on(days, "07:00"), durationMinutes: 60, focus: null, ...extra }, meta);

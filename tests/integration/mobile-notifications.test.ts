@@ -142,9 +142,9 @@ describe("preferences and push tokens", () => {
     expect(u.body.preferences).toMatchObject({ classReminders: false, staffAlerts: true });
     const desk = await login(w.users.deskA.email, "gym-a");
     // Front desk get no personal training alerts, so no switch for them.
-    expect((await callApi<{ available: string[] }>(prefsRoute.GET, { token: desk })).body.available).toEqual(["announcements", "staffAlerts"]);
+    expect((await callApi<{ available: string[] }>(prefsRoute.GET, { token: desk })).body.available).toEqual(["announcements", "staffAlerts", "leads"]);
     const owner = await login(w.users.ownerA.email, "gym-a");
-    expect((await callApi<{ available: string[] }>(prefsRoute.GET, { token: owner })).body.available).toEqual(["announcements", "staffAlerts", "training"]);
+    expect((await callApi<{ available: string[] }>(prefsRoute.GET, { token: owner })).body.available).toEqual(["announcements", "staffAlerts", "training", "leads"]);
     await callApi(prefsRoute.PUT, { token: ana, body: { classReminders: true } });
   });
 

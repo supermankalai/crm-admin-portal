@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
-import { checkInLookupSchema, checkInSchema, recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
+import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
 import * as s from "./schemas";
 
 /**
@@ -75,7 +75,7 @@ export const api = {
   gym: { method: "GET", path: "/gym", auth: "gym", tag: "Gym", summary: "The selected gym: branding, your role and permissions, subscription state", response: s.currentGymSchema },
 
   // ── Member app ──
-  memberCard: { method: "GET", path: "/member/card", auth: "member", tag: "Member", summary: "Membership card with a rotating, single-use check-in QR code (45 s)", response: s.memberCardResponseSchema },
+  memberCard: { method: "GET", path: "/member/card", auth: "member", tag: "Member", summary: "The member's name, number and current membership", response: s.memberCardResponseSchema },
   memberMembership: { method: "GET", path: "/member/membership", auth: "member", tag: "Member", summary: "Current, upcoming and past memberships, freeze, credits and renewal reminder", response: s.memberMembershipResponseSchema },
   memberClasses: { method: "GET", path: "/member/classes", auth: "member", tag: "Member", summary: "Class timetable with spots left and your bookings (gym-local dates)", query: s.classesQuerySchema, response: s.memberClassesResponseSchema },
   memberBook: { method: "POST", path: "/member/classes/{sessionId}/book", auth: "member", tag: "Member", summary: "Book a class, or join its waitlist when full (never overbooks)", params: s.sessionIdParamsSchema, response: s.memberBookResponseSchema, status: 201 },
@@ -97,9 +97,6 @@ export const api = {
   memberTrainingSessions: { method: "GET", path: "/member/training-sessions", auth: "member", tag: "Member", summary: "Your upcoming personal training sessions", response: s.memberTrainingSessionsResponseSchema },
 
   // ── Staff ── (request bodies are the same Zod schemas the web forms use)
-  staffCheckInSetup: { method: "GET", path: "/staff/check-in", auth: "staff", tag: "Staff", summary: "Check-in locations and today's counts", response: s.checkInSetupResponseSchema },
-  staffCheckInLookup: { method: "POST", path: "/staff/check-in/lookup", auth: "staff", tag: "Staff", summary: "Find a member by scanned QR (app or printed), member number or name", body: checkInLookupSchema, response: s.checkInLookupResponseSchema },
-  staffCheckIn: { method: "POST", path: "/staff/check-in", auth: "staff", tag: "Staff", summary: "Check a member in (allowed or denied with the reason; every attempt is recorded)", body: checkInSchema, response: s.checkInResponseSchema, status: 201 },
   staffDashboard: { method: "GET", path: "/staff/dashboard", auth: "staff", tag: "Staff", summary: "Today's figures (money only for roles that may see it)", response: s.staffDashboardResponseSchema },
   staffAlerts: { method: "GET", path: "/staff/alerts", auth: "staff", tag: "Staff", summary: "Expiring memberships, overdue payments and full classes", response: s.staffAlertsResponseSchema },
   staffMembers: { method: "GET", path: "/staff/members", auth: "staff", tag: "Staff", summary: "Search and filter members", query: s.staffMembersQuerySchema, response: s.staffMembersResponseSchema },

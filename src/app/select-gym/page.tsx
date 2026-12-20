@@ -86,7 +86,7 @@ export default async function SelectGymPage() {
         <CardContent>
           <Button asChild variant="outline" className="w-full">
             <Link href="/signup">
-              <Plus aria-hidden /> Create a new gym
+              <Plus aria-hidden /> Request a new gym
             </Link>
           </Button>
         </CardContent>

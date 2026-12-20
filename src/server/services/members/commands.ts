@@ -10,17 +10,18 @@ import { getStorage, inspectImage, storageKey } from "@/server/storage";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MemberInput } from "@/lib/validation/members";
+import { linkLeadByPhone } from "../marketing/tracking";
 import { assertMemberVisible, isUniqueViolation, memberCrypto, visibilityWhere, type EmergencyContact } from "./shared";
 
 const EMAIL_TAKEN = "A member with this email already exists in this gym.";
 
 /** Unambiguous check-in / QR code (no 0/O/1/I). */
-function newCheckInCode(): string {
+export function newCheckInCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(randomBytes(10), (b) => alphabet[b % alphabet.length]).join("");
 }
 
-function emergencyOrNull(c: EmergencyContact | undefined): EmergencyContact | null {
+export function emergencyOrNull(c: EmergencyContact | undefined): EmergencyContact | null {
   return c && c.name && c.phone ? c : null;
 }
 
@@ -30,6 +31,10 @@ export async function createMember(ctx: TenantContext, input: MemberInput, meta:
   const crypto = memberCrypto(ctx.gym.id, id);
   try {
     return await inTenant(ctx, async (tx) => {
+      // Someone on a free trial already has a record (hidden under Trial visitors): sell to it instead.
+      const bi = phoneBlindIndex(ctx.gym.id, input.phone);
+      const onTrial = bi ? await tx.member.findFirst({ where: { phoneBlindIndex: bi, prospect: true, deletedAt: null }, select: { memberNumber: true } }) : null;
+      if (onTrial) throw new ValidationError(`This person is on a free trial (member #${onTrial.memberNumber}). Find them under Members → Trial visitors and sell them a membership.`, { phone: ["Belongs to a trial visitor"] });
       await assertWithinLimit(ctx, tx, "members");
       const counter = await tx.gymCounter.update({
         where: { gymId_key: { gymId: ctx.gym.id, key: "member" } },
@@ -54,6 +59,7 @@ export async function createMember(ctx: TenantContext, input: MemberInput, meta:
         },
         select: { id: true },
       });
+      await linkLeadByPhone(tx, ctx, id, phoneBlindIndex(ctx.gym.id, input.phone));
       await recordAudit(tx, ctx, { action: "member.create", entityType: "Member", entityId: id, changes: { memberNumber: counter.value } }, meta);
       return { id, memberNumber: counter.value };
     });
@@ -111,6 +117,7 @@ export async function updateMember(
         else data[`${field}Enc`] = crypto.enc(field, (input[field] as string | null | undefined) ?? null);
       }
       await tx.member.update({ where: { id: memberId }, data, select: { id: true } });
+      if (changed.includes("phone")) await linkLeadByPhone(tx, ctx, memberId, (data.phoneBlindIndex as string | null) ?? null);
       // Field names only — never the old or new personal values.
       await recordAudit(tx, ctx, { action: "member.update", entityType: "Member", entityId: memberId, changes: { fields: changed } }, meta);
       return { changed: changed as string[] };

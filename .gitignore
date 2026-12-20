@@ -9,7 +9,6 @@ npm-debug.log*
 .DS_Store
 .env
 .env.*
-!.env.example
 # Mobile app defaults are public (API URL only, no secrets); local overrides (.env*.local) stay ignored.
 !mobile/.env.development
 !mobile/.env.production
@@ -23,3 +22,7 @@ npm-debug.log*
 # Firebase: the server's service-account key is a secret. Keep it out of git (point FIREBASE_SERVICE_ACCOUNT_FILE at it).
 firebase/*adminsdk*.json
 firebase/service-account*.json
+
+# Local scratch: test cache and plan-execution workspaces.
+/.vitest/
+/.superpowers/

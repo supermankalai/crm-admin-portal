@@ -42,6 +42,11 @@ export default defineConfig({
       LIVEKIT_URL: "wss://livekit.test",
       LIVEKIT_API_KEY: "APItestkey",
       LIVEKIT_API_SECRET: "test-secret-for-live-sessions-0001",
+      // Never the real Meta app: no test talks to Meta; unsigned webhooks are refused.
+      META_APP_ID: "1000000000001",
+      META_APP_SECRET: "test-meta-app-secret-000000000001",
+      META_LOGIN_CONFIG_ID: "2000000000002",
+      META_WEBHOOK_VERIFY_TOKEN: "test-meta-verify-token-0001",
     },
   },
 });

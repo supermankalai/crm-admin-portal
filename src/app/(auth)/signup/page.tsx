@@ -6,7 +6,7 @@ import { listPublicPlans } from "@/server/services/platform-plans";
 import { timeZones } from "@/lib/validation/settings";
 import { SignupWizard } from "./signup-wizard";
 
-export const metadata: Metadata = { title: "Start your free trial" };
+export const metadata: Metadata = { title: "Request a free trial" };
 
 export default async function SignupPage() {
   const [user, plans] = await Promise.all([getSessionUser(), listPublicPlans()]);
@@ -29,9 +29,11 @@ export default async function SignupPage() {
         )}
       </header>
       <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">Start your 14-day free trial</h1>
+        <h1 className="text-2xl font-bold sm:text-3xl">Request your 14-day free trial</h1>
         <p className="mt-1 text-muted-foreground">
-          {user ? `Add a new gym to your account (${user.email}).` : "Set up your gym in under two minutes. No card required."}
+          {user
+            ? `Ask for a new gym on your account (${user.email}). We review every request and email you a link to set it up.`
+            : "Tell us about your gym. We review every request, usually within one working day, and email you a link to set it up. No card required."}
         </p>
       </div>
       <SignupWizard

@@ -24,7 +24,7 @@ Prerequisites: Node.js 22 or later, and a local PostgreSQL 16+ server. Docker is
 
 ```bash
 npm install                      # also runs `prisma generate`
-cp .env.example .env             # then fill it in (see §3)
+# create .env with the settings in §3 (ask a teammate for a copy of theirs)
 npm run keys:generate            # prints fresh secrets to paste into .env
 
 npm run db:setup-roles           # once: creates the gym_app role (+ gym_saas_test database)
@@ -79,9 +79,10 @@ All variables are validated with Zod at startup ([src/server/env.ts](src/server/
 | `SMS_PROVIDER`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | `dev-outbox` (default) or `twilio`; the Twilio values are required when `twilio` is chosen |
 | `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN` | — | `dev-outbox` (default: pushes are written to `.dev-outbox/*.push.json`) or `expo` (real phones). The token is needed only if your Expo project has enhanced push security on |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | — | Live sessions (online PT, live classes) on a LiveKit server: all three or none. The URL must be `wss://` (`ws://` only on localhost). Check them with `npm run live:check`. See [docs/LIVE_SESSIONS.md](docs/LIVE_SESSIONS.md). |
+| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` | — | Meta connect (Facebook/Instagram lead ads, ad spend): all four or none. From the FitCRM app in Meta's developer dashboard; the verify token is any long random string you also enter in the app's Webhooks setting. Keep the app secret only here. `META_GRAPH_VERSION` defaults to `v25.0`. See [docs/MARKETING_META.md](docs/MARKETING_META.md). |
 | `TRUSTED_PROXY_HOPS` | — | How many reverse proxies in front of the app append to `X-Forwarded-For` (default `1`). The client IP is read that many entries from the right; anything further left is client-supplied and ignored. |
 
-`.env` is gitignored. [.env.example](.env.example) lists every variable with placeholder values only.
+The web app reads one file, `.env`, in the project root. It holds secrets, so it's gitignored and never shared in the repository; each comment in it explains its setting, and optional ones are commented out. The table below lists every setting.
 
 ## 4. Migrations and Row-Level Security
 
@@ -113,7 +114,17 @@ Every gym URL is `/g/<gymSlug>/…`. The slug only chooses which of *your* gyms 
 - **Roles and permissions** are a single matrix in [src/domain/permissions.ts](src/domain/permissions.ts) (Owner, Manager, Front desk, Trainer). Navigation is filtered by it, and each page and action checks it again.
 - **Read-only mode** applies when a trial or subscription ends or the gym is suspended. A banner is shown, every write is refused, and the data is kept. It's computed from dates on each request, so it works even if no background job runs.
 
-**Sign-up** (`/signup`): gym details → owner account → plan, which starts a **14-day trial**. A signed-in user can add another gym and becomes its owner. Sign-up goes through the `signup_create_gym` database function: one transaction creates the gym, owner, trial, subscription history, default location and opening hours, counters and audit rows. Sign-up is rate-limited to 5 per hour per IP.
+**Sign-up needs approval.**
+- **Request** (`/signup`): gym (name, address, city, size, branches) → contact (name, email, required mobile) → plan (how they heard of us, optional message) creates a **trial request**, nothing else. The web address is reserved while the request is open, and each email can have one open request. Requests are rate-limited to 5 per hour per IP.
+- **Confirm the email** (`/signup/confirm/[token]`): visitors get a 24-hour link and confirm with a click. It's a button, not the link itself, so mail scanners can't confirm for them. Only then does the request reach the team, and `TRIAL_REQUEST_NOTIFY_EMAIL` (optional) is told. The "check your inbox" screen can resend the link (up to 5 times). A signed-in user requesting another gym skips this step; their account's email is used.
+- **Review** (`/admin/trial-requests`, and a detail page per request with every detail, copy buttons, a history timeline and private notes):
+  - **Approve** emails a single-use sign-up link valid for 7 days; only its hash is stored. The dialog says whether the email went, and shows the link and a ready-made message to share another way, e.g. WhatsApp.
+  - **Reject** takes an optional reason, which is emailed.
+  - **Send new link** replaces an expired or lost link.
+  - **Reminder:** an approved request not set up after 3 days gets one reminder with a fresh link (`npm run jobs:run`).
+- **Set up** (`/signup/complete/[token]`): the requester chooses a password, or signs in if the email already has an account. That starts the **14-day trial**, and a welcome email with first steps follows.
+- **Emails** are branded HTML with a plain-text version. With `EMAIL_PROVIDER=dev-outbox` (the default) they're written to `.dev-outbox/` (`.eml` plus an `.html` preview). To really send them, set `EMAIL_PROVIDER=smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD`; it works with any SMTP service (examples in the comments in `.env`). Replies go to `EMAIL_REPLY_TO` if set.
+- **Database enforcement:** the `signup_create_gym` database function only works with a live approved link, and takes the gym's details and plan from the approved request. One transaction creates the gym, owner, trial, subscription history, default location and opening hours, counters and audit rows, and marks the request completed.
 
 **Gym switching:** use the gym menu at the top of the sidebar, or `/select-gym`. A user with exactly one gym goes straight to its dashboard after login.
 
@@ -124,10 +135,11 @@ Every gym URL is `/g/<gymSlug>/…`. The slug only chooses which of *your* gyms 
 | Page | What it does |
 |---|---|
 | `/admin` | Platform analytics: gyms by status, MRR, trials ending soon, member and check-in totals, sign-ups per month, gyms per plan. Numbers come from the `platform_stats()` database function and are **aggregates only**. |
+| `/admin/trial-requests` | Free trial requests waiting for review, approved but not set up yet, set up, and rejected. Approve (emails the sign-up link, shown once to copy), send a new link, or reject with a reason. The menu shows how many are waiting. |
 | `/admin/gyms`, `/admin/gyms/[id]` | Gym list with search and status filter, and per-gym usage counts. The gym page has the subscription actions, subscription history, platform audit and support access. |
 | `/admin/plans` | Edit Starter / Growth / Pro: price, maximum members, staff and locations, and the reports, CSV export and class booking flags |
 | `/admin/support` | All support sessions: who, which gym, why, and when |
-| `/admin/audit` | Platform audit log (logins, failed logins, sign-ups, subscription, plan and support events). Append-only. |
+| `/admin/audit` | Platform audit log (logins, failed logins, trial requests and decisions, sign-ups, subscription, plan and support events). Append-only. |
 
 **Subscriptions (manual billing).** A super admin can activate (1–24 months), extend (days), change plan, suspend, reactivate or cancel a gym's subscription.
 - Destructive actions need a reason and a confirmation.
@@ -201,16 +213,35 @@ Trainers see their own clients and classes. Front desk doesn't see revenue.
 - **Cancellation fees** from a membership's plan are invoiced automatically when it's cancelled.
 - The payments list shows received, refunded and net totals for the date range, and a breakdown by method.
 
-**Check-in (`/g/<slug>/check-in`, front desk, managers and owners).**
-- **Ways to find a member:**
-  - **Scan the member's QR code.** The code is on their profile, ready to print as a card. It encodes `FITCRM:<random check-in code>`, which contains no personal data.
-  - Use a USB scanner, which types the code and presses Enter.
-  - Use the camera, in browsers with `BarcodeDetector`.
-  - Type a name, or a member ID such as `M-000123`.
-- A code or member ID checks the member in straight away. A name shows candidates, each with an allowed or denied preview.
-- **Expired, cancelled, frozen and not-yet-started memberships are blocked** with the reason, plus a one-click *Renew membership*. Overdue invoices are flagged.
-- **Every attempt is recorded** as allowed or denied, with a timestamp, the method used, the staff member and the location, plus an audit entry.
-- Re-scanning the same member within 2 minutes isn't counted twice. A per-member advisory lock means even simultaneous scans produce one check-in.
+**Check-in.** Members are checked in by fingerprint and face devices (below) or with the staff mobile app's scanner (QR code, member ID or name). The web portal has no check-in page.
+
+**Fingerprint and face devices (Settings → Devices, plan flag *Fingerprint & face attendance*).** See [docs/BIOMETRIC_ATTENDANCE.md](docs/BIOMETRIC_ATTENDANCE.md).
+- eSSL terminals in *Cloud server* (ADMS) mode call `/iclock/*` on this app. A punch becomes a check-in (method `BIOMETRIC`) at the device's location, at the punch time, with the same rules as the front desk.
+- A member's device ID is their member number. Other IDs are linked to members by hand.
+- Members whose membership has expired are removed from the device so the door stays shut, and added back after renewal. Removing erases their fingerprint and face on the device, so they enroll again. Large batches wait for an owner to confirm.
+- No fingerprint or face data is ever stored.
+
+## 4d-2. Marketing and leads
+
+Plan flag *Marketing & leads*. See [docs/MARKETING.md](docs/MARKETING.md).
+- **Leads (`/g/<slug>/marketing`):** an overview by source (leads, trial visits, joined, revenue for those who see financials), a six-column lead board with drag and drop, a list view with filters and CSV export, and a page per lead with its history.
+  - Owners, managers and front desk work leads. Only owners and managers change settings, hand leads to others, delete leads or export them.
+  - Phones and notes are encrypted like members'. One open lead per phone number.
+- **Free trials:** *Book trial* adds the person as a **trial visitor** (`Member.prospect`) with a membership on the gym's hidden TRIAL plan and no invoice. Trial visitors check in like anyone else but don't count toward the plan's member limit, the dashboard, reports or member lists (Members has a *Trial visitors* filter). One free trial per person unless an owner or manager allows it.
+- **Tracking runs by itself:** a check-in (desk, QR or fingerprint) moves the lead to *Trial visited*; selling a membership marks it *Joined* with the amount (and makes the trial visitor a member, within the plan's limit); voiding that invoice undoes it. A member added with a lead's phone number is linked to the lead.
+- **Join page (`/join/<slug>`):** public, no sign-in, off until the owner opens it under *Lead forms*. Links per place (`?src=ig|fb|google|website`, `&c=campaign`) and a printable QR poster. Spam guards: a hidden field, 5 submissions per address per hour, 3 per phone per day.
+- **Alerts:** new lead (to whoever it's assigned to, or owners and managers) and follow-up due; a follow-up is set automatically when a trial ends. Push follows the *Leads* switch in the app.
+
+### Marketing part 2: Meta connect
+
+See [docs/MARKETING_META.md](docs/MARKETING_META.md). Needs the four `META_*` settings (§3); without them the *Meta ads* tab says it isn't set up and nothing else changes.
+- **Connect (`/g/<slug>/marketing/meta`):** an owner or manager signs in with Facebook (Login for Business), then picks the Page, ad account and dataset. Tokens are encrypted; a Page can be connected to one gym only.
+- **Leads arrive by themselves:** Meta's webhook (`/api/meta/webhook`, signed) creates the lead within seconds, tagged with campaign and ad. The jobs worker also polls every form hourly, so leads still arrive when the webhook can't reach the server (e.g. on a PC without a public URL). After connecting, the last 30 days are imported quietly (no alerts).
+- **Stages go back to Meta** (Conversions API for CRM): new lead, contacted, trial booked, trial visited, joined (with the amount), sent by the jobs worker within a minute. Stages older than 6 days are not sent.
+- **Ad spend:** synced nightly after 02:00 gym time (last 7 days), or *Refresh now*. The overview shows spend, cost per lead and per new member, a funnel and a campaign table (money only for staff who see financials).
+- **Reconnect:** if Meta refuses the token, leads pause, owners and managers get an alert and every marketing page shows a banner.
+- **Testing:** with a Meta app in development mode, open Meta's [Lead Ads Testing Tool](https://developers.facebook.com/tools/lead-ads-testing), pick the connected Page and form, and *Create lead*. It shows up on the board with a *Test* badge, isn't counted and isn't sent to Meta. Without a public URL, run `npm run jobs:run` an hour after the last poll (or clear `lastPollAt`) to pull it in.
+- **Public pages for Meta's app review:** `/privacy`, `/terms` (drafts: have them reviewed before going live) and the data-deletion callback `/api/meta/data-deletion` with its status page `/meta/deletion`.
 
 ## 4e. Classes, staff and schedules
 
@@ -583,12 +614,15 @@ docs/DESIGN.md       approved architecture
 
 ## 11. Production checklist and known limitations
 
+Step-by-step server setup (Ubuntu, PM2, Nginx, HTTPS, backups): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 Before going live:
 - Run behind a reverse proxy that terminates TLS and **appends** the client address to `X-Forwarded-For`. Set `TRUSTED_PROXY_HOPS` to the number of proxies, and `APP_URL` to the `https://` address.
 - Keep `ENCRYPTION_KEYS`, `BLIND_INDEX_KEY` and `AUTH_SECRET` in a secrets manager (or a KMS), never in the repository or next to backups. Rotate keys with `npm run crypto:rotate`.
 - Schedule `npm run jobs:run` every few minutes. It expires subscriptions, cleans up rate-limit buckets, generates alerts and reminders, and sends push alerts.
 - For push, set `PUSH_PROVIDER=live`. Android phones on Firebase also need `FIREBASE_SERVICE_ACCOUNT_FILE` (see mobile/README.md); iPhones need the app built with `EAS_PROJECT_ID` set (Phase 7).
 - For live sessions, set the `LIVEKIT_*` values, point the LiveKit server's webhook at `{APP_URL}/api/livekit/webhook`, make sure it offers TURN on port 443, and run `npm run live:check`. Turn on **Live video sessions** in the plans that include it.
+- For attendance devices, the reverse proxy must pass **plain HTTP on port 80 for `/iclock/*`** to the app, because most eSSL firmware can't use HTTPS. Keep redirecting every other path to HTTPS. Turn on **Fingerprint & face attendance** in the plans that include it.
 - Schedule backups and test restores (§8).
 - Ship logs to a central store and alert on `error` entries.
 - Point `STORAGE_DIR` at durable, backed-up storage, or implement the `StorageProvider` interface for S3 or GCS.

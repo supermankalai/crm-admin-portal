@@ -9,7 +9,9 @@ import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { SellMembershipInput } from "@/lib/validation/payments";
+import { assertWithinLimit } from "@/server/plan/limits";
 import { todayFor, visibilityWhere } from "../members/shared";
+import { endTrialsBefore, onMembershipSold } from "../marketing/tracking";
 import { nextInvoiceNumber, payAtSale } from "./shared";
 
 /** Default start for a new sale: today, or the day after the member's current membership ends. */
@@ -39,13 +41,17 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
   }
 
   return inTenant(ctx, async (tx) => {
-    const member = await tx.member.findFirst({ where: { id: input.memberId, ...visibilityWhere(ctx) }, select: { id: true, memberNumber: true } });
+    const member = await tx.member.findFirst({ where: { id: input.memberId, ...visibilityWhere(ctx) }, select: { id: true, memberNumber: true, prospect: true } });
     if (!member) throw new NotFoundError("Member not found.");
+    // A trial visitor becomes a member with this sale: they need a place under the plan's limit.
+    if (member.prospect) await assertWithinLimit(ctx, tx, "members");
     const plan = await tx.membershipPlan.findFirst({ where: { id: input.planId, deletedAt: null } });
     if (!plan || !plan.isActive) throw new ValidationError("Choose a plan that is on sale.", { planId: ["Choose a plan that is on sale."] });
 
     const sale = priceMembershipSale(plan, ctx.gym.taxRateBps, input.startDate, today);
 
+    // A free trial ends when the paid membership starts (it never blocks the sale).
+    if (plan.type !== "TRIAL") await endTrialsBefore(tx, member.id, sale.startDate);
     // No overlapping access periods: renewals start after the current membership ends.
     const existing = await tx.membership.findMany({
       where: { memberId: member.id, status: { in: ["ACTIVE", "FROZEN"] }, endDate: { gte: fromDateString(sale.startDate) } },
@@ -92,6 +98,8 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
       },
       select: { id: true },
     });
+
+    await onMembershipSold(tx, ctx, { memberId: member.id, membershipId, invoiceId: invoice.id, totalMinor: sale.totalMinor, planType: plan.type, planName: plan.name });
 
     const paidMinor = await payAtSale(tx, ctx, staffId, { id: invoice.id, memberId: member.id, totalMinor: sale.totalMinor, dueDate: sale.dueDate }, input, meta);
 

@@ -68,3 +68,21 @@ REVOKE DELETE ON "gym-admin-portal"."AccountDeletionRequest" FROM gym_app;
 
 -- Live session attendance is written only by app_record_live_event() (the LiveKit webhook).
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."LiveAttendance" FROM gym_app;
+
+-- Trial requests are created and completed only through trial_request_create() and
+-- signup_create_gym(); platform admins review them (update). Never deleted.
+REVOKE INSERT, DELETE ON "gym-admin-portal"."TrialRequest" FROM gym_app;
+
+-- Biometric devices are switched off, never deleted (punches point at them). Punches and device
+-- commands are the record of what a device sent and was told.
+REVOKE DELETE ON
+  "gym-admin-portal"."AccessDevice",
+  "gym-admin-portal"."DevicePunch",
+  "gym-admin-portal"."DeviceCommand"
+FROM gym_app;
+
+-- Meta connect (docs/MARKETING_META.md): webhook events are written only by the app_meta_* functions
+-- and the jobs worker, stage events only by the Lead trigger and the jobs worker. Deletion
+-- requests are reached only through app_meta_deletion_record() / _lookup().
+REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."MetaWebhookEvent", "gym-admin-portal"."MetaConversionEvent" FROM gym_app;
+REVOKE ALL ON "gym-admin-portal"."MetaDeletionRequest" FROM gym_app;

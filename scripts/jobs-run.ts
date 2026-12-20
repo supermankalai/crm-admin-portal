@@ -15,6 +15,12 @@
  *
  *   npm run jobs:watch   runs it every minute (handy while testing reminders and push locally).
  *
+ * - Reminds people whose free trial request was approved 3+ days ago but who haven't set up their
+ *   gym yet (once, with a fresh link).
+ *
+ * - Meta lead ads (when META_* is set): retries, the hourly safety-net poll and connect-time import,
+ *   sending lead stages to Meta, and the nightly ad-spend sync.
+ *
  * Runs as the OWNER role, like other operational scripts. Logs counts only.
  */
 import { loadEnvConfig } from "@next/env";
@@ -28,6 +34,9 @@ async function runOnce() {
   const { getPushProvider } = await import("@/server/push/provider");
   const { checkPushReceipts, deliverPendingPushes } = await import("@/server/push/deliver");
   const { closeEndedLiveRooms } = await import("@/server/services/live/close-ended");
+  const { sendSetupReminders } = await import("@/server/services/signup");
+  const { metaGraph } = await import("@/server/meta/graph");
+  const { runMetaJobs } = await import("@/server/services/marketing/meta/jobs");
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required");
   const db = createPrismaClient(env.MIGRATION_DATABASE_URL, env.DATABASE_SCHEMA, 1);
@@ -58,7 +67,22 @@ async function runOnce() {
     } catch (error) {
       console.error(JSON.stringify({ job: "live-rooms", error: error instanceof Error ? error.message : "unknown" }));
     }
-    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, at: new Date().toISOString() }));
+    let trialReminders: object = {};
+    try {
+      trialReminders = await sendSetupReminders(db);
+    } catch (error) {
+      console.error(JSON.stringify({ job: "trial-reminders", error: error instanceof Error ? error.message : "unknown" }));
+    }
+    let meta: object = {};
+    const graph = metaGraph();
+    if (graph) {
+      try {
+        meta = await runMetaJobs(db, graph);
+      } catch (error) {
+        console.error(JSON.stringify({ job: "meta", error: error instanceof Error ? error.message : "unknown" }));
+      }
+    }
+    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, at: new Date().toISOString() }));
   } finally {
     await db.$disconnect();
   }

@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { planUpdateSchema, subscriptionChangeSchema, supportStartSchema } from "@/lib/validation/platform";
+import { trialDecisionSchema, trialNoteSchema } from "@/lib/validation/signup";
 import { platformAction } from "@/server/actions/platform-action";
 import { getBillingProvider, type RequestedChange } from "@/server/billing";
 import { expireDueSubscriptions, updatePlan } from "@/server/platform/services";
 import { getRequestMeta } from "@/server/security/request-meta";
+import { approveTrialRequest, rejectTrialRequest, saveTrialNote } from "@/server/services/signup";
 import { clearSupportCookie, readSupportCookie, setSupportCookie } from "@/server/support/cookie";
 import { endSupportSession, startSupportSession } from "@/server/support/sessions";
 
@@ -50,4 +52,26 @@ export const endSupportAction = platformAction(z.object({ sessionId: z.string().
   revalidatePath("/admin/support");
   if (!input.sessionId) redirect(ended ? `/admin/gyms/${ended.gymId}` : "/admin");
   return { ended: !!ended };
+});
+
+/** Approve a trial request (or send a fresh link): emails the requester a single-use sign-up link. */
+export const approveTrialRequestAction = platformAction(trialDecisionSchema, async (admin, input) => {
+  const r = await approveTrialRequest(admin.id, input.requestId, await getRequestMeta());
+  revalidatePath("/admin/trial-requests", "layout");
+  revalidatePath("/admin", "layout");
+  return { link: r.link, expiresAt: r.expiresAt.toISOString(), resend: r.resend, emailed: r.emailed, email: r.email };
+});
+
+export const rejectTrialRequestAction = platformAction(trialDecisionSchema, async (admin, input) => {
+  const r = await rejectTrialRequest(admin.id, input.requestId, input.note, await getRequestMeta());
+  revalidatePath("/admin/trial-requests", "layout");
+  revalidatePath("/admin", "layout");
+  return { rejected: true, emailed: r.emailed };
+});
+
+/** Private notes on a request (never emailed). */
+export const saveTrialNoteAction = platformAction(trialNoteSchema, async (admin, input) => {
+  const r = await saveTrialNote(admin.id, input.requestId, input.note, await getRequestMeta());
+  revalidatePath(`/admin/trial-requests/${input.requestId}`);
+  return r;
 });

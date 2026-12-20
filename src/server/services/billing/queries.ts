@@ -154,6 +154,6 @@ export async function getInvoice(ctx: TenantContext, invoiceId: string) {
 export async function searchMembersForPicker(ctx: TenantContext, q: string) {
   assertCan(ctx, "members.view");
   const { listMembers } = await import("../members/list");
-  const result = await listMembers(ctx, { q, sort: "name" });
+  const result = await listMembers(ctx, { q, sort: "name", includeProspects: true });
   return result.rows.slice(0, 8).map((r) => ({ id: r.id, name: r.name, memberNumber: r.memberNumber, status: r.status, planName: r.planName, endDate: r.endDate }));
 }

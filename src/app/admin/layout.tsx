@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { requirePlatformAdmin } from "@/server/platform/guard";
+import { pendingTrialRequestCount } from "@/server/services/signup";
 import { logoutAction } from "../(auth)/actions";
 import { AdminNav } from "./admin-nav";
 
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: { default: "Platform admin", template
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requirePlatformAdmin();
+  const pendingTrials = await pendingTrialRequestCount(admin.id);
   return (
     <div className="min-h-svh">
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
@@ -34,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </form>
         </div>
         <div className="mx-auto max-w-7xl overflow-x-auto px-4 md:px-6">
-          <AdminNav />
+          <AdminNav pendingTrials={pendingTrials} />
         </div>
       </header>
       <main id="main" className="mx-auto max-w-7xl p-4 md:p-6">

@@ -22,6 +22,8 @@ let supportSessionId: string;
 const A = () => gyms.find((g) => g.slug === "iron-temple")!;
 const B = () => gyms.find((g) => g.slug === "pulse-fitness")!;
 const ctxA = () => ({ userId: A().ownerUserId, gymId: A().id });
+/** A no-op SET for an UPDATE: "updatedAt" where the table has it (append-only event tables don't). */
+const touch = (t: string) => (columns.get(t)!.some((c) => c.name === "updatedAt") ? `"updatedAt" = "updatedAt"` : `"gymId" = "gymId"`);
 
 /** Run one statement as gym A's owner in its own transaction; return affected rows or the error. */
 async function tryAsA(sql: string, ctx: Parameters<typeof asApp>[0] = ctxA()): Promise<{ rows: number } | { error: string }> {
@@ -45,7 +47,7 @@ const REJECTED = /row-level security|permission denied|cannot be changed|append-
 const NOT_ALL_VISIBLE_TO_OWNER = ["Notification", "ProgressPhoto", "PushToken", "NotificationPreference"];
 
 /** Tables that carry a gymId but are platform-level, with their own (tested) policies. */
-const PLATFORM_TABLES = ["PlatformAuditLog", "GymSubscription", "SupportAccessSession"];
+const PLATFORM_TABLES = ["PlatformAuditLog", "GymSubscription", "SupportAccessSession", "TrialRequest"];
 
 beforeAll(async () => {
   const env = { ...process.env, MIGRATION_DATABASE_URL: process.env.TEST_MIGRATION_DATABASE_URL, DATABASE_URL: process.env.TEST_DATABASE_URL };
@@ -174,7 +176,7 @@ describe("gym A cannot touch gym B, table by table", () => {
     const problems: string[] = [];
     for (const t of tenantTables) {
       for (const sql of [
-        `UPDATE ${q(t)} SET "updatedAt" = "updatedAt" WHERE "gymId" = '${B().id}'`,
+        `UPDATE ${q(t)} SET ${touch(t)} WHERE "gymId" = '${B().id}'`,
         `DELETE FROM ${q(t)} WHERE "gymId" = '${B().id}'`,
       ]) {
         const r = await tryAsA(sql);
@@ -240,7 +242,7 @@ describe("other contexts", () => {
     expect(n).toBeGreaterThan(0);
     const problems: string[] = [];
     for (const t of tenantTables) {
-      for (const sql of [`UPDATE ${q(t)} SET "updatedAt" = "updatedAt"`, `DELETE FROM ${q(t)} WHERE "gymId" = '${A().id}'`]) {
+      for (const sql of [`UPDATE ${q(t)} SET ${touch(t)}`, `DELETE FROM ${q(t)} WHERE "gymId" = '${A().id}'`]) {
         const r = await tryAsA(sql, support);
         if ("rows" in r && r.rows !== 0) problems.push(`${t}: support changed ${r.rows} rows`);
         if ("error" in r && !REJECTED.test(r.error)) problems.push(`${t}: unexpected error ${r.error.slice(0, 120)}`);

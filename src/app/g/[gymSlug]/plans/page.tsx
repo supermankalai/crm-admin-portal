@@ -80,7 +80,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                             planId: p.id,
                             name: p.name,
                             description: p.description ?? "",
-                            type: p.type,
+                            type: p.type as Exclude<typeof p.type, "TRIAL">, // the free-trial plan is never listed here
                             price: minorToMajorInput(p.priceMinor),
                             durationDays: p.durationDays,
                             classCredits: p.classCredits ?? "",

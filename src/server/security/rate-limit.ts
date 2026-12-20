@@ -33,6 +33,9 @@ export const RATE_LIMITS = {
   passwordResetPerEmail: { name: "reset:email", limit: 3, windowSeconds: 60 * 60 },
   // Live session join tokens (each one is a signed LiveKit token; reconnects ask again).
   liveJoinPerUser: { name: "live:join", limit: 30, windowSeconds: 15 * 60 },
+  // The public join page (docs/MARKETING.md): per address, and per gym + phone (hashed).
+  joinFormIp: { name: "join-form:ip", limit: 5, windowSeconds: 60 * 60 },
+  joinFormPhone: { name: "join-form:phone", limit: 3, windowSeconds: 24 * 60 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export class RateLimitError extends Error {

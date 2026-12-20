@@ -31,6 +31,8 @@ export function statusWhere(status: MemberStatusFilter | undefined, today: DateS
   switch (status) {
     case "active":
       return { memberships: { some: { OR: [f.activeNow, f.upcoming] } } };
+    case "inactive":
+      return { memberships: { none: { OR: [f.activeNow, f.upcoming] } } };
     case "frozen":
       return { AND: [{ memberships: { some: f.frozenNow } }, { memberships: { none: { OR: [f.activeNow, f.upcoming] } } }] };
     case "expired":

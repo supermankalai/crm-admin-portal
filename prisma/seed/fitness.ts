@@ -113,14 +113,19 @@ export async function seedFitness(db: PrismaClient) {
     const owner = await db.staffMember.findFirst({ where: { gymId, role: "OWNER", status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { id: true } });
     const catalog = await seedPackageCatalog(db, gymId);
 
-    // The demo member (member1@…) is trainer1's client.
+    // The demo member (member1@…) is trainer1's client, and always also has a trainer who works
+    // only at this gym (trainer1 can be the shared multi-gym account), whatever the random
+    // assignments give: the end-to-end tests sign in as that trainer.
     const demoAccount = await db.memberAccount.findFirst({ where: { gymId, user: { email: `member1@${spec.emailDomain}` } }, select: { memberId: true } });
+    const ownTrainer = trainers.find((t) => t.user.email?.endsWith(`@${spec.emailDomain}`));
     if (demoAccount) {
-      await db.trainerClient.upsert({
-        where: { trainerId_memberId: { trainerId: trainer1.id, memberId: demoAccount.memberId } },
-        create: { gymId, trainerId: trainer1.id, memberId: demoAccount.memberId, startedOn: dateOnly(-90), createdAt: at(-90, 10) },
-        update: {},
-      });
+      for (const coach of new Set([trainer1, ownTrainer].filter((t): t is (typeof trainers)[number] => !!t))) {
+        await db.trainerClient.upsert({
+          where: { trainerId_memberId: { trainerId: coach.id, memberId: demoAccount.memberId } },
+          create: { gymId, trainerId: coach.id, memberId: demoAccount.memberId, startedOn: dateOnly(-90), createdAt: at(-90, 10) },
+          update: {},
+        });
+      }
     }
 
     // Measurements belong to the member, not the trainer: seed them once even with two trainers.

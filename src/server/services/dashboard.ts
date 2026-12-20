@@ -10,8 +10,11 @@ import { todayFor } from "./members/shared";
  * not cancelled).
  */
 
+/** Free trials (docs/MARKETING.md) are never counted as memberships. */
+const NOT_TRIAL = (alias: string) => `NOT EXISTS (SELECT 1 FROM "MembershipPlan" tp WHERE tp.id = ${alias}."planId" AND tp.type = 'TRIAL')`;
+
 const ACTIVE_ON = (alias: string, day: string) => `
-  ${alias}.status IN ('ACTIVE', 'FROZEN') AND ${alias}."startDate" <= ${day} AND ${alias}."endDate" >= ${day}
+  ${alias}.status IN ('ACTIVE', 'FROZEN') AND ${alias}."startDate" <= ${day} AND ${alias}."endDate" >= ${day} AND ${NOT_TRIAL(alias)}
   AND NOT EXISTS (SELECT 1 FROM "MembershipFreeze" f WHERE f."membershipId" = ${alias}.id AND f."startDate" <= ${day} AND f."endDate" >= ${day})`;
 
 /** Last calendar day of the month containing a "YYYY-MM-01" date. */
@@ -47,7 +50,7 @@ export async function getDashboard(ctx: TenantContext) {
       today
     );
 
-    const newThisMonth = await tx.member.count({ where: { deletedAt: null, joinedAt: { gte: month.start, lt: month.end } } });
+    const newThisMonth = await tx.member.count({ where: { deletedAt: null, prospect: false, joinedAt: { gte: month.start, lt: month.end } } });
     const checkInsToday = await tx.checkIn.count({ where: { result: "ALLOWED", checkedInAt: { gte: day.start, lt: day.end } } });
 
     // Expiring in the next 7 days and not already renewed by a later membership. Staff without
@@ -119,13 +122,13 @@ export async function getDashboard(ctx: TenantContext) {
     const growthRows = await tx.$queryRawUnsafe<{ day: string; active: number }[]>(
       `SELECT d::text AS day,
               (SELECT count(DISTINCT s."memberId") FROM "Membership" s JOIN "Member" m ON m.id = s."memberId"
-                WHERE m."deletedAt" IS NULL AND s.status IN ('ACTIVE', 'FROZEN') AND s."startDate" <= d AND s."endDate" >= d)::int AS active
+                WHERE m."deletedAt" IS NULL AND s.status IN ('ACTIVE', 'FROZEN') AND s."startDate" <= d AND s."endDate" >= d AND ${NOT_TRIAL("s")})::int AS active
          FROM unnest($1::date[]) AS d`,
       snapshotDays
     );
     const joins = await tx.$queryRawUnsafe<{ m: string; n: number }[]>(
       `SELECT to_char(date_trunc('month', "joinedAt" AT TIME ZONE $1), 'YYYY-MM-01') AS m, count(*)::int AS n
-         FROM "Member" WHERE "deletedAt" IS NULL AND "joinedAt" >= $2 GROUP BY 1`,
+         FROM "Member" WHERE "deletedAt" IS NULL AND NOT prospect AND "joinedAt" >= $2 GROUP BY 1`,
       tz,
       sixMonthsStart
     );

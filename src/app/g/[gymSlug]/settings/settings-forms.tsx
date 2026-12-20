@@ -390,13 +390,6 @@ export function MemberAppSettingsForm({ gymSlug, defaults, readOnly }: { gymSlug
           <p className="text-xs text-muted-foreground">Leaving a waitlist is always allowed. Staff can still cancel for members at any time.</p>
           <Err message={e.memberCancelHours?.message} />
         </div>
-        <label className="flex items-start gap-3 text-sm sm:col-span-2">
-          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" {...form.register("acceptStaticCheckInCodes")} />
-          <span>
-            <span className="font-medium">Accept printed check-in codes</span>
-            <span className="block text-muted-foreground">Turn off to accept only the member app&apos;s live QR code, which changes every 30 seconds and can&apos;t be reused from a screenshot.</span>
-          </span>
-        </label>
         {!readOnly && (
           <div className="flex justify-end sm:col-span-2">
             <Button type="submit">{pending && <Loader2 className="animate-spin" aria-hidden />} Save</Button>

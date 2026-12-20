@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CURRENCIES, formatTaxPercent, minutesToHHMM, timeZones } from "@/lib/validation/settings";
 import { planLimitsOf } from "@/server/plan/limits";
+import { biometricAvailable, listDevices } from "@/server/services/biometric/devices";
 import { getSettings } from "@/server/services/settings";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
+import { DevicesTab } from "./devices-tab";
 import { BrandingForm, GymProfileForm, LocationDialog, LogoControl, MemberAppSettingsForm, OpeningHoursForm } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -19,13 +21,16 @@ const TABS = [
   { key: "hours", label: "Locations & hours" },
   { key: "branding", label: "Branding" },
   { key: "member-app", label: "Member app" },
+  { key: "devices", label: "Devices" },
 ] as const;
 
 export default async function SettingsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ tab?: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "settings.manage")) return <AccessDenied what="gym settings" />;
   const requested = (await searchParams).tab;
-  const tab = TABS.find((t) => t.key === requested)?.key ?? "general";
+  // Attendance devices only on plans that include them.
+  const tabs = TABS.filter((t) => t.key !== "devices" || biometricAvailable(ctx));
+  const tab = tabs.find((t) => t.key === requested)?.key ?? "general";
   const settings = await getSettings(ctx);
   const base = `/g/${ctx.gym.slug}/settings`;
   const readOnly = !ctx.access.writable || !!ctx.supportSessionId;
@@ -47,7 +52,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
           )
         }
       />
-      <LinkTabs label="Settings sections" active={tab} tabs={TABS.map((t) => ({ key: t.key, label: t.label, href: `${base}?tab=${t.key}` }))} />
+      <LinkTabs label="Settings sections" active={tab} tabs={tabs.map((t) => ({ key: t.key, label: t.label, href: `${base}?tab=${t.key}` }))} />
       <div className="mt-4 grid max-w-4xl gap-4">
         {tab === "general" && (
           <Card>
@@ -115,18 +120,20 @@ export default async function SettingsPage({ params, searchParams }: { params: P
             <CardHeader>
               <CardTitle>Member app</CardTitle>
               <CardDescription>
-                Rules for members booking classes in the app, and which check-in codes the front desk accepts. {plan.features.memberApp ? "" : "Your plan doesn't include the member app yet."}
+                Rules for members booking classes in the app. {plan.features.memberApp ? "" : "Your plan doesn't include the member app yet."}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <MemberAppSettingsForm
                 gymSlug={ctx.gym.slug}
                 readOnly={readOnly}
-                defaults={{ memberBookingDaysAhead: settings.gym.memberBookingDaysAhead, memberCancelHours: settings.gym.memberCancelHours, acceptStaticCheckInCodes: settings.gym.acceptStaticCheckInCodes }}
+                defaults={{ memberBookingDaysAhead: settings.gym.memberBookingDaysAhead, memberCancelHours: settings.gym.memberCancelHours }}
               />
             </CardContent>
           </Card>
         )}
+
+        {tab === "devices" && <DevicesTab gymSlug={ctx.gym.slug} timeZone={ctx.gym.timezone} readOnly={readOnly} data={await listDevices(ctx)} />}
 
         {tab === "branding" && (
           <>

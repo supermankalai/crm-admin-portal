@@ -15,8 +15,7 @@ import { addDays, fromDateString, localDate } from "@/domain/dates";
 import { hashPassword } from "@/server/auth/password";
 import { appDb } from "@/server/db/client";
 import { withMemberAction } from "@/server/db/context";
-import { mintMemberQr } from "@/server/mobile/qr";
-import { checkInMember, lookupForCheckIn } from "@/server/services/checkin";
+import { lookupForCheckIn } from "@/server/services/checkin";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { createTwoGyms, type World } from "../support/fixtures";
@@ -27,12 +26,10 @@ import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
 
 const TZ = "Asia/Kolkata";
 const PASSWORD = "Member-Pass-2026";
-const meta = { ip: "127.0.0.1", userAgent: "vitest" };
 let w: World;
 let planId: string;
 let packPlanId: string;
 let deskA: TenantContext;
-let deskB: TenantContext;
 const sessions: Record<string, string> = {};
 const members: Record<string, { memberId: string; email: string }> = {};
 let aliceInvoiceId: string;
@@ -121,7 +118,6 @@ beforeAll(async () => {
   }
 
   deskA = (await resolveTenant({ ...w.users.deskA, isSuperAdmin: false }, "gym-a"))!;
-  deskB = (await resolveTenant({ ...w.users.ownerB, isSuperAdmin: false }, "gym-b"))!;
 });
 
 afterAll(async () => {
@@ -129,43 +125,18 @@ afterAll(async () => {
   await disconnectAll();
 });
 
-describe("membership card and rotating QR", () => {
-  it("returns the card with a short-lived code that checks the member in once", async () => {
+describe("membership card", () => {
+  it("returns the member and their current membership, with no QR code", async () => {
     const token = await memberToken("alice");
-    const card = await callApi<{ member: { name: string }; membership: { planName: string; state: string } | null; qr: { token: string; expiresAt: string; refreshInSeconds: number } }>(cardRoute.GET, { token });
+    const card = await callApi<{ member: { name: string }; membership: { planName: string; state: string } | null; qr?: unknown }>(cardRoute.GET, { token });
     expect(card.status).toBe(200);
     expect(card.body.member.name).toBe("Alice Test");
     expect(card.body.membership).toMatchObject({ planName: "Monthly", state: "active" });
-    expect(card.body.qr.refreshInSeconds).toBe(30);
-    expect(new Date(card.body.qr.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(46_000);
-
-    const found = await lookupForCheckIn(deskA, card.body.qr.token);
-    expect(found.method).toBe("QR");
-    expect(found.candidates.map((c) => c.id)).toEqual([members.alice.memberId]);
-    const checked = await checkInMember(deskA, { memberId: members.alice.memberId, locationId: (await getOwnerDb().location.findFirstOrThrow({ where: { gymId: w.gymA.id } })).id, method: "QR" }, meta);
-    expect(checked.result).toBe("ALLOWED");
-    // The same code (a screenshot) can't be used again.
-    await expect(lookupForCheckIn(deskA, card.body.qr.token)).rejects.toThrow(/already used/);
+    expect(card.body.qr).toBeUndefined();
   });
 
-  it("expired codes, codes from another gym and tampered codes are refused", async () => {
-    const expired = mintMemberQr(w.gymA.id, members.alice.memberId, Date.now() - 60_000).token;
-    await expect(lookupForCheckIn(deskA, expired)).rejects.toThrow(/expired/);
-    const fresh = mintMemberQr(w.gymA.id, members.alice.memberId).token;
-    await expect(lookupForCheckIn(deskB, fresh)).rejects.toThrow(/isn't valid at this gym/);
-    const forged = mintMemberQr(w.gymA.id, members.alice.memberId).token.replace(members.alice.memberId, members.bea.memberId);
-    await expect(lookupForCheckIn(deskA, forged)).rejects.toThrow(/isn't valid/);
-  });
-
-  it("a gym can turn printed codes off and accept only the app's code", async () => {
-    await getOwnerDb().gym.update({ where: { id: w.gymA.id }, data: { acceptStaticCheckInCodes: false } });
-    try {
-      const desk = (await resolveTenant({ ...w.users.deskA, isSuperAdmin: false }, "gym-a"))!;
-      await expect(lookupForCheckIn(desk, "FITCRM:MEMB000001")).rejects.toThrow(/Printed check-in codes are turned off/);
-      expect((await lookupForCheckIn(desk, mintMemberQr(w.gymA.id, members.alice.memberId).token)).candidates).toHaveLength(1);
-    } finally {
-      await getOwnerDb().gym.update({ where: { id: w.gymA.id }, data: { acceptStaticCheckInCodes: true } });
-    }
+  it("refuses the old app QR codes at the desk", async () => {
+    await expect(lookupForCheckIn(deskA, "FCM2.abcdefghijklmnopqrstuvwxyz.1.abcdefgh.sig")).rejects.toThrow(/no longer has a check-in QR code/);
   });
 });
 
@@ -278,7 +249,7 @@ describe("history", () => {
   it("attendance, payments and invoices are the member's own, newest first, paginated", async () => {
     const alice = await memberToken("alice");
     const att = await callApi<{ items: { allowed: boolean; location: string }[] }>(attendanceRoute.GET, { token: alice });
-    expect(att.body.items.length).toBe(3); // 2 seeded + today's QR check-in
+    expect(att.body.items.length).toBe(2); // the 2 seeded check-ins
     const p1 = await callApi<{ items: { id: string; invoice: { number: string } }[]; nextCursor: string | null }>(paymentsRoute.GET, { token: alice, query: { limit: "1" } });
     expect(p1.body.items).toHaveLength(1);
     expect(p1.body.nextCursor).toBeTruthy();

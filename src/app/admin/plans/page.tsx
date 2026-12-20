@@ -40,6 +40,8 @@ export default async function AdminPlansPage() {
                   featureMobileApp: p.featureMobileApp,
                   featureMemberApp: p.featureMemberApp,
                   featureLiveSessions: p.featureLiveSessions,
+                  featureBiometricDevices: p.featureBiometricDevices,
+                  featureMarketing: p.featureMarketing,
                   isActive: p.isActive,
                 }}
               />

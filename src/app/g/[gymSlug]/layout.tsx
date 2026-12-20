@@ -29,7 +29,7 @@ export default async function GymLayout({ children, params }: Props) {
       notifications={canSeeNotifications ? { href: `/g/${ctx.gym.slug}/notifications`, unread } : undefined}
       roleLabel={ctx.supportSessionId ? "Support (read-only)" : ROLE_LABELS[ctx.role]}
       user={{ name: ctx.user.name, email: ctx.user.email, isSuperAdmin: ctx.user.isSuperAdmin }}
-      nav={GYM_NAV.filter((item) => ctx.permissions.has(item.permission)).map((item) => ({
+      nav={GYM_NAV.filter((item) => ctx.permissions.has(item.permission) && (!item.feature || ctx.plan?.features[item.feature])).map((item) => ({
         label: item.label,
         icon: item.icon,
         href: `/g/${ctx.gym.slug}/${item.path}`,

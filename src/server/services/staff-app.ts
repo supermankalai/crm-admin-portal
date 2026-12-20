@@ -11,7 +11,6 @@ import type { TenantContext } from "@/server/tenant/types";
 import { recordPayment } from "./billing/payments";
 import { listInvoices } from "./billing/queries";
 import { sellMembership } from "./billing/sell";
-import { checkInMember, listCheckInLocations, lookupForCheckIn, todaysCheckIns } from "./checkin";
 import { canMarkAttendance } from "@/domain/classes";
 import { getSession, ownSessionsOnly } from "./classes/sessions";
 import { getDashboard } from "./dashboard";
@@ -28,28 +27,6 @@ import { todayFor } from "./members/shared";
  */
 
 const iso = (d: Date) => d.toISOString();
-
-// ─────────────────────────────── Check-in ───────────────────────────────
-
-export async function checkInSetup(ctx: TenantContext) {
-  const locations = await listCheckInLocations(ctx);
-  const today = await todaysCheckIns(ctx);
-  return { locations, today: { allowed: today.allowed, denied: today.denied } };
-}
-
-export async function checkInLookup(ctx: TenantContext, query: string) {
-  const r = await lookupForCheckIn(ctx, query);
-  return {
-    method: r.method,
-    candidates: r.candidates.map((c) => ({ id: c.id, name: c.name, memberNumber: c.memberNumber, decision: { result: c.decision.result, message: c.decision.message }, overdueInvoices: c.overdueInvoices })),
-  };
-}
-
-export async function checkIn(ctx: TenantContext, input: { memberId: string; locationId: string; method: "NAME_SEARCH" | "MEMBER_ID" | "QR" }, meta: RequestMeta) {
-  assertWritable(ctx);
-  const r = await checkInMember(ctx, input, meta);
-  return { memberId: input.memberId, name: r.name, result: r.result, message: r.message, duplicate: r.duplicate, overdueInvoices: r.overdueInvoices, checkedInAt: iso(r.checkedInAt) };
-}
 
 // ─────────────────────────────── Dashboard & alerts ───────────────────────────────
 

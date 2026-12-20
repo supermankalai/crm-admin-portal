@@ -1,3 +1,5 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { login, loginAndLand } from "./helpers";
 
@@ -72,40 +74,95 @@ test.describe("gym switching", () => {
 });
 
 test.describe("gym sign-up", () => {
-  test("a new owner creates a gym, chooses a plan and lands in their trial", async ({ page }) => {
+  /** The newest link of this kind emailed to `to` (the test server writes emails to .dev-outbox). */
+  async function emailedLink(to: string, kind: "confirm" | "complete") {
+    for (let i = 0; i < 20; i++) {
+      const files = (await readdir(".dev-outbox").catch(() => [] as string[])).filter((f) => f.includes(to) && f.endsWith(".eml")).sort();
+      for (const f of files.reverse()) {
+        const match = (await readFile(path.join(".dev-outbox", f), "utf8")).match(new RegExp(`https?://\\S+/signup/${kind}/[A-Za-z0-9_-]+`));
+        if (match) return new URL(match[0]).pathname;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error(`No ${kind} link emailed to ${to}`);
+  }
+
+  test("request → confirm email → admin approves → set up from the emailed link", async ({ page, browser }) => {
     const stamp = Date.now().toString(36);
+    const gymName = `Peak Performance ${stamp}`;
+    const email = `meera.${stamp}@peak.example`;
     await page.goto("/signup");
-    await page.getByLabel("Gym name").fill(`Peak Performance ${stamp}`);
+    await page.getByLabel("Gym name").fill(gymName);
     await expect(page.getByLabel("Your gym's address")).toHaveValue(`peak-performance-${stamp}`);
+    await page.getByLabel("City").fill("Pune");
+    await page.getByLabel("Members (roughly)").selectOption("300-1000");
+    await page.getByLabel("Branches").fill("2");
     await page.getByRole("button", { name: "Continue" }).click();
 
     await page.getByLabel("Your full name").fill("Meera Kapoor");
-    await page.getByLabel("Email").fill(`meera.${stamp}@peak.example`);
-    await page.getByLabel("Password", { exact: true }).fill("Peak-Perform1");
-    await page.getByLabel("Confirm password").fill("Peak-Perform1");
+    await page.getByLabel("Work email").fill(email);
+    await page.getByLabel("Mobile number").fill("+91 98200 11223");
     await page.getByRole("button", { name: "Continue" }).click();
 
     await page.getByText("Pro", { exact: true }).click();
-    await page.getByRole("button", { name: /Create gym/ }).click();
+    await page.getByLabel("How did you hear about us?").selectOption("A friend or colleague");
+    await page.getByLabel(/Anything we should know/).fill("About 400 members, two branches.");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Check your inbox" })).toContainText(email);
+
+    // The requester confirms their email from the message they got.
+    await page.goto(await emailedLink(email, "confirm"));
+    await page.getByRole("button", { name: "Confirm my email" }).click();
+    await expect(page.getByText("Thanks, your email is confirmed.")).toBeVisible();
+
+    // The platform admin sees every detail and approves.
+    const adminContext = await browser.newContext();
+    const admin = await adminContext.newPage();
+    await login(admin, "superadmin@fitcrm.example", "SuperAdmin#2026");
+    await expect(admin).toHaveURL(/\/admin/, { timeout: 20_000 });
+    await admin.getByRole("link", { name: /Trial requests/ }).click();
+    await admin.getByRole("link", { name: gymName }).click();
+    await expect(admin.getByRole("heading", { name: gymName, level: 1 })).toBeVisible();
+    for (const text of ["Meera Kapoor", email, "+91 98200 11223", "Pune", "300-1000", "A friend or colleague", "About 400 members, two branches.", "Email confirmed"]) {
+      await expect(admin.getByText(text, { exact: true }).first()).toBeVisible();
+    }
+    await admin.getByLabel("Private notes").fill("Called; wants to start next week.");
+    await admin.getByRole("button", { name: "Save notes" }).click();
+    await expect(admin.getByText("Note saved.")).toBeVisible();
+    await admin.getByRole("button", { name: `Approve ${gymName}` }).click();
+    await expect(admin.getByText(`Emailed to ${email}.`)).toBeVisible();
+    await adminContext.close();
+
+    // The requester follows the emailed link, chooses a password and lands in their trial.
+    const link = await emailedLink(email, "complete");
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: `Set up ${gymName}` })).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill("Peak-Perform1");
+    await page.getByLabel("Confirm password").fill("Peak-Perform1");
+    await page.getByRole("button", { name: `Create ${gymName} and start the trial` }).click();
 
     await expect(page).toHaveURL(new RegExp(`/g/peak-performance-${stamp}/dashboard`), { timeout: 30_000 });
-    await expect(page.getByText(new RegExp(`Peak Performance ${stamp} · .* · Owner$`))).toBeVisible();
+    await expect(page.getByText(new RegExp(`${gymName} · .* · Owner$`))).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Free trial" })).toContainText("14 days left");
     await page.getByRole("link", { name: "Plan & billing" }).click();
     await expect(page.getByText("Pro plan")).toBeVisible();
+
+    // The link worked once.
+    await page.goto(link);
+    await expect(page.getByText(/isn.t valid any more/)).toBeVisible();
   });
 
   test("a taken address is reported on the gym step", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Gym name").fill("Another Iron Temple");
     await page.getByLabel("Your gym's address").fill("iron-temple");
+    await page.getByLabel("City").fill("Chennai");
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Your full name").fill("Copy Cat");
-    await page.getByLabel("Email").fill(`copy.${Date.now().toString(36)}@cat.example`);
-    await page.getByLabel("Password", { exact: true }).fill("Copy-Cat-123");
-    await page.getByLabel("Confirm password").fill("Copy-Cat-123");
+    await page.getByLabel("Work email").fill(`copy.${Date.now().toString(36)}@cat.example`);
+    await page.getByLabel("Mobile number").fill("+91 98200 44556");
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: /Create gym/ }).click();
+    await page.getByRole("button", { name: "Send request" }).click();
 
     await expect(page.getByText("This address is already taken. Try another.").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByLabel("Gym name")).toBeVisible(); // back on step 1

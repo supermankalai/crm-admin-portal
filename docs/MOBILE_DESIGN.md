@@ -237,7 +237,6 @@ All tenant tables get `gymId`, an index on it, composite `(gymId, id)` foreign k
 
 | Method + path | Reuses |
 |---|---|
-| `POST /staff/check-in` `{ qr }` or `{ memberId }` | `checkin` service (decision, audit, re-scan guard); also accepts rotating member QR |
 | `GET /staff/members?q=&status=&cursor=`, `GET /staff/members/:id` | members list and profile services (decryption, trainer visibility) |
 | `POST /staff/members`, `POST /staff/members/:id/app-invite` | createMember, plus the new invite service |
 | `POST /staff/payments`, `POST /staff/memberships/sell` | billing services (row locks, tax, audit) |
@@ -277,15 +276,15 @@ All tenant tables get `gymId`, an index on it, composite `(gymId, id)` foreign k
 
 | Role | Tabs |
 |---|---|
-| **Owner / Manager** | Dashboard · Members (search → profile → record payment / sell / add member / send app invite) · Classes (today / this week, bookings) · Alerts · More (check-in scanner, profile) |
-| **Front desk** | Check-in (camera scanner with a full-screen green or red result and the reason, plus manual search) · Members (quick sign-up, payment) · Classes · More |
+| **Owner / Manager** | Dashboard · Members (search → profile → record payment / sell / add member / send app invite) · Classes (today / this week, bookings) · Alerts · More (profile) |
+| **Front desk** | Dashboard · Members (quick sign-up, payment) · Classes · More |
 | **Trainer** | Schedule · Classes (attendance) · Clients (profile, attendance, progress charts and photos, private notes) · Plans (create and assign workouts) · More |
 | **Member** | Card (rotating QR, brightness boost) · Classes (book, cancel, waitlist) · Workouts (assigned plans, mark done) · Progress (log weight and measurements, charts, photos) · More (membership, attendance, payments and invoices, announcements, profile) |
 
 **Behaviour across screens:**
 - TanStack Query with a persisted cache for the last known data.
 - Skeleton loaders, empty states and pull to refresh.
-- Actions that need the server (check-in, book, pay) are disabled when offline, with a clear message.
+- Actions that need the server (book, pay) are disabled when offline, with a clear message.
 - NativeWind light and dark themes, with the gym's brand colour as the accent (checked for contrast) and its logo in the header.
 - Dynamic type, accessibility labels on every control, and 44 pt touch targets.
 
@@ -384,15 +383,10 @@ all followed by the usual gate (migrate, seed, typecheck, lint, tests, web build
 ## 13. Notes from mobile Phase 4
 
 - **Staff endpoints** (`/staff/*`) are thin adapters in `src/server/services/staff-app.ts` over the services the web portal uses. Permissions, plan limits, encryption, audit and RLS all apply unchanged, and request bodies are the web forms' own Zod schemas.
-- **Read-only gyms.** The web's action wrapper checks `assertWritable`; the services don't. Every staff write endpoint (check-in, add member, sell, record payment) therefore calls it itself, and returns `409 read_only` while reads keep working. A test covers all three.
+- **Read-only gyms.** The web's action wrapper checks `assertWritable`; the services don't. Every staff write endpoint (add member, sell, record payment) therefore calls it itself, and returns `409 read_only` while reads keep working. A test covers all three.
 - **Money by role.** `revenue` is null without `dashboard.financials` (front desk, trainers). `overdue` is null without `payments.view` (trainers). Profiles hide payments and invoices for roles that can't see them, and the `can` flags drive which buttons the app shows.
-- **Check-in.** A scanned code goes to `/staff/check-in/lookup`:
-  - Spent, expired or foreign codes return `422` with the reason, shown full-screen in red.
-  - A single match is checked in straight away.
-  - The app ignores repeat frames of the same code for 4 s, so one member isn't scanned twice.
-  - The camera runs only while the Check-in screen is open.
-- **Owners and managers** reach Check-in from the dashboard. The route is allowed for their role but has no tab button (`EXTRA_ROUTES_BY_ROLE`).
-- **Offline.** The dashboard, alerts, member lists, profiles and class rosters are `sensitive` (memory only, because they hold names and money). Check-in locations, plans and the class timetable are cached.
+- **Check-in** is not in the app: members are checked in by fingerprint and face devices.
+- **Offline.** The dashboard, alerts, member lists, profiles and class rosters are `sensitive` (memory only, because they hold names and money). Plans and the class timetable are cached.
 - **Shared package dependencies.** `@fitcrm/shared` declares `zod` and `@date-fns/tz` as peer dependencies. The mobile app installs both, and Metro pins imports from the shared folder to the app's own copies.
 
 ## 14. Notes from mobile Phase 5

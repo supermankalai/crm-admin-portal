@@ -7,7 +7,7 @@ loadEnvConfig(process.cwd());
 // Prisma CLI (migrate, seed, studio) always uses the OWNER role. The running app never does.
 const url = process.env.MIGRATION_DATABASE_URL;
 if (!url) {
-  throw new Error("MIGRATION_DATABASE_URL is not set. Copy .env.example to .env and fill it in.");
+  throw new Error("MIGRATION_DATABASE_URL is not set. Set it in .env (see README §3).");
 }
 
 export default defineConfig({

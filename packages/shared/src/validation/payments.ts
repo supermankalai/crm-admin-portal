@@ -63,13 +63,5 @@ export const refundSchema = z.object({
 
 export const voidInvoiceSchema = z.object({ invoiceId: id, reason: z.string().trim().min(3, "Give a reason").max(300) });
 
-export const checkInSchema = z.object({
-  memberId: id,
-  locationId: id,
-  method: z.enum(["NAME_SEARCH", "MEMBER_ID", "QR"]),
-});
-
-export const checkInLookupSchema = z.object({ query: z.string().trim().min(1).max(100) });
-
 export type SellMembershipInput = z.output<typeof sellMembershipSchema>;
 export type SellMembershipFormValues = z.input<typeof sellMembershipSchema>;

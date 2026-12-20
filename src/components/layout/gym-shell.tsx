@@ -18,14 +18,13 @@ import {
   LogOut,
   Menu,
   Plus,
-  ScanLine,
   Settings,
   Tags,
   UserCog,
   Users,
   ShieldCheck,
   Sparkles,
-  X, Dumbbell, HeartPulse, Megaphone } from "lucide-react";
+  X, Dumbbell, HeartPulse, Megaphone, Target } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +43,6 @@ import { cn, initials } from "@/lib/utils";
 const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
   members: Users,
-  checkin: ScanLine,
   payments: CreditCard,
   plans: Tags,
   classes: CalendarDays,
@@ -58,6 +56,7 @@ const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   announcements: Megaphone,
   workouts: Dumbbell,
   pt: HeartPulse,
+  marketing: Target,
 };
 
 export type ShellProps = {
@@ -118,7 +117,7 @@ function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/signup">
-            <Plus /> Create another gym
+            <Plus /> Request another gym
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

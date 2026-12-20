@@ -13,7 +13,8 @@ export async function listMembershipPlans(ctx: TenantContext, { includeArchived 
   assertCan(ctx, "plans.view");
   return inTenant(ctx, async (tx) => {
     const plans = await tx.membershipPlan.findMany({
-      where: includeArchived ? {} : { deletedAt: null },
+      // The built-in free trial (docs/MARKETING.md) is managed from Marketing, never sold or edited here.
+      where: includeArchived ? { type: { not: "TRIAL" } } : { deletedAt: null, type: { not: "TRIAL" } },
       orderBy: [{ deletedAt: { sort: "desc", nulls: "first" } }, { isActive: "desc" }, { priceMinor: "asc" }],
     });
     const today = fromDateString(localDate(new Date(), ctx.gym.timezone));
@@ -69,7 +70,7 @@ export async function updateMembershipPlan(ctx: TenantContext, planId: string, i
   assertCan(ctx, "plans.manage");
   try {
     return await inTenant(ctx, async (tx) => {
-      const before = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null } });
+      const before = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } } });
       if (!before) throw new NotFoundError("Plan not found.");
       const data = planData(input);
       await tx.membershipPlan.update({ where: { id: planId }, data, select: { id: true } });
@@ -88,7 +89,7 @@ export async function updateMembershipPlan(ctx: TenantContext, planId: string, i
 export async function archiveMembershipPlan(ctx: TenantContext, planId: string, meta: RequestMeta) {
   assertCan(ctx, "plans.manage");
   return inTenant(ctx, async (tx) => {
-    const plan = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null }, select: { id: true, name: true } });
+    const plan = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } }, select: { id: true, name: true } });
     if (!plan) throw new NotFoundError("Plan not found.");
     await tx.membershipPlan.update({ where: { id: planId }, data: { deletedAt: new Date(), isActive: false }, select: { id: true } });
     await recordAudit(tx, ctx, { action: "plan.archive", entityType: "MembershipPlan", entityId: planId, changes: { name: plan.name } }, meta);
