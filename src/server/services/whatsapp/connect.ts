@@ -1,0 +1,160 @@
+import "server-only";
+import { randomInt } from "node:crypto";
+import { createId } from "@paralleldrive/cuid2";
+import type { WaConnectInput } from "@/lib/validation/whatsapp";
+import { recordAudit } from "@/server/audit/tenant-audit";
+import { AppError, ValidationError } from "@/server/errors";
+import { logger } from "@/server/logger";
+import { whatsappConfig } from "@/server/meta/config";
+import { assertCan, assertWritable, inTenant } from "@/server/tenant/guards";
+import type { TenantContext } from "@/server/tenant/types";
+import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
+import { assertMarketing } from "../marketing/shared";
+import { assertWhatsApp, whatsappCrypto, type WaRunner } from "./shared";
+import { ensureTemplateRows, submitDefaultTemplates } from "./templates";
+
+/**
+ * Connecting a gym's own WhatsApp Business number through Meta's Embedded Signup
+ * (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md, "Connecting").
+ * Nothing is stored until Meta has accepted the number; tokens and the PIN are encrypted.
+ */
+
+function guardManage(ctx: TenantContext) {
+  assertCan(ctx, "marketing.manage");
+  assertWhatsApp(ctx);
+  assertWritable(ctx);
+}
+
+/** Meta's error as a friendly AppError (the raw message stays in the log). */
+function metaFailure(error: unknown, message: string, code: string): never {
+  if (error instanceof WhatsAppApiError) {
+    logger.warn("whatsapp connect step failed", { code: error.code, status: error.status, step: code });
+    throw new AppError(message, code, 502);
+  }
+  throw error;
+}
+
+export async function connectWhatsApp(ctx: TenantContext, graph: WhatsAppGraph, input: WaConnectInput): Promise<{ displayPhone: string; verifiedName: string }> {
+  guardManage(ctx);
+
+  // Another gym's live connection is hidden by RLS: ask the database before anything goes to Meta.
+  const free = await inTenant(ctx, async (tx) => {
+    const r = await tx.$queryRaw<{ ok: boolean }[]>`SELECT app_wa_claim_phone(${input.phoneNumberId}, ${ctx.gym.id}) AS ok`;
+    return r[0]?.ok === true;
+  });
+  if (!free) throw new ValidationError("This WhatsApp number is already connected to another gym.");
+
+  const { accessToken: token } = await graph.exchangeCode(input.code).catch((e: unknown) => metaFailure(e, "Meta didn't accept the sign-in. Try Connect again.", "wa_connect"));
+  const visible = await graph.canSee(input.wabaId, input.phoneNumberId, token).catch((e: unknown) => metaFailure(e, "Meta didn't answer. Try Connect again.", "wa_connect"));
+  if (!visible) throw new ValidationError("That WhatsApp number isn't shared with GymPilot. Try Connect again.");
+
+  const existing = await inTenant(ctx, (tx) => tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id } }));
+  const id = existing?.id ?? createId();
+  const crypto = whatsappCrypto(ctx.gym.id, id);
+
+  await graph.subscribeApp(input.wabaId, token).catch((e: unknown) => metaFailure(e, "Meta couldn't link this WhatsApp account to GymPilot. Try Connect again.", "wa_connect"));
+
+  // Registration sets the number's two-step PIN; a reconnect of the same number keeps its PIN.
+  let pin: string | null = null;
+  if (!input.coexistence) {
+    pin = (existing?.phoneNumberId === input.phoneNumberId ? crypto.decPin(existing.pinEnc) : null) ?? String(randomInt(0, 1_000_000)).padStart(6, "0");
+    await graph.register(input.phoneNumberId, token, pin).catch((e: unknown) =>
+      metaFailure(e, "Meta couldn't register this number for sending. Check it in WhatsApp Manager, then try Connect again.", "wa_register")
+    );
+  }
+
+  const [phone, waba] = await Promise.all([graph.phoneNumber(input.phoneNumberId, token), graph.wabaInfo(input.wabaId, token)]).catch((e: unknown) =>
+    metaFailure(e, "Meta didn't answer. Try Connect again.", "wa_connect")
+  );
+
+  const now = new Date();
+  const fields = {
+    status: "CONNECTED" as const,
+    statusReason: null,
+    statusChangedAt: now,
+    businessId: input.businessId,
+    wabaId: input.wabaId,
+    phoneNumberId: input.phoneNumberId,
+    displayPhone: phone.displayPhone.slice(0, 40),
+    verifiedName: phone.verifiedName.slice(0, 200),
+    quality: phone.quality,
+    nameStatus: phone.nameStatus,
+    limitTier: phone.limitTier,
+    currency: waba.currency,
+    coexistence: input.coexistence,
+    tokenEnc: crypto.encToken(token),
+    pinEnc: pin ? crypto.encPin(pin) : null,
+    connectedById: ctx.staffId!,
+    connectedAt: now,
+    pausedUntil: null,
+    lastHealthAt: now,
+  };
+  await inTenant(ctx, async (tx) => {
+    // A different WhatsApp account: its templates are not ours, start the wording over.
+    if (existing && existing.wabaId !== input.wabaId) {
+      await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "reconnected" } });
+      await tx.whatsAppTemplate.deleteMany({ where: { gymId: ctx.gym.id } });
+    }
+    await tx.whatsAppConnection.upsert({ where: { gymId: ctx.gym.id }, create: { id, gymId: ctx.gym.id, ...fields }, update: fields, select: { id: true } });
+    await ensureTemplateRows(tx, ctx.gym.id);
+    await recordAudit(tx, ctx, {
+      action: existing ? "whatsapp.reconnected" : "whatsapp.connected",
+      entityType: "WhatsAppConnection",
+      entityId: id,
+      changes: { phone: fields.displayPhone, name: fields.verifiedName, coexistence: input.coexistence },
+    });
+  });
+
+  // The connection is in place; wording that fails to submit now is offered again on the WhatsApp tab.
+  const run: WaRunner = (fn) => inTenant(ctx, fn);
+  await submitDefaultTemplates(run, graph, { gymId: ctx.gym.id, wabaId: input.wabaId, token }).catch((error: unknown) =>
+    logger.warn("whatsapp: default wording not submitted at connect", { error: error instanceof Error ? error.message : String(error) })
+  );
+  return { displayPhone: fields.displayPhone, verifiedName: fields.verifiedName };
+}
+
+export async function disconnectWhatsApp(ctx: TenantContext, graph: WhatsAppGraph): Promise<void> {
+  assertCan(ctx, "marketing.manage");
+  assertWritable(ctx);
+  const conn = await inTenant(ctx, (tx) => tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id } }));
+  if (!conn || conn.status === "DISCONNECTED") return;
+  const token = whatsappCrypto(ctx.gym.id, conn.id).decToken(conn.tokenEnc);
+  if (token) await graph.unsubscribeApp(conn.wabaId, token).catch(() => logger.warn("whatsapp: unsubscribe on disconnect failed"));
+  await inTenant(ctx, async (tx) => {
+    await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "disconnected" } });
+    await tx.whatsAppConnection.update({
+      where: { id: conn.id },
+      data: { status: "DISCONNECTED", statusReason: null, statusChangedAt: new Date(), tokenEnc: null, pinEnc: null, pausedUntil: null },
+      select: { id: true },
+    });
+    await recordAudit(tx, ctx, { action: "whatsapp.disconnected", entityType: "WhatsAppConnection", entityId: conn.id, changes: { phone: conn.displayPhone } });
+  });
+}
+
+/** The WhatsApp tab's header: connection (never secrets), setup checklist, payment link. */
+export async function whatsappStatus(ctx: TenantContext) {
+  assertCan(ctx, "leads.view");
+  assertMarketing(ctx);
+  const configured = whatsappConfig() !== null;
+  return inTenant(ctx, async (tx) => {
+    const connection = await tx.whatsAppConnection.findUnique({
+      where: { gymId: ctx.gym.id },
+      select: { status: true, statusReason: true, displayPhone: true, verifiedName: true, quality: true, limitTier: true, coexistence: true, connectedAt: true, wabaId: true },
+    });
+    const live = { deletedAt: null, prospect: false };
+    const setup = {
+      paymentNeeded: connection?.status === "PAYMENT_NEEDED",
+      anyEnabled: (await tx.whatsAppTemplate.count({ where: { enabled: true } })) > 0,
+      consentedMembers: await tx.member.count({ where: { ...live, whatsappOptIn: true } }),
+      members: await tx.member.count({ where: live }),
+    };
+    if (!connection) return { configured, connection: null, setup, managePaymentUrl: null };
+    const { wabaId, ...shown } = connection;
+    return {
+      configured,
+      connection: shown,
+      setup,
+      managePaymentUrl: connection.status === "DISCONNECTED" ? null : `https://business.facebook.com/wa/manage/home/?waba_id=${encodeURIComponent(wabaId)}`,
+    };
+  });
+}

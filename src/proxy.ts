@@ -24,14 +24,19 @@ export function proxy(request: NextRequest) {
   // signalling socket (wss://) and its HTTPS address (connection checks). Nothing else.
   const live = liveKitOrigins(process.env.LIVEKIT_URL);
 
+  // The WhatsApp connect page (main site only) runs Meta's Embedded Signup: Facebook's JS SDK,
+  // its frames and its API. No other page may load anything from Facebook.
+  const facebook = request.nextUrl.pathname === "/meta/whatsapp" && route.kind === "next";
+
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}${facebook ? " https://connect.facebook.net" : ""}`,
     // Inline style attributes are used by Radix and Recharts for positioning.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    `connect-src 'self'${live}`,
+    `connect-src 'self'${live}${facebook ? " https://graph.facebook.com https://www.facebook.com" : ""}`,
+    ...(facebook ? ["frame-src https://www.facebook.com https://web.facebook.com"] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -134,3 +134,22 @@ describe("gym host rewrites (next.config.ts)", () => {
     for (const p of ["api/meta/webhook", "_next/static/x.js", "iclock/cdata", "brand/gympilot-icon-256.png", "favicon.ico", "icon.png", "apple-icon.png", "join", "join/kalai", "g/kalai", "g/kalai/marketing"]) expect(pattern.test(p), p).toBe(false);
   });
 });
+
+describe("page security rules (CSP)", () => {
+  const csp = async (path: string) => {
+    const { proxy } = await import("@/proxy");
+    const { NextRequest } = await import("next/server");
+    const res = proxy(new NextRequest(`https://gympilot.aatralx.com${path}`));
+    return res.headers.get("Content-Security-Policy") ?? "";
+  };
+
+  it("lets only the WhatsApp connect page load Facebook's sign-up window", async () => {
+    const wa = await csp("/meta/whatsapp?gym=kalai");
+    expect(wa).toMatch(/script-src [^;]*https:\/\/connect\.facebook\.net/);
+    expect(wa).toMatch(/frame-src [^;]*https:\/\/www\.facebook\.com/);
+    expect(wa).toMatch(/connect-src [^;]*https:\/\/graph\.facebook\.com/);
+    const login = await csp("/login");
+    expect(login).not.toContain("facebook");
+    expect(await csp("/meta/whatsapp-x")).not.toContain("facebook");
+  });
+});
