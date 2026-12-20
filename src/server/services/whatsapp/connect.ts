@@ -6,7 +6,7 @@ import { recordAudit } from "@/server/audit/tenant-audit";
 import { AppError, ValidationError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { whatsappConfig } from "@/server/meta/config";
-import { assertCan, assertWritable, inTenant } from "@/server/tenant/guards";
+import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
 import { assertMarketing } from "../marketing/shared";
@@ -157,4 +157,10 @@ export async function whatsappStatus(ctx: TenantContext) {
       managePaymentUrl: connection.status === "DISCONNECTED" ? null : `https://business.facebook.com/wa/manage/home/?waba_id=${encodeURIComponent(wabaId)}`,
     };
   });
+}
+
+/** For the banner on every marketing page: the connection's state only. */
+export async function whatsappConnectionState(ctx: TenantContext): Promise<{ status: string; statusReason: string | null } | null> {
+  if (!hasPermission(ctx, "leads.view") || !ctx.plan?.features.marketing) return null;
+  return inTenant(ctx, (tx) => tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id }, select: { status: true, statusReason: true } }));
 }

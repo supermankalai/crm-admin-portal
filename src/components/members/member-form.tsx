@@ -124,6 +124,20 @@ export function MemberForm({ gymSlug, mode, defaults, canManageBilling }: { gymS
           {field("emergencyContact.relation", "Relationship", { placeholder: "e.g. Spouse" })}
         </CardContent>
       </Card>
+      {mode.kind === "create" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>WhatsApp updates</CardTitle>
+            <CardDescription>Welcome, payment receipts and renewal reminders, sent from the gym&apos;s WhatsApp number when it&apos;s connected.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4" {...form.register("whatsappOptIn")} />
+              <span>The client agreed to receive WhatsApp messages from the gym.</span>
+            </label>
+          </CardContent>
+        </Card>
+      )}
       {!contactOnly && (
         <Card>
           <CardHeader>

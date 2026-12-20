@@ -21,7 +21,7 @@ export function JoinForm({ slug, src, campaign, color }: { slug: string; src: st
   const [pending, start] = useTransition();
   const form = useForm<Values, unknown, z.output<typeof joinFormSchema>>({
     resolver: zodResolver(joinFormSchema),
-    defaultValues: { name: "", phone: "", goal: null, preferredTime: null, consent: false, website: "", src, c: campaign },
+    defaultValues: { name: "", phone: "", goal: null, preferredTime: null, consent: false, whatsappUpdates: false, website: "", src, c: campaign },
   });
   const errors = form.formState.errors;
 
@@ -85,11 +85,15 @@ export function JoinForm({ slug, src, campaign, color }: { slug: string; src: st
         <input type="checkbox" className="mt-0.5 size-4" {...form.register("consent")} />
         <span>Send me offers and news from the gym on WhatsApp or SMS. You can stop any time.</span>
       </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4" {...form.register("whatsappUpdates")} />
+        <span>Send me updates about my membership on WhatsApp (welcome, payment receipts, renewal reminders). Reply STOP to end them.</span>
+      </label>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <Button type="submit" size="lg" disabled={pending} style={color ? { backgroundColor: color } : undefined}>
         {pending && <Loader2 className="animate-spin" aria-hidden />} Book my free trial
       </Button>
-      <p className="text-xs text-muted-foreground">We only use your number to arrange your trial{" "}and, if you tick the box, to send you offers.</p>
+      <p className="text-xs text-muted-foreground">We only use your number to arrange your trial{" "}and, if you tick a box, to send you the messages you chose.</p>
     </form>
   );
 }

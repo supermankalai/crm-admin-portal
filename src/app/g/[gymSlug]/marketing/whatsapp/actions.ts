@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { gymUrl } from "@/lib/gym-url";
 import { emptySchema } from "@/lib/validation/marketing";
-import { waConnectSchema } from "@/lib/validation/whatsapp";
+import { waBulkConsentSchema, waConnectSchema, waConsentSchema, waTemplateSchema } from "@/lib/validation/whatsapp";
 import { gymAction } from "@/server/actions/gym-action";
 import { AppError } from "@/server/errors";
 import { publicUrl } from "@/server/http/public-url";
 import { connectWhatsApp, disconnectWhatsApp } from "@/server/services/whatsapp/connect";
+import { bulkConsent, setConsent } from "@/server/services/whatsapp/consent";
+import { saveTemplate } from "@/server/services/whatsapp/templates";
+import { refreshUsage } from "@/server/services/whatsapp/usage";
 import { whatsappGraph } from "@/server/whatsapp/graph";
 
 /** The WhatsApp tab's mutations (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md). Each service re-checks permission and plan. */
@@ -30,4 +33,28 @@ export const connectWhatsAppAction = gymAction({ permission: "marketing.manage",
 export const disconnectWhatsAppAction = gymAction({ permission: "marketing.manage", schema: emptySchema, write: true }, async (ctx) => {
   await disconnectWhatsApp(ctx, graph());
   refresh(ctx.gym.slug);
+});
+
+/** Switch a message on/off, change its wording (sent to Meta for approval) or its "days before". */
+export const saveWhatsAppTemplateAction = gymAction({ permission: "marketing.manage", schema: waTemplateSchema, write: true }, async (ctx, input) => {
+  const r = await saveTemplate(ctx, graph(), input);
+  refresh(ctx.gym.slug);
+  return r;
+});
+
+export const bulkWhatsAppConsentAction = gymAction({ permission: "marketing.manage", schema: waBulkConsentSchema, write: true }, async (ctx, input) => {
+  const r = await bulkConsent(ctx, input.confirm);
+  revalidatePath(`/g/${ctx.gym.slug}`, "layout");
+  return r;
+});
+
+export const refreshWhatsAppUsageAction = gymAction({ permission: "marketing.manage", schema: emptySchema, write: true }, async (ctx) => {
+  await refreshUsage(ctx, graph());
+  refresh(ctx.gym.slug);
+});
+
+/** The member page's WhatsApp switch. */
+export const setWhatsAppConsentAction = gymAction({ permission: "members.edit", schema: waConsentSchema, write: true }, async (ctx, input) => {
+  await setConsent(ctx, input);
+  revalidatePath(`/g/${ctx.gym.slug}/members/${input.memberId}`);
 });

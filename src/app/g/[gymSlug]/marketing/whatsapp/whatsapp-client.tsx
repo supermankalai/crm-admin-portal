@@ -1,0 +1,206 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, RefreshCw, Unplug, Users } from "lucide-react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { checkBody, renderBody, WA_DAYS_BEFORE, WA_KIND_LABEL, WA_PLACEHOLDERS, WA_SAMPLE_VALUES, type WaKind } from "@/domain/whatsapp";
+import { bulkWhatsAppConsentAction, disconnectWhatsAppAction, refreshWhatsAppUsageAction, saveWhatsAppTemplateAction } from "./actions";
+
+/** Client pieces of the WhatsApp tab (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md, "Screens"). */
+
+const WHEN: Record<WaKind, string> = {
+  WELCOME: "When a new member is added (or a trial visitor joins).",
+  EXPIRING: "Before a membership ends, if it hasn't been renewed.",
+  EXPIRED: "The day after a membership ended, if it wasn't renewed.",
+  PAYMENT: "When a payment is recorded.",
+};
+
+export type MessageCardData = {
+  kind: WaKind;
+  enabled: boolean;
+  daysBefore: number;
+  liveBody: string | null;
+  pending: { body: string; status: "PENDING" | "REJECTED"; rejectReason: string | null } | null;
+  available: boolean;
+};
+
+function StatusChip({ t }: { t: MessageCardData }) {
+  if (t.pending?.status === "PENDING") return <Badge variant="warning">{t.available ? "New wording waiting for Meta" : "Waiting for Meta"}</Badge>;
+  if (t.pending?.status === "REJECTED") return <Badge variant="danger">Rejected by Meta</Badge>;
+  if (t.available) return <Badge variant="success">Approved</Badge>;
+  return <Badge variant="outline">Not available</Badge>;
+}
+
+export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: MessageCardData; canManage: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const shown = t.pending?.status === "PENDING" ? t.pending.body : (t.liveBody ?? t.pending?.body ?? "");
+  const [body, setBody] = useState(shown);
+  const [days, setDays] = useState(String(t.daysBefore));
+  const check = useMemo(() => checkBody(t.kind, body), [t.kind, body]);
+  const preview = renderBody(body, WA_SAMPLE_VALUES);
+  const changed = body.trim() !== shown.trim() || (t.kind === "EXPIRING" && Number(days) !== t.daysBefore);
+
+  const save = (enabled: boolean) =>
+    start(async () => {
+      const r = await saveWhatsAppTemplateAction(gymSlug, { kind: t.kind, body, enabled, ...(t.kind === "EXPIRING" ? { daysBefore: days } : {}) });
+      if (!r.ok) return void toast.error(r.error);
+      toast.success(r.data.submitted ? "Sent to Meta for approval. The current wording keeps going out until then." : enabled ? "Switched on." : "Saved.");
+      router.refresh();
+    });
+
+  const insert = (name: string) => setBody((b) => `${b}${b && !b.endsWith(" ") ? " " : ""}{${name}}`);
+
+  return (
+    <div className="grid gap-3 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">{WA_KIND_LABEL[t.kind]}</h3>
+        <StatusChip t={t} />
+        <span className="ml-auto">
+          {canManage ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4" checked={t.enabled} disabled={pending} onChange={(e) => save(e.target.checked)} />
+              {t.enabled ? "On" : "Off"}
+            </label>
+          ) : (
+            <Badge variant={t.enabled ? "success" : "outline"}>{t.enabled ? "On" : "Off"}</Badge>
+          )}
+        </span>
+      </div>
+      <p className="text-sm text-muted-foreground">{WHEN[t.kind]}</p>
+      {t.pending?.status === "REJECTED" && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+          Meta rejected the new wording{t.pending.rejectReason ? `: ${t.pending.rejectReason}` : "."} Change it and save again.
+        </p>
+      )}
+      {canManage ? (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor={`body-${t.kind}`}>Wording</Label>
+            <Textarea id={`body-${t.kind}`} rows={3} value={body} onChange={(e) => setBody(e.target.value)} disabled={pending || t.pending?.status === "PENDING"} />
+            <div className="flex flex-wrap gap-1">
+              {WA_PLACEHOLDERS[t.kind].map((p) => (
+                <Button key={p} type="button" size="sm" variant="outline" onClick={() => insert(p)} disabled={pending || t.pending?.status === "PENDING"}>
+                  {`{${p}}`}
+                </Button>
+              ))}
+            </div>
+            {t.pending?.status === "PENDING" && <p className="text-xs text-muted-foreground">One change at a time: wait for Meta&apos;s answer (usually minutes) before changing it again.</p>}
+            {check.errors.map((e) => (
+              <p key={e} className="text-sm text-destructive">
+                {e}
+              </p>
+            ))}
+            {check.offerWarning && <p className="text-sm text-amber-700 dark:text-amber-300">Words like &quot;offer&quot; or &quot;discount&quot; can make Meta treat this as marketing, which costs more and may be refused.</p>}
+          </div>
+          {t.kind === "EXPIRING" && (
+            <div className="flex items-center gap-2 text-sm">
+              <Label htmlFor="days-before">Send</Label>
+              <Input id="days-before" type="number" min={WA_DAYS_BEFORE.min} max={WA_DAYS_BEFORE.max} className="w-20" value={days} onChange={(e) => setDays(e.target.value)} disabled={pending} />
+              <span>days before the end date</span>
+            </div>
+          )}
+          <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+            <span className="text-xs font-medium text-muted-foreground">Preview</span>
+            <p className="whitespace-pre-wrap">{preview}</p>
+          </div>
+          <div>
+            <Button size="sm" onClick={() => save(t.enabled)} disabled={pending || !changed || check.errors.length > 0}>
+              {pending && <Loader2 className="animate-spin" aria-hidden />} Save
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap">{renderBody(shown, WA_SAMPLE_VALUES)}</p>
+      )}
+    </div>
+  );
+}
+
+export function BulkConsentButton({ gymSlug, gymName, count }: { gymSlug: string; gymName: string; count: number }) {
+  const router = useRouter();
+  return (
+    <ConfirmDialog
+      trigger={(open) => (
+        <Button size="sm" variant="outline" onClick={open} disabled={count === 0}>
+          <Users aria-hidden /> Mark all current members as agreed
+        </Button>
+      )}
+      title="Mark all current members as agreed?"
+      description={
+        <>
+          {count} member{count === 1 ? "" : "s"} will start getting the messages you switch on. Members who replied STOP or were switched off stay off.
+          <br />
+          <strong>I confirm these clients agreed to receive WhatsApp messages from {gymName}.</strong>
+        </>
+      }
+      confirmLabel="I confirm"
+      onConfirm={async () => {
+        const r = await bulkWhatsAppConsentAction(gymSlug, { confirm: true });
+        if (!r.ok) {
+          toast.error(r.error);
+          return false;
+        }
+        toast.success(`${r.data.updated} member${r.data.updated === 1 ? "" : "s"} marked as agreed.`);
+        router.refresh();
+        return true;
+      }}
+    />
+  );
+}
+
+export function RefreshUsageButton({ gymSlug }: { gymSlug: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const r = await refreshWhatsAppUsageAction(gymSlug, {});
+          if (!r.ok) return void toast.error(r.error);
+          toast.success("Usage refreshed.");
+          router.refresh();
+        })
+      }
+    >
+      {pending ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />} Refresh now
+    </Button>
+  );
+}
+
+export function DisconnectWhatsAppButton({ gymSlug, phone }: { gymSlug: string; phone: string }) {
+  const router = useRouter();
+  return (
+    <ConfirmDialog
+      trigger={(open) => (
+        <Button size="sm" variant="outline" onClick={open}>
+          <Unplug aria-hidden /> Disconnect
+        </Button>
+      )}
+      title="Disconnect WhatsApp?"
+      description={`Automatic messages from ${phone} stop, and messages still waiting are cancelled. Your wording and switches are kept for when you reconnect.`}
+      confirmLabel="Disconnect"
+      destructive
+      onConfirm={async () => {
+        const r = await disconnectWhatsAppAction(gymSlug, {});
+        if (!r.ok) {
+          toast.error(r.error);
+          return false;
+        }
+        toast.success("WhatsApp disconnected.");
+        router.refresh();
+        return true;
+      }}
+    />
+  );
+}

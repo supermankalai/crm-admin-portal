@@ -5,11 +5,12 @@ import { LinkTabs } from "@/components/link-tabs";
 import { Badge } from "@/components/ui/badge";
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type LeadSource, type LeadStage } from "@/domain/marketing";
 import { metaConnectionState } from "@/server/services/marketing/meta/connect";
+import { whatsappConnectionState } from "@/server/services/whatsapp/connect";
 import type { TenantContext } from "@/server/tenant/types";
 
 /** Pieces shared by the marketing pages (server components; no client state). */
 
-export function MarketingTabs({ slug, active, canManage }: { slug: string; active: "overview" | "leads" | "forms" | "meta"; canManage: boolean }) {
+export function MarketingTabs({ slug, active, canManage }: { slug: string; active: "overview" | "leads" | "forms" | "meta" | "whatsapp"; canManage: boolean }) {
   const base = `${gymBase(slug)}/marketing`;
   return (
     <div className="mb-4">
@@ -21,6 +22,7 @@ export function MarketingTabs({ slug, active, canManage }: { slug: string; activ
           { key: "leads", label: "Leads", href: `${base}/leads` },
           ...(canManage ? [{ key: "forms", label: "Lead forms", href: `${base}/forms` }] : []),
           { key: "meta", label: "Meta ads", href: `${base}/meta` },
+          { key: "whatsapp", label: "WhatsApp", href: `${base}/whatsapp` },
         ]}
       />
     </div>
@@ -77,8 +79,39 @@ export function MetaBanner({ slug, status, reason, hideLink = false }: { slug: s
   );
 }
 
-/** The banner, looked up for this gym. */
+/** WhatsApp's automatic messages are paused: Meta needs a payment method, or the number needs reconnecting. */
+export function WhatsAppBanner({ slug, status, hideLink = false }: { slug: string; status: string | null; hideLink?: boolean }) {
+  if (status !== "PAYMENT_NEEDED" && status !== "NEEDS_RECONNECT") return null;
+  return (
+    <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/50 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">
+        {status === "PAYMENT_NEEDED" ? (
+          <>
+            <strong>WhatsApp messages are paused.</strong> Meta needs a payment method for your WhatsApp account. Messages wait and go out once it&apos;s added.
+          </>
+        ) : (
+          <>
+            <strong>WhatsApp needs reconnecting.</strong> Automatic messages are paused until you reconnect.
+          </>
+        )}
+      </span>
+      {!hideLink && (
+        <Link href={`${gymBase(slug)}/marketing/whatsapp`} className="font-medium underline underline-offset-4">
+          Open WhatsApp
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** The banners, looked up for this gym. */
 export async function MetaBannerFor({ ctx }: { ctx: TenantContext }) {
-  const s = await metaConnectionState(ctx);
-  return <MetaBanner slug={ctx.gym.slug} status={s?.status ?? null} reason={s?.statusReason ?? null} />;
+  const [s, wa] = await Promise.all([metaConnectionState(ctx), whatsappConnectionState(ctx)]);
+  return (
+    <>
+      <MetaBanner slug={ctx.gym.slug} status={s?.status ?? null} reason={s?.statusReason ?? null} />
+      <WhatsAppBanner slug={ctx.gym.slug} status={wa?.status ?? null} />
+    </>
+  );
 }

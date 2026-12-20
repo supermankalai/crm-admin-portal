@@ -32,6 +32,8 @@ import { MemberAppCard } from "./member-app-card";
 import { DeviceAccess } from "./device-access";
 import { MembershipActions } from "./membership-actions";
 import { NoteForm } from "./note-form";
+import { WhatsAppCard } from "./whatsapp-card";
+import { memberWhatsApp } from "@/server/services/whatsapp/history";
 
 export const metadata: Metadata = { title: "Member" };
 
@@ -80,6 +82,7 @@ export default async function MemberProfilePage({
   const tz = ctx.gym.timezone;
   const app = ctx.plan?.features.memberApp ? await memberAppStatus(ctx, member.id) : null;
   const deviceAccess = tab === "overview" ? await memberDeviceAccess(ctx, member.id) : null;
+  const whatsapp = tab === "overview" ? await memberWhatsApp(ctx, member.id) : null;
   // PT packages: for whoever sells them (front desk too) or coaches.
   const canSellPt = writable && hasPermission(ctx, "payments.record");
   const showPt = hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage");
@@ -221,6 +224,20 @@ export default async function MemberProfilePage({
                   canManage={writable && hasPermission(ctx, "members.editContact")}
                 />
               </div>
+            )}
+            {whatsapp && (
+              <WhatsAppCard
+                gymSlug={gymSlug}
+                memberId={member.id}
+                optIn={whatsapp.consent.whatsappOptIn && !whatsapp.consent.whatsappOptOutAt}
+                optOutNote={
+                  whatsapp.consent.whatsappOptOutAt
+                    ? `${whatsapp.consent.whatsappOptOutSource === "STOP_REPLY" ? "Replied STOP" : "Switched off"} on ${formatDateTime(whatsapp.consent.whatsappOptOutAt, tz)}.`
+                    : null
+                }
+                messages={whatsapp.messages.map((m) => ({ id: m.id, label: m.label, body: m.body, status: m.status, when: formatDateTime(m.sentAt ?? m.createdAt, tz) }))}
+                canEdit={writable && hasPermission(ctx, "members.edit")}
+              />
             )}
             {ptPackages && (ptPackages.length > 0 || canSellPt) && (
               <Card className="lg:col-span-3">
