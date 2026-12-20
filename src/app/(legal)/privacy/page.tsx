@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LegalPage } from "../legal-page";
 import { LEGAL } from "../legal-info";
 
-export const metadata: Metadata = { title: `Privacy policy · ${LEGAL.productName}` };
+export const metadata: Metadata = { title: "Privacy policy" };
 
 /** Public privacy policy (Meta App Review requires one). Owner-reviewed text; see legal-info.ts. */
 export default function PrivacyPage() {

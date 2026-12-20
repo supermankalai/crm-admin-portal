@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LegalPage } from "../legal-page";
 import { LEGAL } from "../legal-info";
 
-export const metadata: Metadata = { title: `Terms of service · ${LEGAL.productName}` };
+export const metadata: Metadata = { title: "Terms of service" };
 
 /** Public terms of service. Owner-reviewed text; see legal-info.ts. */
 export default function TermsPage() {
