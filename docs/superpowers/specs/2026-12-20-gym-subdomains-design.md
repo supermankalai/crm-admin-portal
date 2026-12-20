@@ -17,6 +17,7 @@ Gym owners want their own address: `runandfit.aatralx.com` instead of
 3. nginx rewrites. Rejected: client-side navigation and links would still need the app to know the host.
 
 ## Design
+- `next.config.ts` rewrites from `src/lib/gym-rewrites.ts` map the host to the internal path (a rewrite returned by the proxy is treated as external behind nginx HTTPS, so the proxy only redirects).
 - `src/lib/gym-host.ts` — pure `routeGymHost({ host, pathname, search, domain, mainHost, protocol })`:
   - main host, `/g/<slug>/<rest>` → 308 to `https://<slug>.<domain>/<rest>` (old links, emails, the Meta callback);
   - gym host, `/g/<same>/<rest>` → 308 to `/<rest>`; `/g/<other>/…` → that gym's host;

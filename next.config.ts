@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { gymHostRewrites } from "./src/lib/gym-rewrites";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -25,6 +26,10 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@node-rs/argon2", "pg"],
   // Images are capped at 2 MB by the upload validator; leave room for multipart overhead.
   experimental: { serverActions: { bodySizeLimit: "2200kb" } },
+  // Gym subdomains: <gym>.aatralx.com → /g/<gym> (src/lib/gym-rewrites.ts). Redirects stay in src/proxy.ts.
+  async rewrites() {
+    return { beforeFiles: gymHostRewrites(process.env.NEXT_PUBLIC_GYM_DOMAIN), afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

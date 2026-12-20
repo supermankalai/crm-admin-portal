@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GYM_PUBLIC_PATHS, routeGymHost, SHARED_PATHS } from "@/lib/gym-host";
+import { gymHostPattern, gymHostRewrites } from "@/lib/gym-rewrites";
 import { gymBase, gymHome, gymJoinUrl, gymUrl, sharedCookieDomain } from "@/lib/gym-url";
 
 const base = { domain: "aatralx.com", mainHost: "gympilot.aatralx.com", protocol: "https:", search: "" };
@@ -102,5 +103,34 @@ describe("gym links", () => {
     expect(gymUrl("runandfit", "/dashboard", "")).toBe("https://runandfit.aatralx.com/dashboard");
     expect(sharedCookieDomain()).toBe(".aatralx.com");
     expect(gymJoinUrl("runandfit", "https://gympilot.aatralx.com")).toBe("https://runandfit.aatralx.com/join");
+  });
+});
+
+describe("gym host rewrites (next.config.ts)", () => {
+  const host = (h: string) => new RegExp(`^${gymHostPattern("aatralx.com")}$`).exec(h)?.groups?.slug ?? null;
+
+  it("adds no rewrites without a gym domain", () => {
+    expect(gymHostRewrites(undefined)).toEqual([]);
+    expect(gymHostRewrites("")).toEqual([]);
+  });
+
+  it("matches a gym subdomain and captures its slug", () => {
+    expect(host("runandfit.aatralx.com")).toBe("runandfit");
+    expect(host("run-and-fit2.aatralx.com")).toBe("run-and-fit2");
+  });
+
+  it("never matches the main site, the company site, reserved names, other domains or nested hosts", () => {
+    for (const h of ["gympilot.aatralx.com", "aatralx.com", "www.aatralx.com", "mail.aatralx.com", "autodiscover.aatralx.com", "runandfit.example.com", "a.b.aatralx.com", "runandfit.aatralxxcom"]) {
+      expect(host(h), h).toBeNull();
+    }
+  });
+
+  it("maps the home page, the join page and everything else, but not the API, build files, devices or icons", () => {
+    const [home, join, rest] = gymHostRewrites("aatralx.com");
+    expect(home).toMatchObject({ source: "/", destination: "/g/:slug" });
+    expect(join).toMatchObject({ source: "/join", destination: "/join/:slug" });
+    const pattern = new RegExp(`^${/\(\(\?!.*\)\.\+\)/.exec(rest.source)![0].slice(1, -1)}$`);
+    for (const p of ["marketing", "members/abc", "marketing/meta/confirm", "joinx"]) expect(pattern.test(p), p).toBe(true);
+    for (const p of ["api/meta/webhook", "_next/static/x.js", "iclock/cdata", "brand/gympilot-icon-256.png", "favicon.ico", "icon.png", "apple-icon.png", "join", "join/kalai", "g/kalai", "g/kalai/marketing"]) expect(pattern.test(p), p).toBe(false);
   });
 });

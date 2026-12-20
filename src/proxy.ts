@@ -45,16 +45,9 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("x-pathname", route.kind === "rewrite" ? route.pathname : request.nextUrl.pathname);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  let response: NextResponse;
-  if (route.kind === "rewrite") {
-    // Change only the path of Next's own URL: an absolute public URL (https://<gym>…) would be
-    // treated as an external rewrite and proxied over HTTPS to the plain-HTTP app port.
-    const target = request.nextUrl.clone();
-    target.pathname = route.pathname;
-    response = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
-  } else {
-    response = NextResponse.next({ request: { headers: requestHeaders } });
-  }
+  // A gym subdomain's path is mapped onto /g/<gym> by next.config.ts rewrites (src/lib/gym-rewrites.ts),
+  // not here: a rewrite returned from the proxy is treated as external behind nginx's HTTPS.
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }
