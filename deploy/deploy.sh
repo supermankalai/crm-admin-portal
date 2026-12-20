@@ -35,7 +35,8 @@ current="$(cat .deploy-slot 2>/dev/null || echo b)"
 if [ "$current" = "a" ]; then next="b"; else next="a"; fi
 echo "→ Building into .next-$next (the app is serving .next-$current)"
 rm -rf ".next-$next"
-NEXT_DIST_DIR=".next-$next" npm run build
+# Small servers (2 GB RAM + swap): let the build's type check use more memory than Node's default.
+NODE_OPTIONS="--max-old-space-size=${BUILD_MEMORY_MB:-3072}" NEXT_DIST_DIR=".next-$next" npm run build
 
 echo "→ Restarting"
 NEXT_DIST_DIR=".next-$next" pm2 startOrReload deploy/ecosystem.config.cjs --update-env
