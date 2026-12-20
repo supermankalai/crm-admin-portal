@@ -56,8 +56,18 @@ const envSchema = z
     BLIND_INDEX_KEY: base64Key32,
     BLIND_INDEX_KEY_VERSION: z.coerce.number().int().positive().default(1),
     STORAGE_DIR: z.string().min(1).default("./storage"),
-    EMAIL_PROVIDER: z.enum(["dev-outbox"]).default("dev-outbox"),
+    // Email: `dev-outbox` writes messages to .dev-outbox/; `smtp` really sends them, through any
+    // SMTP service. EMAIL_FROM must be an address that service allows you to send from.
+    EMAIL_PROVIDER: z.enum(["dev-outbox", "smtp"]).default("dev-outbox"),
     EMAIL_FROM: z.string().min(3),
+    // Optional: where replies go (e.g. your support inbox), if not the From address.
+    EMAIL_REPLY_TO: z.email().optional(),
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASSWORD: z.string().min(1).optional(),
+    // Optional: an inbox (e.g. the sales team) told about each new free trial request.
+    TRIAL_REQUEST_NOTIFY_EMAIL: z.email().optional(),
     // Mobile API: one secret, from which separate keys are derived (access tokens, one-time codes,
     // QR codes, signed file URLs). 32 random bytes, base64.
     MOBILE_SECRET: base64Key32,
@@ -106,6 +116,11 @@ const envSchema = z
         if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required when any LIVEKIT_* setting is set" });
       }
     }
+    if (env.EMAIL_PROVIDER === "smtp") {
+      for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"] as const) {
+        if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required when EMAIL_PROVIDER=smtp" });
+      }
+    }
     if (env.SMS_PROVIDER === "twilio") {
       for (const key of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"] as const) {
         if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required when SMS_PROVIDER=twilio" });
@@ -132,7 +147,7 @@ export type Env = z.infer<typeof envSchema>;
 
 export class EnvValidationError extends Error {
   constructor(public readonly issues: string[]) {
-    super(`Invalid environment configuration:\n${issues.map((i) => `  - ${i}`).join("\n")}\nSee .env.example.`);
+    super(`Invalid environment configuration:\n${issues.map((i) => `  - ${i}`).join("\n")}\nCheck .env (README §3 lists every setting).`);
     this.name = "EnvValidationError";
   }
 }

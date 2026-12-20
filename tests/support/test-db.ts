@@ -10,7 +10,7 @@ import { runInContext, type DbContext, type Tx } from "@/server/db/run-in-contex
 export function testUrls() {
   const owner = process.env.TEST_MIGRATION_DATABASE_URL;
   const app = process.env.TEST_DATABASE_URL;
-  if (!owner || !app) throw new Error("TEST_MIGRATION_DATABASE_URL and TEST_DATABASE_URL must be set (see .env.example)");
+  if (!owner || !app) throw new Error("TEST_MIGRATION_DATABASE_URL and TEST_DATABASE_URL must be set in .env");
   for (const url of [owner, app]) {
     const name = new URL(url).pathname.slice(1);
     if (!name.endsWith("_test")) throw new Error(`Refusing to run tests against database "${name}" (must end with _test)`);

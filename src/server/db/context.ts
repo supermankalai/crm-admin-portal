@@ -49,6 +49,14 @@ export function withMemberAction<T>(ctx: { userId: string; gymId: string; member
   return runInContext(appDb, { ...ctx, memberAction: true }, fn, options);
 }
 
+/**
+ * A biometric device's own call (/iclock). Use only with ids from app_device_lookup(): the
+ * device may read what a punch needs and write its own device rows (see app_is_current_device()).
+ */
+export function withDevice<T>(ctx: { gymId: string; deviceId: string }, fn: (tx: Tx) => Promise<T>, options?: TxOptions) {
+  return runInContext(appDb, ctx, fn, options);
+}
+
 /** A verified super admin in the platform area. Grants platform tables only — never tenant rows. */
 export function withPlatformAdmin<T>(userId: string, fn: (tx: Tx) => Promise<T>, options?: TxOptions) {
   return runInContext(appDb, { userId, platformAdmin: true }, fn, options);

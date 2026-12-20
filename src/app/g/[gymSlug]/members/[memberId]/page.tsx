@@ -22,12 +22,14 @@ import { NotFoundError } from "@/server/errors";
 import { getMemberProfile } from "@/server/services/members/profile";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { memberAppStatus } from "@/server/services/member-app-invites";
+import { memberDeviceAccess } from "@/server/services/biometric/devices";
 import { listTrainers } from "@/server/services/pt/clients";
 import { listPackages, memberPackages } from "@/server/services/pt/packages";
 import { SellPackageDialog } from "../../pt/package-forms";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { MemberActions } from "./member-actions";
 import { MemberAppCard } from "./member-app-card";
+import { DeviceAccess } from "./device-access";
 import { MembershipActions } from "./membership-actions";
 import { NoteForm } from "./note-form";
 
@@ -36,10 +38,10 @@ export const metadata: Metadata = { title: "Member" };
 const TABS = ["overview", "memberships", "payments", "attendance", "notes"] as const;
 type Tab = (typeof TABS)[number];
 
-const METHOD: Record<string, string> = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer", QR: "QR code", MEMBER_ID: "Member ID", NAME_SEARCH: "Name search" };
-const RESULT: Record<string, { label: string; variant: "success" | "warning" | "info" }> = {
+const METHOD: Record<string, string> = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer", QR: "QR code", MEMBER_ID: "Member ID", NAME_SEARCH: "Name search", BIOMETRIC: "Device" };
+const RESULT: Record<string, { label: string; variant: "success" | "warning" | "info" | "danger" }> = {
   ALLOWED: { label: "Checked in", variant: "success" },
-  DENIED_EXPIRED: { label: "Denied — expired", variant: "warning" },
+  DENIED_EXPIRED: { label: "Denied — expired", variant: "danger" },
   DENIED_FROZEN: { label: "Denied — frozen", variant: "info" },
   DENIED_NO_MEMBERSHIP: { label: "Denied — no membership", variant: "warning" },
 };
@@ -77,6 +79,7 @@ export default async function MemberProfilePage({
   const current = profile.memberships.find((m) => m.state === "active" || m.state === "frozen");
   const tz = ctx.gym.timezone;
   const app = ctx.plan?.features.memberApp ? await memberAppStatus(ctx, member.id) : null;
+  const deviceAccess = tab === "overview" ? await memberDeviceAccess(ctx, member.id) : null;
   // PT packages: for whoever sells them (front desk too) or coaches.
   const canSellPt = writable && hasPermission(ctx, "payments.record");
   const showPt = hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage");
@@ -191,6 +194,7 @@ export default async function MemberProfilePage({
               <CardContent>
                 <dl className="grid gap-3">
                   <MemberQr code={member.checkInCode} label={`Check-in QR code for ${name}`} />
+                  {deviceAccess && <DeviceAccess access={deviceAccess} timeZone={tz} />}
                   <Detail label="Visits (last 30 days)">{profile.visits.last30Days}</Detail>
                   <Detail label="Visits (all time)">{profile.visits.total}</Detail>
                   <Detail label="Trainer">

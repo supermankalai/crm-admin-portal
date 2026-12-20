@@ -637,6 +637,8 @@ export const notificationTypeSchema = z.enum([
   "PAYMENT_DUE",
   "ANNOUNCEMENT",
   "CLASS_FULL",
+  "DEVICE_OFFLINE",
+  "DEVICE_REVIEW",
   "DELETION_REQUEST",
   "PT_ASSIGNED",
   "PT_ENDED",

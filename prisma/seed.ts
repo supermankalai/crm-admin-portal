@@ -21,6 +21,7 @@ async function main() {
   const { removeSeededPhotoFiles, seedFitness } = await import("./seed/fitness");
   const { seedEngagement } = await import("./seed/engagement");
   const { seedMaestroFixtures } = await import("./seed/maestro");
+  const { seedDevices } = await import("./seed/devices");
 
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required to seed");
@@ -68,6 +69,15 @@ async function main() {
       });
     }
 
+    // Free trial requests for the platform console: two confirmed and waiting for review, one turned down.
+    await db.trialRequest.createMany({
+      data: [
+        { gymName: "Flex Factory", slug: "flex-factory", timezone: "Asia/Kolkata", currency: "INR", planId: planIds.GROWTH, contactName: "Rohan Mehta", email: "rohan@flexfactory.example", phone: "+91 98200 11223", city: "Pune", membersRange: "300-1000", locations: 2, heardFrom: "Google search", message: "Two branches in Pune, about 300 members.", confirmedAt: at(-1, 10), createdAt: at(-1, 10) },
+        { gymName: "Lotus Yoga Studio", slug: "lotus-yoga", timezone: "Asia/Kolkata", currency: "INR", planId: planIds.STARTER, contactName: "Ananya Rao", email: "ananya@lotusyoga.example", phone: "+91 99001 22334", city: "Bengaluru", membersRange: "Under 100", locations: 1, heardFrom: "A friend or colleague", confirmedAt: at(0, 9), createdAt: at(0, 9) },
+        { gymName: "Test Gym Please Ignore", slug: "test-gym-ignore", timezone: "Asia/Kolkata", currency: "INR", planId: planIds.STARTER, contactName: "Spam Bot", email: "bot@spam.example", phone: "+91 90000 00000", city: "Nowhere", membersRange: "Under 100", locations: 1, confirmedAt: at(-4, 3), status: "REJECTED", decisionNote: "Duplicate test request.", reviewedById: superAdminId, reviewedAt: at(-3, 12), createdAt: at(-4, 3) },
+      ],
+    });
+
     console.log("Member app accounts…");
     await seedMemberApp(db, { memberPasswordHash: await hashPassword(PASSWORDS.member) });
 
@@ -76,6 +86,9 @@ async function main() {
 
     console.log("Announcements, notifications and preferences…");
     await seedEngagement(db);
+
+    console.log("Attendance devices…");
+    await seedDevices(db);
 
     console.log("Fixtures for the Maestro end-to-end tests…");
     await seedMaestroFixtures(db);

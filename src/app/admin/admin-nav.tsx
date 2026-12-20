@@ -7,12 +7,14 @@ import { cn } from "@/lib/utils";
 const ITEMS = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/gyms", label: "Gyms" },
+  { href: "/admin/trial-requests", label: "Trial requests" },
   { href: "/admin/plans", label: "Plans" },
   { href: "/admin/support", label: "Support access" },
   { href: "/admin/audit", label: "Audit log" },
 ];
 
-export function AdminNav() {
+/** pendingTrials: requests waiting for review, shown as a count on their tab. */
+export function AdminNav({ pendingTrials = 0 }: { pendingTrials?: number }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Platform admin" className="flex gap-1">
@@ -29,6 +31,11 @@ export function AdminNav() {
             )}
           >
             {item.label}
+            {item.href === "/admin/trial-requests" && pendingTrials > 0 && (
+              <span className="ml-1.5 rounded-full bg-primary px-1.5 py-0.5 text-xs text-primary-foreground tabular-nums" aria-label={`${pendingTrials} waiting for review`}>
+                {pendingTrials}
+              </span>
+            )}
           </Link>
         );
       })}

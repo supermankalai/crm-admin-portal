@@ -1,6 +1,7 @@
 import "server-only";
 import type { Permission } from "@/domain/permissions";
 import { withTenant, type Tx } from "@/server/db/context";
+import type { TxOptions } from "@/server/db/run-in-context";
 import { ForbiddenError, GymReadOnlyError } from "@/server/errors";
 import { READ_ONLY_MESSAGES } from "@/domain/subscription-access";
 import type { TenantContext } from "./types";
@@ -22,6 +23,6 @@ export function assertWritable(ctx: TenantContext): void {
 }
 
 /** Run queries in this gym's RLS context. The gym id comes from the verified context only. */
-export function inTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>) {
-  return withTenant({ userId: ctx.user.id, gymId: ctx.gym.id, supportSessionId: ctx.supportSessionId }, fn);
+export function inTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>, options?: TxOptions) {
+  return withTenant({ userId: ctx.user.id, gymId: ctx.gym.id, supportSessionId: ctx.supportSessionId }, fn, options);
 }

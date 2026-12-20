@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isDateString } from "../domain/dates";
 import { normalisePhone } from "../domain/phone";
+import { IMPORT_FIELDS, MAX_IMPORT_ROWS, type ImportRow } from "../domain/member-import";
 
 /** Optional free text: trims, and turns "" into null so "cleared" and "never set" are the same. */
 const optionalText = (max: number) =>
@@ -83,3 +84,13 @@ export const cancelMembershipSchema = z.object({
 
 export const MEMBER_STATUS_FILTERS = ["active", "frozen", "expired", "none"] as const;
 export type MemberStatusFilter = (typeof MEMBER_STATUS_FILTERS)[number];
+
+/** Bulk import: the rows the browser read from the file. Each row is validated on the server. */
+const importCell = z.string().max(2000).optional();
+export const memberImportRowSchema = z.object({
+  line: z.number().int().min(1).max(1_000_000),
+  ...Object.fromEntries(IMPORT_FIELDS.map((f) => [f, importCell])),
+}) as z.ZodType<ImportRow>;
+export const memberImportSchema = z.object({
+  rows: z.array(memberImportRowSchema).min(1, "The file has no member rows.").max(MAX_IMPORT_ROWS, `Import at most ${MAX_IMPORT_ROWS} members at a time.`),
+});

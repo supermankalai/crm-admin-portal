@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "members.editContact",
   "members.delete",
   "members.notes",
+  "members.import", // bulk upload from a CSV or Excel file (owners only)
   "plans.view",
   "plans.manage",
   "payments.view",

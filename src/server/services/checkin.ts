@@ -12,7 +12,7 @@ import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor, visibilityWhere } from "./members/shared";
 
-async function membershipRecords(tx: Tx, memberId: string): Promise<MembershipRecord[]> {
+export async function membershipRecords(tx: Tx, memberId: string): Promise<MembershipRecord[]> {
   const rows = await tx.membership.findMany({
     where: { memberId },
     orderBy: { endDate: "desc" },

@@ -1,4 +1,6 @@
 import "server-only";
+import { TZDate } from "@date-fns/tz";
+import { OFFLINE_ALERT_AFTER_MS } from "@/domain/biometric";
 import { addDays, diffDays, formatDate, formatDateTime, fromDateString, localDate, toDateString, type DateString } from "@/domain/dates";
 import { formatInvoiceNumber } from "@/domain/billing";
 import {
@@ -6,6 +8,8 @@ import {
   classFullText,
   classReminderText,
   dedupeKey,
+  deviceOfflineText,
+  deviceReviewText,
   EXPIRY_WARNING_DAYS,
   expiringText,
   isNearLimit,
@@ -96,7 +100,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
     select: {
       timezone: true,
       status: true,
-      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, plan: { select: { name: true, maxMembers: true, maxStaff: true, maxLocations: true, featureLiveSessions: true } } } },
+      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, plan: { select: { name: true, maxMembers: true, maxStaff: true, maxLocations: true, featureLiveSessions: true, featureBiometricDevices: true } } } },
     },
   });
   if (!gym || gym.status === "SUSPENDED" || gym.status === "CANCELLED") return { created: 0, subjects: 0 };
@@ -194,6 +198,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
 
   await personalTraining(tx, gymId, gym.timezone, today, now, toMember, direct);
   if (gym.subscription?.plan.featureLiveSessions) await liveStarting(tx, gymId, gym.timezone, now, toMember, direct);
+  if (gym.subscription?.plan.featureBiometricDevices) await deviceAlerts(tx, gymId, gym.timezone, now, subjects);
 
   // The gym's own platform subscription or trial ending soon.
   const sub = gym.subscription;
@@ -333,6 +338,30 @@ async function personalTraining(tx: Tx, gymId: string, timezone: string, today: 
     const endsOn = toDateString(p.expiresOn);
     if (remaining > 0 && diffDays(today, endsOn) <= PT_PACKAGE_EXPIRY_WARNING_DAYS) {
       toMember(p.memberId, "PT_PACKAGE_EXPIRING", `${p.id}:expiring`, ptPackageExpiringText(p.name, remaining, formatDate(endsOn)), "PtPackagePurchase", p.id);
+    }
+  }
+}
+
+/**
+ * Attendance devices: one silent for 30 minutes while its location has been open at least that long
+ * (once per outage), and a large batch of removals waiting for an owner to confirm it.
+ */
+async function deviceAlerts(tx: Tx, gymId: string, timeZone: string, now: Date, subjects: Subject[]) {
+  const devices = await tx.accessDevice.findMany({
+    where: { gymId, isActive: true },
+    select: { id: true, name: true, lastSeenAt: true, removalHeldAt: true, removalHeldCount: true, location: { select: { openingHours: { select: { dayOfWeek: true, openMinute: true, closeMinute: true, isClosed: true } } } } },
+  });
+  const local = new TZDate(now.getTime(), timeZone);
+  const minute = local.getHours() * 60 + local.getMinutes();
+  const settle = OFFLINE_ALERT_AFTER_MS / 60_000;
+  for (const d of devices) {
+    const hours = d.location.openingHours.find((h) => h.dayOfWeek === local.getDay());
+    const open = !!hours && !hours.isClosed && minute >= hours.openMinute + settle && minute < hours.closeMinute;
+    if (open && d.lastSeenAt && now.getTime() - d.lastSeenAt.getTime() > OFFLINE_ALERT_AFTER_MS) {
+      subjects.push({ kind: "DEVICE_OFFLINE", key: `${d.id}:${d.lastSeenAt.toISOString()}`, ...deviceOfflineText(d.name, formatDateTime(d.lastSeenAt, timeZone)), entityType: "AccessDevice", entityId: d.id });
+    }
+    if (d.removalHeldAt) {
+      subjects.push({ kind: "DEVICE_REVIEW", key: `${d.id}:${d.removalHeldAt.toISOString()}`, ...deviceReviewText(d.name, d.removalHeldCount ?? 0), entityType: "AccessDevice", entityId: d.id });
     }
   }
 }

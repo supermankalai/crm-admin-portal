@@ -53,7 +53,8 @@ function liveKitOrigins(url: string | undefined): string {
 export const config = {
   matcher: [
     // Prefetches go through the proxy too: it must always overwrite x-pathname (used by the
-    // support-access audit), or a client could supply its own.
-    "/((?!api|_next/static|_next/image|favicon.ico|icon.svg).*)",
+    // support-access audit), or a client could supply its own. /iclock is biometric devices
+    // (plain-text protocol, no pages).
+    "/((?!api|iclock|_next/static|_next/image|favicon.ico|icon.svg).*)",
   ],
 };

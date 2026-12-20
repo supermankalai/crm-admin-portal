@@ -18,21 +18,24 @@ export type AuditEvent = {
  * change and its audit record commit (or roll back) together.
  */
 export async function recordAudit(tx: Tx, ctx: TenantContext, event: AuditEvent, meta?: RequestMeta) {
+  await recordAuditMany(tx, ctx, [event], meta);
+}
+
+/** Several entries in one insert, for bulk changes such as a member import. */
+export async function recordAuditMany(tx: Tx, ctx: TenantContext, events: AuditEvent[], meta?: RequestMeta) {
   await tx.auditLog.createMany({
-    data: [
-      {
-        gymId: ctx.gym.id,
-        actorUserId: ctx.user.id,
-        actorType: ctx.supportSessionId ? "SUPPORT" : "USER",
-        supportSessionId: ctx.supportSessionId,
-        action: event.action,
-        entityType: event.entityType,
-        entityId: event.entityId ?? null,
-        changes: (redact(event.changes ?? {}) ?? {}) as Prisma.InputJsonValue,
-        ip: meta?.ip ?? null,
-        userAgent: meta?.userAgent ?? null,
-      },
-    ],
+    data: events.map((event) => ({
+      gymId: ctx.gym.id,
+      actorUserId: ctx.user.id,
+      actorType: ctx.supportSessionId ? "SUPPORT" : "USER",
+      supportSessionId: ctx.supportSessionId,
+      action: event.action,
+      entityType: event.entityType,
+      entityId: event.entityId ?? null,
+      changes: (redact(event.changes ?? {}) ?? {}) as Prisma.InputJsonValue,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+    })),
   });
 }
 

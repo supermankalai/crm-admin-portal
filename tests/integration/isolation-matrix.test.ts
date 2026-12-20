@@ -45,7 +45,7 @@ const REJECTED = /row-level security|permission denied|cannot be changed|append-
 const NOT_ALL_VISIBLE_TO_OWNER = ["Notification", "ProgressPhoto", "PushToken", "NotificationPreference"];
 
 /** Tables that carry a gymId but are platform-level, with their own (tested) policies. */
-const PLATFORM_TABLES = ["PlatformAuditLog", "GymSubscription", "SupportAccessSession"];
+const PLATFORM_TABLES = ["PlatformAuditLog", "GymSubscription", "SupportAccessSession", "TrialRequest"];
 
 beforeAll(async () => {
   const env = { ...process.env, MIGRATION_DATABASE_URL: process.env.TEST_MIGRATION_DATABASE_URL, DATABASE_URL: process.env.TEST_DATABASE_URL };

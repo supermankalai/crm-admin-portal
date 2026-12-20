@@ -55,7 +55,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <p className="mt-4 text-center text-sm text-muted-foreground">
               New to FitCRM?{" "}
               <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
-                Start a free trial
+                Request a free trial
               </Link>
             </p>
           </CardContent>

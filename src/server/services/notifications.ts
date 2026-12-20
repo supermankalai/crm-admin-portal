@@ -87,5 +87,6 @@ async function entityHref(tx: Parameters<Parameters<typeof inTenant>[1]>[0], ctx
   if (entityType === "AccountDeletionRequest" && ctx.permissions.has("members.delete")) return `${base}/deletion-requests`;
   if (entityType === "Announcement" && ctx.permissions.has("announcements.manage")) return `${base}/announcements`;
   if (entityType === "ClassSession" && entityId && ctx.permissions.has("classes.view")) return `${base}/classes/${entityId}`;
+  if (entityType === "AccessDevice" && ctx.permissions.has("settings.manage")) return `${base}/settings?tab=devices`;
   return null;
 }

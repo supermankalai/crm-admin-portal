@@ -118,7 +118,7 @@ function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/signup">
-            <Plus /> Create another gym
+            <Plus /> Request another gym
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

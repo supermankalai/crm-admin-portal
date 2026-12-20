@@ -15,12 +15,12 @@ import { assertMemberVisible, isUniqueViolation, memberCrypto, visibilityWhere, 
 const EMAIL_TAKEN = "A member with this email already exists in this gym.";
 
 /** Unambiguous check-in / QR code (no 0/O/1/I). */
-function newCheckInCode(): string {
+export function newCheckInCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(randomBytes(10), (b) => alphabet[b % alphabet.length]).join("");
 }
 
-function emergencyOrNull(c: EmergencyContact | undefined): EmergencyContact | null {
+export function emergencyOrNull(c: EmergencyContact | undefined): EmergencyContact | null {
   return c && c.name && c.phone ? c : null;
 }
 

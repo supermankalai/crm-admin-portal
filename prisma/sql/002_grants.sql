@@ -68,3 +68,15 @@ REVOKE DELETE ON "gym-admin-portal"."AccountDeletionRequest" FROM gym_app;
 
 -- Live session attendance is written only by app_record_live_event() (the LiveKit webhook).
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."LiveAttendance" FROM gym_app;
+
+-- Trial requests are created and completed only through trial_request_create() and
+-- signup_create_gym(); platform admins review them (update). Never deleted.
+REVOKE INSERT, DELETE ON "gym-admin-portal"."TrialRequest" FROM gym_app;
+
+-- Biometric devices are switched off, never deleted (punches point at them). Punches and device
+-- commands are the record of what a device sent and was told.
+REVOKE DELETE ON
+  "gym-admin-portal"."AccessDevice",
+  "gym-admin-portal"."DevicePunch",
+  "gym-admin-portal"."DeviceCommand"
+FROM gym_app;

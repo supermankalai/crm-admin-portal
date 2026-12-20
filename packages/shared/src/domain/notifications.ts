@@ -25,7 +25,9 @@ export type NotificationKind =
   | "PT_CREDITS_LOW"
   | "PT_PACKAGE_EXPIRING"
   | "LIVE_CLASS_STARTING"
-  | "LIVE_PT_STARTING";
+  | "LIVE_PT_STARTING"
+  | "DEVICE_OFFLINE"
+  | "DEVICE_REVIEW";
 
 /** Personal training alerts: sent to the member and their trainer (switched by "training"). */
 export const PT_KINDS: readonly NotificationKind[] = ["PT_ASSIGNED", "PT_ENDED", "PT_SESSION_BOOKED", "PT_SESSION_CANCELLED", "PT_SESSION_REMINDER", "PT_CREDITS_LOW", "PT_PACKAGE_EXPIRING", "LIVE_PT_STARTING"];
@@ -34,7 +36,7 @@ export const PT_KINDS: readonly NotificationKind[] = ["PT_ASSIGNED", "PT_ENDED",
 export const LIVE_KINDS: readonly NotificationKind[] = ["LIVE_CLASS_STARTING", "LIVE_PT_STARTING"];
 
 /** Alerts sent to staff by role (the rest go to a specific member, or everyone for announcements). */
-export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL";
+export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL" | "DEVICE_OFFLINE" | "DEVICE_REVIEW";
 
 export const EXPIRY_WARNING_DAYS = 7;
 export const SUBSCRIPTION_WARNING_DAYS = 7;
@@ -47,6 +49,8 @@ export const RECIPIENT_ROLES: Record<StaffAlertKind, readonly GymRole[]> = {
   PLAN_LIMIT_NEAR: ["OWNER"],
   SUBSCRIPTION_EXPIRING: ["OWNER"],
   CLASS_FULL: ["OWNER", "MANAGER", "FRONT_DESK"],
+  DEVICE_OFFLINE: ["OWNER", "MANAGER"],
+  DEVICE_REVIEW: ["OWNER", "MANAGER"],
 };
 
 /** Members are reminded this long before a class they booked. */
@@ -91,6 +95,17 @@ export function limitText(kind: LimitName, used: number, max: number) {
 
 export function classFullText(className: string, when: string) {
   return { title: "Class is full", body: `${className} (${when}) is fully booked.` };
+}
+
+export function deviceOfflineText(deviceName: string, since: string) {
+  return { title: "Attendance device offline", body: `${deviceName} hasn't been in touch since ${since}. Check its power and internet. Punches are kept on the device and arrive once it reconnects.` };
+}
+
+export function deviceReviewText(deviceName: string, count: number) {
+  return {
+    title: "Confirm removals from device",
+    body: `${count} members with expired memberships are due to be removed from ${deviceName}. That many at once is held until you confirm it under Settings → Devices.`,
+  };
 }
 
 export function deletionRequestText() {
@@ -206,6 +221,10 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
         return "There are overdue payments. Open FitCRM for details.";
       case "CLASS_FULL":
         return "A class is fully booked.";
+      case "DEVICE_OFFLINE":
+        return "An attendance device is offline.";
+      case "DEVICE_REVIEW":
+        return "An attendance device needs your confirmation.";
       case "DELETION_REQUEST":
         return "A member asked to delete their account.";
       case "PT_ASSIGNED":

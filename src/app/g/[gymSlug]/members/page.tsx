@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Search, Users, UserX } from "lucide-react";
+import { Plus, Search, Upload, Users, UserX } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -31,6 +31,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
   const result = await listMembers(ctx, { q, status, sort, page: Number(sp.page) || 1 });
   const ownOnly = !hasPermission(ctx, "members.viewAll");
   const canCreate = hasPermission(ctx, "members.create") && ctx.access.writable && !ctx.supportSessionId;
+  const canImport = hasPermission(ctx, "members.import") && ctx.access.writable && !ctx.supportSessionId;
   const base = `/g/${ctx.gym.slug}/members`;
   const deletionRequests = await openDeletionRequestCount(ctx);
 
@@ -45,6 +46,13 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
               <Button asChild variant="outline">
                 <Link href={`/g/${ctx.gym.slug}/deletion-requests`}>
                   <UserX aria-hidden /> {deletionRequests === 1 ? "1 deletion request" : `${deletionRequests} deletion requests`}
+                </Link>
+              </Button>
+            )}
+            {canImport && (
+              <Button asChild variant="outline">
+                <Link href={`${base}/import`}>
+                  <Upload aria-hidden /> Import
                 </Link>
               </Button>
             )}
@@ -95,9 +103,16 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
             description={ownOnly ? "A manager can assign members to you." : "Add your first member to get started."}
             action={
               canCreate && (
-                <Button asChild>
-                  <Link href={`${base}/new`}>Add member</Link>
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button asChild>
+                    <Link href={`${base}/new`}>Add member</Link>
+                  </Button>
+                  {canImport && (
+                    <Button asChild variant="outline">
+                      <Link href={`${base}/import`}>Import from a file</Link>
+                    </Button>
+                  )}
+                </div>
               )
             }
           />
