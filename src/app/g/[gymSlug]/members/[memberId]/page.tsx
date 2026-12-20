@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowLeft, HeartPulse, Phone, QrCode } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Footprints, HeartPulse, Phone } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { LinkTabs } from "@/components/link-tabs";
 import { MemberAvatar } from "@/components/members/member-avatar";
 import { MembershipStateBadge, MemberStatusBadge } from "@/components/members/member-badges";
-import { MemberQr } from "@/components/members/member-qr";
 import { Button } from "@/components/ui/button";
 import { formatInvoiceNumber } from "@/domain/billing";
 import { Badge } from "@/components/ui/badge";
@@ -187,13 +186,12 @@ export default async function MemberProfilePage({
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <QrCode className="size-4" aria-hidden /> Check-in
+                  <Footprints className="size-4" aria-hidden /> Attendance
                 </CardTitle>
-                <CardDescription>Code used on the member&apos;s QR card</CardDescription>
+                <CardDescription>Visits, attendance devices and trainer</CardDescription>
               </CardHeader>
               <CardContent>
                 <dl className="grid gap-3">
-                  <MemberQr code={member.checkInCode} label={`Check-in QR code for ${name}`} />
                   {deviceAccess && <DeviceAccess access={deviceAccess} timeZone={tz} />}
                   <Detail label="Visits (last 30 days)">{profile.visits.last30Days}</Detail>
                   <Detail label="Visits (all time)">{profile.visits.total}</Detail>

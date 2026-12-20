@@ -14,6 +14,8 @@ export type GymRow = {
   members: number;
   staff: number;
   checkIns30d: number;
+  /** Meta lead ads connection status, or null when never connected. */
+  meta: string | null;
   subscription: { status: string; currentPeriodEnd: Date; trialEndsAt: Date | null; plan: { code: string; name: string; maxMembers: number } } | null;
 };
 
@@ -57,6 +59,11 @@ const columns: ColumnDef<GymRow, unknown>[] = [
   },
   { header: "Staff", cell: ({ row }) => <span className="tabular-nums">{row.original.staff}</span> },
   { header: "Check-ins (30d)", cell: ({ row }) => <span className="tabular-nums">{row.original.checkIns30d.toLocaleString("en-IN")}</span> },
+  {
+    header: "Meta",
+    cell: ({ row }) =>
+      row.original.meta === "CONNECTED" ? "Connected" : row.original.meta === "NEEDS_RECONNECT" ? <span className="text-amber-700 dark:text-amber-400">Needs reconnecting</span> : "—",
+  },
   { header: "Created", cell: ({ row }) => date.format(row.original.createdAt) },
 ];
 

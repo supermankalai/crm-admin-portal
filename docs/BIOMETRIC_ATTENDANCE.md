@@ -81,8 +81,7 @@ never set the device's time zone; the device keeps the clock the gym set on it.
      - `STAFF`: a staff ID (part 2);
      - `FUTURE`: more than 10 minutes ahead;
      - `BEFORE_SETUP`: older than the device's registration minus a day.
-   - "Denied – expired" shows in red in the check-in log and on the member's attendance. The
-     check-in page refreshes itself every 20 s when the gym has devices.
+   - "Denied – expired" shows in red in the check-in log and on the member's attendance.
 
 5. **Expired members are removed from the device.**
    - The device opens the door on its own, so the app must take them off it. Delete

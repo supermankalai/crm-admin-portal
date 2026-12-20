@@ -17,7 +17,7 @@ export function planLimitsOf(ctx: TenantContext): PlanLimits {
   const plan = ctx.plan;
   return plan
     ? { name: plan.name, maxMembers: plan.maxMembers, maxStaff: plan.maxStaff, maxLocations: plan.maxLocations, features: plan.features }
-    : { name: "current", maxMembers: 0, maxStaff: 0, maxLocations: 0, features: { reports: false, csvExport: false, classBookings: false, mobileApp: false, memberApp: false, liveSessions: false, biometricDevices: false } };
+    : { name: "current", maxMembers: 0, maxStaff: 0, maxLocations: 0, features: { reports: false, csvExport: false, classBookings: false, mobileApp: false, memberApp: false, liveSessions: false, biometricDevices: false, marketing: false } };
 }
 
 export function hasFeature(ctx: TenantContext, feature: FeatureKey): boolean {
@@ -29,7 +29,8 @@ export function assertFeature(ctx: TenantContext, feature: FeatureKey): void {
 }
 
 async function countUsage(tx: Tx, kind: LimitKind): Promise<number> {
-  if (kind === "members") return tx.member.count({ where: { deletedAt: null } });
+  // Trial visitors (prospects) are not members yet: they never count toward the limit.
+  if (kind === "members") return tx.member.count({ where: { deletedAt: null, prospect: false } });
   if (kind === "staff") return tx.staffMember.count({ where: { status: "ACTIVE" } });
   return tx.location.count({ where: { isActive: true } });
 }

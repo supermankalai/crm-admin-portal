@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Search, Upload, Users, UserX } from "lucide-react";
+import { Plus, Search, Upload, UserCheck, UserMinus, Users, UserX } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MEMBER_STATUS_FILTERS, type MemberStatusFilter } from "@/lib/validation/members";
-import { listMembers, MEMBER_SORTS, type MemberSort } from "@/server/services/members/list";
+import { cn } from "@/lib/utils";
+import { listMembers, MEMBER_SORTS, memberStatusCounts, type MemberSort } from "@/server/services/members/list";
 import { openDeletionRequestCount } from "@/server/services/deletion-requests";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { MembersTable } from "./members-table";
@@ -19,7 +20,7 @@ export const metadata: Metadata = { title: "Members" };
 
 type Search = { q?: string; status?: string; sort?: string; page?: string };
 
-const STATUS_LABELS: Record<MemberStatusFilter, string> = { active: "Active", frozen: "Frozen", expired: "Expired", none: "No membership" };
+const STATUS_LABELS: Record<MemberStatusFilter, string> = { active: "Active", inactive: "Inactive", frozen: "Frozen", expired: "Expired", none: "No membership", trial: "Trial visitors" };
 
 export default async function MembersPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<Search> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
@@ -34,6 +35,12 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
   const canImport = hasPermission(ctx, "members.import") && ctx.access.writable && !ctx.supportSessionId;
   const base = `/g/${ctx.gym.slug}/members`;
   const deletionRequests = await openDeletionRequestCount(ctx);
+  const counts = await memberStatusCounts(ctx);
+  const countTiles = [
+    { key: undefined, label: ownOnly ? "All clients" : "All members", value: counts.total, hint: "Everyone on the list", icon: <Users /> },
+    { key: "active", label: "Active", value: counts.active, hint: "Current or starting soon", icon: <UserCheck /> },
+    { key: "inactive", label: "Inactive", value: counts.inactive, hint: "Frozen, expired or no membership", icon: <UserMinus /> },
+  ] as const;
 
   return (
     <>
@@ -66,6 +73,31 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
           </>
         }
       />
+      <nav aria-label="Members by status" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {countTiles.map((t) => {
+          const selected = status === t.key;
+          return (
+            <Link
+              key={t.label}
+              href={t.key ? `${base}?status=${t.key}` : base}
+              aria-current={selected ? "page" : undefined}
+              className={cn(
+                "rounded-xl border bg-card p-4 transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                selected && "border-primary ring-1 ring-primary"
+              )}
+            >
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
+                {t.label}
+                <span className="[&_svg]:size-4" aria-hidden>
+                  {t.icon}
+                </span>
+              </div>
+              <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{t.value.toLocaleString("en-IN")}</div>
+              <div className="text-xs text-muted-foreground">{t.hint}</div>
+            </Link>
+          );
+        })}
+      </nav>
       <Card className="gap-0 py-0">
         <form className="flex flex-wrap items-end gap-2 border-b p-4" role="search">
           <div className="relative w-full md:w-80">

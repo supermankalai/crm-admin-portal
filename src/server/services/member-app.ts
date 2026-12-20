@@ -4,7 +4,6 @@ import { addDays, dayBounds, isDateString, localDate, toDateString, type DateStr
 import { formatMemberNumber } from "@/domain/member-search";
 import { currentMembership, daysRemaining, membershipStateOn, type MembershipRecord } from "@/domain/membership";
 import { NotFoundError, ValidationError } from "@/server/errors";
-import { MEMBER_QR_REFRESH_SECONDS, mintMemberQr } from "@/server/mobile/qr";
 import { inMember, type MemberContext } from "@/server/tenant/member";
 import { before, decodeCursor, page } from "@/server/mobile/cursor";
 
@@ -83,11 +82,9 @@ export async function memberCard(ctx: MemberContext) {
   const day = today(ctx);
   const { member, memberships } = await loadMemberships(ctx);
   const current = currentMembership(memberships.map((m) => ({ ...asRecord(m), row: m })), day);
-  const qr = mintMemberQr(ctx.gym.id, ctx.memberId);
   return {
     member: summary(member),
     membership: current ? view(current.row, day) : null,
-    qr: { token: qr.token, expiresAt: qr.expiresAt.toISOString(), refreshInSeconds: MEMBER_QR_REFRESH_SECONDS },
   };
 }
 

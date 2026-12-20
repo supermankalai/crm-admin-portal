@@ -181,6 +181,7 @@ export async function retentionReport(ctx: TenantContext, range: DateRange) {
            SELECT ms."memberId", bool_or(${COVERS("d.s")}) AS at_start, bool_or(${COVERS("d.e")}) AS at_end
              FROM "Membership" ms JOIN "Member" m ON m.id = ms."memberId"
             WHERE m."deletedAt" IS NULL AND ms."startDate" <= d.e AND ms."endDate" >= d.s
+              AND NOT EXISTS (SELECT 1 FROM "MembershipPlan" tp WHERE tp.id = ms."planId" AND tp.type = 'TRIAL')
             GROUP BY ms."memberId"
          ) a ON true
         GROUP BY d.s ORDER BY d.s`,

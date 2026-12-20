@@ -25,7 +25,8 @@
     "openapi:generate": "tsx scripts/openapi.ts",
     "dev:lan": "next dev -H 0.0.0.0",
     "jobs:watch": "tsx --conditions=react-server scripts/jobs-run.ts --watch",
-    "live:check": "tsx --conditions=react-server scripts/live-check.ts"
+    "live:check": "tsx --conditions=react-server scripts/live-check.ts",
+    "platform:bootstrap": "tsx --conditions=react-server scripts/bootstrap.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

@@ -39,6 +39,7 @@ export const PLATFORM_PLANS = [
     featureMemberApp: false,
     featureLiveSessions: false,
     featureBiometricDevices: false,
+    featureMarketing: false,
     sortOrder: 1,
   },
   {
@@ -56,6 +57,7 @@ export const PLATFORM_PLANS = [
     featureMemberApp: true,
     featureLiveSessions: false,
     featureBiometricDevices: true,
+    featureMarketing: true,
     sortOrder: 2,
   },
   {
@@ -73,6 +75,7 @@ export const PLATFORM_PLANS = [
     featureMemberApp: true,
     featureLiveSessions: true,
     featureBiometricDevices: true,
+    featureMarketing: true,
     sortOrder: 3,
   },
 ] as const;

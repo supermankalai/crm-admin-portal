@@ -3,8 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as loginRoute from "@/app/api/mobile/v1/auth/login/route";
 import * as selectGymRoute from "@/app/api/mobile/v1/auth/select-gym/route";
 import * as alertsRoute from "@/app/api/mobile/v1/staff/alerts/route";
-import * as lookupRoute from "@/app/api/mobile/v1/staff/check-in/lookup/route";
-import * as checkInRoute from "@/app/api/mobile/v1/staff/check-in/route";
 import * as classRoute from "@/app/api/mobile/v1/staff/classes/[sessionId]/route";
 import * as classesRoute from "@/app/api/mobile/v1/staff/classes/route";
 import * as dashboardRoute from "@/app/api/mobile/v1/staff/dashboard/route";
@@ -16,7 +14,6 @@ import * as plansRoute from "@/app/api/mobile/v1/staff/plans/route";
 import { addDays, fromDateString, localDate } from "@/domain/dates";
 import { hashPassword } from "@/server/auth/password";
 import { appDb } from "@/server/db/client";
-import { mintMemberQr } from "@/server/mobile/qr";
 import { createTwoGyms, type World } from "../support/fixtures";
 import { callApi, device } from "../support/mobile-api";
 import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
@@ -88,41 +85,6 @@ afterAll(async () => {
   await disconnectAll();
 });
 
-describe("QR check-in", () => {
-  it("scans a member's rotating app code, checks them in, and refuses the same code twice", async () => {
-    const { token } = mintMemberQr(w.gymA.id, w.memberA.id);
-    const found = await callApi<{ method: string; candidates: { id: string; name: string; decision: { result: string }; overdueInvoices: number }[] }>(lookupRoute.POST, { token: tokens.desk, body: { query: token } });
-    expect(found.status).toBe(200);
-    expect(found.body.method).toBe("QR");
-    expect(found.body.candidates).toEqual([expect.objectContaining({ id: w.memberA.id, name: "Alice Anand", decision: expect.objectContaining({ result: "ALLOWED" }), overdueInvoices: 1 })]);
-
-    const checked = await callApi<{ result: string; name: string; duplicate: boolean }>(checkInRoute.POST, { token: tokens.desk, body: { memberId: w.memberA.id, locationId, method: "QR" } });
-    expect(checked.status).toBe(201);
-    expect(checked.body).toMatchObject({ result: "ALLOWED", name: "Alice Anand", duplicate: false });
-
-    const again = await callApi(lookupRoute.POST, { token: tokens.desk, body: { query: token } });
-    expect(again.status).toBe(422);
-    expect(again.body.error?.message).toMatch(/already been used|used/i);
-  });
-
-  it("does not find another gym's member from a code signed for that gym", async () => {
-    const { token } = mintMemberQr(w.gymB.id, w.memberB.id);
-    const r = await callApi(lookupRoute.POST, { token: tokens.desk, body: { query: token } });
-    expect(r.status).toBe(422);
-    const forced = await callApi(checkInRoute.POST, { token: tokens.desk, body: { memberId: w.memberB.id, locationId, method: "QR" } });
-    expect(forced.status).toBe(404);
-  });
-
-  it("records a denied attempt for a member without a membership, with the reason", async () => {
-    const db = getOwnerDb();
-    const m = await db.member.create({ data: { gymId: w.gymA.id, memberNumber: 50, firstName: "Nora", lastName: "None", checkInCode: "NONE000050" } });
-    const r = await callApi<{ result: string; message: string }>(checkInRoute.POST, { token: tokens.owner, body: { memberId: m.id, locationId, method: "MEMBER_ID" } });
-    expect(r.status).toBe(201);
-    expect(r.body.result).not.toBe("ALLOWED");
-    expect(r.body.message.length).toBeGreaterThan(0);
-  });
-});
-
 describe("dashboard and alerts", () => {
   it("shows money to the owner but not to the front desk", async () => {
     const owner = await callApi<{ revenue: unknown; overdue: { count: number; totalMinor: number } | null; expiring: { memberId: string }[]; checkInsToday: number }>(dashboardRoute.GET, { token: tokens.owner });
@@ -130,7 +92,7 @@ describe("dashboard and alerts", () => {
     expect(owner.body.revenue).toEqual({ todayMinor: expect.any(Number), monthMinor: expect.any(Number) });
     expect(owner.body.overdue).toEqual({ count: 1, totalMinor: 60000 });
     expect(owner.body.expiring.map((e) => e.memberId)).toContain(w.memberA.id);
-    expect(owner.body.checkInsToday).toBeGreaterThanOrEqual(1);
+    expect(owner.body.checkInsToday).toEqual(expect.any(Number));
 
     const desk = await callApi<{ revenue: unknown }>(dashboardRoute.GET, { token: tokens.desk });
     expect(desk.body.revenue).toBeNull();
@@ -223,11 +185,10 @@ describe("sell and record payments", () => {
       const read = await callApi(membersRoute.GET, { token });
       expect(read.status).toBe(200);
       const writes = await Promise.all([
-        callApi(checkInRoute.POST, { token, body: { memberId: w.memberA.id, locationId, method: "MEMBER_ID" } }),
         callApi(membersRoute.POST, { token, body: newMember("Read", "Only") }),
         callApi(paymentsRoute.POST, { token, body: { invoiceId: overdueInvoiceId, amount: "1", method: "CASH", reference: "" } }),
       ]);
-      expect(writes.map((x) => [x.status, x.body.error?.code])).toEqual(Array(3).fill([409, "read_only"]));
+      expect(writes.map((x) => [x.status, x.body.error?.code])).toEqual(Array(2).fill([409, "read_only"]));
     } finally {
       await db.gymSubscription.updateMany({ where: { gymId: w.gymA.id }, data: { status: "ACTIVE" } });
     }

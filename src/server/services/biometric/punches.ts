@@ -4,6 +4,7 @@ import { DUPLICATE_WINDOW_MS, evaluateCheckIn } from "@/domain/checkin";
 import { localDate, toDateString } from "@/domain/dates";
 import type { MembershipRecord } from "@/domain/membership";
 import type { Tx } from "@/server/db/context";
+import { onCheckIn } from "../marketing/tracking";
 
 /**
  * Turning device punches into check-ins. Written with explicit gymId filters, so it runs both as
@@ -88,5 +89,6 @@ export async function checkInFromPunch(tx: Tx, gymId: string, device: PunchDevic
     data: { gymId, memberId: member.id, locationId: device.locationId, method: "BIOMETRIC", result: decision.result, checkedInAt: punchedAt },
     select: { id: true },
   });
+  if (decision.result === "ALLOWED") await onCheckIn(tx, gymId, member.id, { method: "BIOMETRIC", at: punchedAt, timeZone: device.timezone });
   return { outcome: decision.result === "ALLOWED" ? ("CHECKED_IN" as const) : ("DENIED" as const), checkInId: created.id, result: decision.result };
 }

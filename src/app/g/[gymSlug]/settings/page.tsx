@@ -120,14 +120,14 @@ export default async function SettingsPage({ params, searchParams }: { params: P
             <CardHeader>
               <CardTitle>Member app</CardTitle>
               <CardDescription>
-                Rules for members booking classes in the app, and which check-in codes the front desk accepts. {plan.features.memberApp ? "" : "Your plan doesn't include the member app yet."}
+                Rules for members booking classes in the app. {plan.features.memberApp ? "" : "Your plan doesn't include the member app yet."}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <MemberAppSettingsForm
                 gymSlug={ctx.gym.slug}
                 readOnly={readOnly}
-                defaults={{ memberBookingDaysAhead: settings.gym.memberBookingDaysAhead, memberCancelHours: settings.gym.memberCancelHours, acceptStaticCheckInCodes: settings.gym.acceptStaticCheckInCodes }}
+                defaults={{ memberBookingDaysAhead: settings.gym.memberBookingDaysAhead, memberCancelHours: settings.gym.memberCancelHours }}
               />
             </CardContent>
           </Card>

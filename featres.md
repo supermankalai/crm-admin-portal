@@ -33,6 +33,7 @@ Workout plans: create, edit and assign to members
 Staff: view staff, invite Front desk and Trainer roles, trainer profiles and shifts
 Schedule: the gym-wide schedule
 Reports, with CSV export: net revenue, revenue by plan, payment method and location; check-ins by day and hour; average check-ins per weekday; bookings by class; attendance rate; monthly retention rate; PT sessions completed per trainer
+Marketing & leads (plan feature): overview by source, lead board, free trials, public join page with QR poster, CSV export of leads; tracking of trial visits and joins runs by itself
 Announcements: publish to the member app and staff
 Notifications: inbox plus push alerts (expiring memberships, overdue payments, full classes, plan limits and so on)
 Front Desk (web + mobile: Check-in, Members, Classes, More)
@@ -42,6 +43,7 @@ View and add members, and edit their contact details only
 View membership plans
 Record payments and sell memberships. Front desk staff cannot give refunds.
 View classes and book members into them
+Leads: add and work leads, book free trials (not settings, deleting or exporting)
 View the schedule and notifications
 Trainer (web + mobile: Schedule, Clients, Classes, Plans, More)
 My schedule: their own classes and PT sessions

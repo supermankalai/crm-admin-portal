@@ -2,14 +2,14 @@ import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
-import { Button, Card, FormError, Skeleton } from "@/components/ui";
+import { Card, FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { date, money, time } from "@/lib/format";
-import { bookingText, can } from "@/lib/staff";
+import { bookingText } from "@/lib/staff";
 import { useStaffDashboard } from "@/lib/staff-queries";
 
-/** Today at a glance for owners and managers. Money shows only for roles allowed to see it. */
+/** Today at a glance for owners, managers and the front desk. Money shows only for roles allowed to see it. */
 export default function DashboardTab() {
   const router = useRouter();
   const { gym } = useSession();
@@ -19,7 +19,6 @@ export default function DashboardTab() {
 
   return (
     <Screen title="Dashboard" onRefresh={() => q.refetch()}>
-      {can(gym?.permissions, "checkin.perform") ? <Button label="Check in a member" icon="scan-outline" onPress={() => router.push("/checkin")} /> : null}
       {q.isPending ? (
         <View className="flex-row flex-wrap gap-3">
           {[0, 1, 2, 3].map((i) => (

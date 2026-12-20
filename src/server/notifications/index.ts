@@ -14,6 +14,7 @@ import {
   expiringText,
   isNearLimit,
   limitText,
+  META_RECONNECT_TEXT,
   liveClassStartingText,
   livePtStartingText,
   memberExpiringText,
@@ -28,6 +29,7 @@ import {
   type StaffAlertKind,
 } from "@/domain/notifications";
 import { LIVE_OPENS_MINUTES_BEFORE } from "@/domain/live";
+import { leadFollowUpText, leadNewText } from "@/domain/marketing";
 import type { GymRole } from "@/domain/permissions";
 import {
   packageState,
@@ -100,7 +102,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
     select: {
       timezone: true,
       status: true,
-      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, plan: { select: { name: true, maxMembers: true, maxStaff: true, maxLocations: true, featureLiveSessions: true, featureBiometricDevices: true } } } },
+      subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, plan: { select: { name: true, maxMembers: true, maxStaff: true, maxLocations: true, featureLiveSessions: true, featureBiometricDevices: true, featureMarketing: true } } } },
     },
   });
   if (!gym || gym.status === "SUSPENDED" || gym.status === "CANCELLED") return { created: 0, subjects: 0 };
@@ -124,7 +126,9 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
       status: { in: ["ACTIVE", "FROZEN"] },
       cancelledAt: null,
       endDate: { gte: fromDateString(today), lte: fromDateString(addDays(today, EXPIRY_WARNING_DAYS)) },
-      member: { deletedAt: null },
+      // A free trial ending is a marketing follow-up (docs/MARKETING.md), not an expiring membership.
+      plan: { type: { not: "TRIAL" } },
+      member: { deletedAt: null, prospect: false },
     },
     select: { id: true, memberId: true, startDate: true, endDate: true, plan: { select: { name: true } }, member: { select: { firstName: true, lastName: true } } },
     orderBy: { endDate: "asc" },
@@ -199,6 +203,10 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
   await personalTraining(tx, gymId, gym.timezone, today, now, toMember, direct);
   if (gym.subscription?.plan.featureLiveSessions) await liveStarting(tx, gymId, gym.timezone, now, toMember, direct);
   if (gym.subscription?.plan.featureBiometricDevices) await deviceAlerts(tx, gymId, gym.timezone, now, subjects);
+  if (gym.subscription?.plan.featureMarketing) {
+    await leadAlerts(tx, gymId, today, now, direct);
+    await metaAlerts(tx, gymId, direct);
+  }
 
   // The gym's own platform subscription or trial ending soon.
   const sub = gym.subscription;
@@ -214,7 +222,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
   // Plan limits nearly used up (one alert per limit, level and month).
   if (sub) {
     const usage: [LimitName, number, number][] = [
-      ["members", await tx.member.count({ where: { gymId, deletedAt: null } }), sub.plan.maxMembers],
+      ["members", await tx.member.count({ where: { gymId, deletedAt: null, prospect: false } }), sub.plan.maxMembers],
       ["staff", await tx.staffMember.count({ where: { gymId, status: "ACTIVE" } }), sub.plan.maxStaff],
       ["locations", await tx.location.count({ where: { gymId, isActive: true } }), sub.plan.maxLocations],
     ];
@@ -364,4 +372,99 @@ async function deviceAlerts(tx: Tx, gymId: string, timeZone: string, now: Date, 
       subjects.push({ kind: "DEVICE_REVIEW", key: `${d.id}:${d.removalHeldAt.toISOString()}`, ...deviceReviewText(d.name, d.removalHeldCount ?? 0), entityType: "AccessDevice", entityId: d.id });
     }
   }
+}
+
+/**
+ * Leads (docs/MARKETING.md D7, D16): a new lead to whoever it's assigned to (owners and managers
+ * when nobody is), a follow-up when it falls due, and a follow-up set automatically when a free
+ * trial ends: "Missed trial" if they never came, "ask about joining" if they did. Each once.
+ */
+/** Meta stopped accepting the gym's token: tell owners and managers once per status change. */
+async function metaAlerts(tx: Tx, gymId: string, direct: OutgoingNotification[]) {
+  const conn = await tx.metaConnection.findUnique({ where: { gymId }, select: { id: true, status: true, statusChangedAt: true } });
+  if (conn?.status !== "NEEDS_RECONNECT") return;
+  const staff = await tx.staffMember.findMany({ where: { gymId, status: "ACTIVE", role: { in: ["OWNER", "MANAGER"] } }, select: { userId: true } });
+  for (const { userId } of staff) {
+    direct.push({
+      gymId,
+      recipientUserId: userId,
+      type: "META_RECONNECT",
+      ...META_RECONNECT_TEXT,
+      entityType: "MetaConnection",
+      entityId: conn.id,
+      dedupeKey: dedupeKey("META_RECONNECT", `meta-reconnect:${conn.id}:${conn.statusChangedAt.getTime()}`, userId),
+    });
+  }
+}
+
+async function leadAlerts(tx: Tx, gymId: string, today: DateString, now: Date, direct: OutgoingNotification[]) {
+  const OPEN_TRIAL = ["TRIAL_BOOKED", "TRIAL_VISITED"] as const;
+  // Trials that have ended: set the follow-up (once per trial membership).
+  const ended = await tx.lead.findMany({
+    where: { gymId, stage: { in: [...OPEN_TRIAL] }, trialMembershipId: { not: null } },
+    select: { id: true, stage: true, trialMembershipId: true },
+    take: 2000,
+  });
+  if (ended.length) {
+    const finished = new Set(
+      (
+        await tx.membership.findMany({
+          where: { gymId, id: { in: ended.map((l) => l.trialMembershipId!) }, status: { not: "CANCELLED" }, endDate: { lt: fromDateString(today) } },
+          select: { id: true },
+        })
+      ).map((m) => m.id)
+    );
+    const candidates = ended.filter((l) => finished.has(l.trialMembershipId!));
+    if (candidates.length) {
+      const noted = await tx.leadActivity.findMany({ where: { gymId, leadId: { in: candidates.map((l) => l.id) }, kind: "TRIAL_ENDED" }, select: { leadId: true, data: true } });
+      for (const l of candidates) {
+        if (noted.some((a) => a.leadId === l.id && (a.data as { membershipId?: string } | null)?.membershipId === l.trialMembershipId)) continue;
+        const missed = l.stage === "TRIAL_BOOKED";
+        const note = missed ? "Missed trial — call them" : "Trial ended — ask about joining";
+        await tx.lead.updateMany({ where: { id: l.id, gymId }, data: { nextFollowUpAt: now, nextFollowUpNote: note, followUpNotifiedAt: null } });
+        await tx.leadActivity.createMany({
+          data: [{ gymId, leadId: l.id, kind: "TRIAL_ENDED", automatic: true, body: missed ? "Free trial ended without a visit" : "Free trial ended", data: { membershipId: l.trialMembershipId } }],
+        });
+      }
+    }
+  }
+
+  const fresh = await tx.lead.findMany({
+    where: { gymId, newNotifiedAt: null, stage: { in: ["NEW", "CONTACTED", ...OPEN_TRIAL] } },
+    select: { id: true, firstName: true, lastName: true, source: true, assignedToStaffId: true },
+    take: 500,
+  });
+  const due = await tx.lead.findMany({
+    where: { gymId, followUpNotifiedAt: null, nextFollowUpAt: { lte: now }, stage: { in: ["NEW", "CONTACTED", ...OPEN_TRIAL] } },
+    select: { id: true, firstName: true, lastName: true, nextFollowUpAt: true, nextFollowUpNote: true, assignedToStaffId: true },
+    take: 500,
+  });
+  if (!fresh.length && !due.length) return;
+
+  const staff = await tx.staffMember.findMany({ where: { gymId, status: "ACTIVE" }, select: { id: true, userId: true, role: true } });
+  const recipients = (assignedTo: string | null) => {
+    const assignee = assignedTo ? staff.find((p) => p.id === assignedTo) : undefined;
+    return assignee ? [assignee.userId] : staff.filter((p) => p.role === "OWNER" || p.role === "MANAGER").map((p) => p.userId);
+  };
+  const name = (l: { firstName: string; lastName: string }) => `${l.firstName} ${l.lastName}`.trim();
+  for (const l of fresh) {
+    for (const userId of recipients(l.assignedToStaffId)) {
+      direct.push({ gymId, recipientUserId: userId, type: "LEAD_NEW", ...leadNewText(name(l), l.source), entityType: "Lead", entityId: l.id, dedupeKey: dedupeKey("LEAD_NEW", `lead:${l.id}`, userId) });
+    }
+  }
+  for (const l of due) {
+    for (const userId of recipients(l.assignedToStaffId)) {
+      direct.push({
+        gymId,
+        recipientUserId: userId,
+        type: "LEAD_FOLLOW_UP_DUE",
+        ...leadFollowUpText(name(l), l.nextFollowUpNote ?? "Follow up"),
+        entityType: "Lead",
+        entityId: l.id,
+        dedupeKey: dedupeKey("LEAD_FOLLOW_UP_DUE", `lead:${l.id}:${l.nextFollowUpAt!.toISOString()}`, userId),
+      });
+    }
+  }
+  if (fresh.length) await tx.lead.updateMany({ where: { gymId, id: { in: fresh.map((l) => l.id) } }, data: { newNotifiedAt: now } });
+  if (due.length) await tx.lead.updateMany({ where: { gymId, id: { in: due.map((l) => l.id) } }, data: { followUpNotifiedAt: now } });
 }

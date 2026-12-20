@@ -45,7 +45,6 @@ const t = { ownerA: "", ownerB: "", memberA: "", memberA2: "", memberB: "" };
 // Gym A's records, by the parameter names the contract uses.
 const A: Record<string, string> = {};
 const A2: Record<string, string> = {}; // belonging to a second member of gym A
-let locB = "";
 
 const PLAN_BODY = { title: "P", notes: "", status: "ACTIVE", days: [{ title: "D", exercises: [{ name: "Squat", sets: "3", reps: "5", restSeconds: "", notes: "" }] }] };
 const EMPTY_PROGRESS = { bodyFatPct: "", chestCm: "", waistCm: "", hipsCm: "", armCm: "", thighCm: "" };
@@ -65,10 +64,6 @@ function sampleBody(name: keyof typeof api): unknown {
       return { email: "", phone: "", address: "", emergencyContact: { name: "", phone: "", relation: "" } };
     case "memberRequestDeletion":
       return { reason: "", confirm: true };
-    case "staffCheckInLookup":
-      return { query: "Alice" };
-    case "staffCheckIn":
-      return { memberId: A.memberId, locationId: locB, method: "MEMBER_ID" };
     case "staffCreateMember":
       return { firstName: "M", lastName: "X", dateOfBirth: "", healthNotes: "", email: "", phone: "", address: "", emergencyContact: { name: "", phone: "", relation: "" } };
     case "staffSellMembership":
@@ -159,7 +154,7 @@ beforeAll(async () => {
   A.memberId = w.memberA.id;
   A.kind = "class"; // live sessions: /live/{kind}/{sessionId}/token
   const locA = await db.location.create({ data: { gymId: w.gymA.id, name: "A main" } });
-  locB = (await db.location.create({ data: { gymId: w.gymB.id, name: "B main" } })).id;
+  await db.location.create({ data: { gymId: w.gymB.id, name: "B main" } });
   const room = await db.room.create({ data: { gymId: w.gymA.id, locationId: locA.id, name: "Studio", capacity: 10 } });
   const type = await db.classType.create({ data: { gymId: w.gymA.id, name: "Yoga", color: "#22c55e", durationMinutes: 60, defaultCapacity: 10 } });
   const startsAt = new Date(Date.now() + 2 * 86_400_000);
@@ -205,7 +200,7 @@ describe("catalog", () => {
     const contractKeys = new Set(ENDPOINTS.map(([, d]) => routeKey(d.path)));
     const extra = Object.keys(ROUTES).filter((k) => !contractKeys.has(k) && !NOT_IN_CONTRACT.some((p) => k === `/src/app/api/mobile/v1${p}/route.ts`));
     expect(extra).toEqual([]);
-    expect(ENDPOINTS.length).toBeGreaterThanOrEqual(67);
+    expect(ENDPOINTS.length).toBeGreaterThanOrEqual(66);
   });
 });
 
@@ -241,7 +236,7 @@ describe("cross-gym and cross-member access", () => {
   it("gym B's staff and members get 'not found' for gym A's ids, and gym A is unchanged", async () => {
     const before = await gymRowCount(w.gymA.id);
     const wrong: string[] = [];
-    const BODY_ID_ENDPOINTS = new Set(["staffCheckIn", "staffSellMembership", "staffRecordPayment", "trainerCreatePlan", "trainerCreateSession"]);
+    const BODY_ID_ENDPOINTS = new Set(["staffSellMembership", "staffRecordPayment", "trainerCreatePlan", "trainerCreateSession"]);
     for (const [name, d] of ENDPOINTS) {
       const keys = Object.keys(d.params?.shape ?? {});
       if (!keys.length && !BODY_ID_ENDPOINTS.has(name)) continue;

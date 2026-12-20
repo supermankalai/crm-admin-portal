@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
   // `npm run dev` is also running.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
+  // Lets phones/PCs on the LAN open the dev server by IP (e.g. http://192.168.1.5:3000).
+  // Dev-only; ignored by production builds.
+  allowedDevOrigins: ["192.168.1.5", "192.168.*.*", "10.*.*.*"],
   serverExternalPackages: ["@node-rs/argon2", "pg"],
   // Images are capped at 2 MB by the upload validator; leave room for multipart overhead.
   experimental: { serverActions: { bodySizeLimit: "2200kb" } },

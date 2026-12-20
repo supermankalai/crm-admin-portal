@@ -16,14 +16,14 @@ describe("API URL configuration", () => {
 describe("tabs by role", () => {
   it("shows each role only its own screens", () => {
     expect(tabsFor("MEMBER")).toEqual(["card", "classes", "workouts", "progress", "more"]);
-    expect(tabsFor("FRONT_DESK")).toEqual(["checkin", "members", "classes", "more"]);
+    expect(tabsFor("FRONT_DESK")).toEqual(["dashboard", "members", "classes", "more"]);
     expect(tabsFor("TRAINER")).toEqual(["schedule", "clients", "classes", "plans", "more"]);
     expect(tabsFor("OWNER")).toContain("dashboard");
     expect(tabsFor("MEMBER")).not.toContain("members");
     expect(tabsFor("TRAINER")).not.toContain("dashboard");
     expect(tabsFor(null)).toEqual([]);
     for (const tabs of Object.values(TABS_BY_ROLE)) expect(tabs.at(-1)).toBe("more");
-    expect(homeTab("FRONT_DESK")).toBe("checkin");
+    expect(homeTab("FRONT_DESK")).toBe("dashboard");
   });
 });
 

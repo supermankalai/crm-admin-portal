@@ -27,7 +27,16 @@ export type NotificationKind =
   | "LIVE_CLASS_STARTING"
   | "LIVE_PT_STARTING"
   | "DEVICE_OFFLINE"
-  | "DEVICE_REVIEW";
+  | "DEVICE_REVIEW"
+  | "LEAD_NEW"
+  | "LEAD_FOLLOW_UP_DUE"
+  | "META_RECONNECT";
+
+/** Marketing alerts to staff about leads (switched by "leads"). */
+export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT"];
+
+/** Shown when Meta stops accepting a gym's connection (docs/MARKETING_META.md D8). */
+export const META_RECONNECT_TEXT = { title: "Meta needs reconnecting", body: "Leads from Facebook and Instagram are paused. Reconnect in Marketing → Meta ads." } as const;
 
 /** Personal training alerts: sent to the member and their trainer (switched by "training"). */
 export const PT_KINDS: readonly NotificationKind[] = ["PT_ASSIGNED", "PT_ENDED", "PT_SESSION_BOOKED", "PT_SESSION_CANCELLED", "PT_SESSION_REMINDER", "PT_CREDITS_LOW", "PT_PACKAGE_EXPIRING", "LIVE_PT_STARTING"];
@@ -137,10 +146,10 @@ export function paymentDueText(invoiceNumber: string, dueOn: string, overdue: bo
 
 // ─────────────────────────────── Preferences and push ───────────────────────────────
 
-export const PREFERENCE_KEYS = ["classReminders", "waitlist", "membership", "payments", "announcements", "staffAlerts", "training"] as const;
+export const PREFERENCE_KEYS = ["classReminders", "waitlist", "membership", "payments", "announcements", "staffAlerts", "training", "leads"] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 export type Preferences = Record<PreferenceKey, boolean>;
-export const DEFAULT_PREFERENCES: Preferences = { classReminders: true, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true };
+export const DEFAULT_PREFERENCES: Preferences = { classReminders: true, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true, leads: true };
 
 export const PREFERENCE_LABELS: Record<PreferenceKey, { label: string; description: string; for: "member" | "staff" | "both" }> = {
   classReminders: { label: "Class reminders", description: "Before a class you booked", for: "member" },
@@ -150,6 +159,7 @@ export const PREFERENCE_LABELS: Record<PreferenceKey, { label: string; descripti
   announcements: { label: "Announcements", description: "News from your gym", for: "both" },
   staffAlerts: { label: "Gym alerts", description: "Expiring memberships, overdue payments, full classes", for: "staff" },
   training: { label: "Personal training", description: "Your trainer, PT sessions and reminders, package credits", for: "both" },
+  leads: { label: "Leads", description: "New enquiries and follow-ups due", for: "staff" },
 };
 
 export type Recipient = "member" | "staff";
@@ -158,6 +168,7 @@ export type Recipient = "member" | "staff";
 export function preferenceFor(kind: NotificationKind, recipient: Recipient): PreferenceKey {
   if (kind === "ANNOUNCEMENT") return "announcements";
   if (PT_KINDS.includes(kind)) return "training";
+  if (LEAD_KINDS.includes(kind)) return "leads";
   if (recipient === "staff") return "staffAlerts";
   switch (kind) {
     case "CLASS_REMINDER":
@@ -225,6 +236,12 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
         return "An attendance device is offline.";
       case "DEVICE_REVIEW":
         return "An attendance device needs your confirmation.";
+      case "LEAD_NEW":
+        return "You have a new lead.";
+      case "LEAD_FOLLOW_UP_DUE":
+        return "A lead follow-up is due.";
+      case "META_RECONNECT":
+        return "Facebook and Instagram leads are paused. Reconnect in FitCRM.";
       case "DELETION_REQUEST":
         return "A member asked to delete their account.";
       case "PT_ASSIGNED":

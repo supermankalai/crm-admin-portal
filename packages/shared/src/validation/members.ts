@@ -82,7 +82,8 @@ export const cancelMembershipSchema = z.object({
   reason: z.string().trim().min(3, "Give a reason").max(300),
 });
 
-export const MEMBER_STATUS_FILTERS = ["active", "frozen", "expired", "none"] as const;
+/** "inactive" is everyone who is not active: frozen, expired or with no membership. */
+export const MEMBER_STATUS_FILTERS = ["active", "inactive", "frozen", "expired", "none", "trial"] as const;
 export type MemberStatusFilter = (typeof MEMBER_STATUS_FILTERS)[number];
 
 /** Bulk import: the rows the browser read from the file. Each row is validated on the server. */

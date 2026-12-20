@@ -35,6 +35,9 @@ const ICON: Record<NotificationType, LucideIcon> = {
   LIVE_PT_STARTING: CalendarClock,
   DEVICE_OFFLINE: Fingerprint,
   DEVICE_REVIEW: Fingerprint,
+  LEAD_NEW: Megaphone,
+  LEAD_FOLLOW_UP_DUE: Megaphone,
+  META_RECONNECT: Megaphone,
   // Member-only kinds (never sent to staff), mapped for completeness.
   CLASS_REMINDER: CalendarClock,
   WAITLIST_PROMOTED: Users,

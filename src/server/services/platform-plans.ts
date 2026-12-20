@@ -23,6 +23,7 @@ export function listPublicPlans() {
         featureMemberApp: true,
         featureLiveSessions: true,
         featureBiometricDevices: true,
+        featureMarketing: true,
       },
     })
   );

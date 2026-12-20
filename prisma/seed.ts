@@ -22,6 +22,8 @@ async function main() {
   const { seedEngagement } = await import("./seed/engagement");
   const { seedMaestroFixtures } = await import("./seed/maestro");
   const { seedDevices } = await import("./seed/devices");
+  const { seedMarketing } = await import("./seed/marketing");
+  const { seedMeta } = await import("./seed/meta");
 
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required to seed");
@@ -89,6 +91,12 @@ async function main() {
 
     console.log("Attendance devices…");
     await seedDevices(db);
+
+    console.log("Leads…");
+    await seedMarketing(db);
+
+    console.log("Meta lead ads…");
+    await seedMeta(db);
 
     console.log("Fixtures for the Maestro end-to-end tests…");
     await seedMaestroFixtures(db);

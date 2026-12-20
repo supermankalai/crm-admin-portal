@@ -63,6 +63,7 @@ export async function listGyms(adminId: string, filters: { q?: string; status?: 
           status: true,
           createdAt: true,
           subscription: { select: { status: true, currentPeriodEnd: true, trialEndsAt: true, plan: { select: { code: true, name: true, maxMembers: true } } } },
+          metaConnection: { select: { status: true } },
         },
       });
     const usage = await tx.$queryRaw<{ gym_id: string; members: bigint; staff: bigint; locations: bigint; check_ins_30d: bigint }[]>`
@@ -74,7 +75,8 @@ export async function listGyms(adminId: string, filters: { q?: string; status?: 
       pageCount: Math.max(1, Math.ceil(total / GYM_PAGE_SIZE)),
       gyms: gyms.map((g) => {
         const u = usageById.get(g.id);
-        return { ...g, members: Number(u?.members ?? 0), staff: Number(u?.staff ?? 0), checkIns30d: Number(u?.check_ins_30d ?? 0) };
+        const { metaConnection, ...rest } = g;
+        return { ...rest, meta: metaConnection?.status ?? null, members: Number(u?.members ?? 0), staff: Number(u?.staff ?? 0), checkIns30d: Number(u?.check_ins_30d ?? 0) };
       }),
     };
   });

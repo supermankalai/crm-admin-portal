@@ -62,6 +62,14 @@ export function phoneBlindIndex(gymId: string, rawPhone: string | null | undefin
 }
 
 /**
+ * Blind index for a phone that isn't a valid number (e.g. typed oddly into a Meta lead form): its
+ * digits, in their own namespace, so the same odd number still matches itself but never a valid one.
+ */
+export function oddPhoneBlindIndex(gymId: string, rawPhone: string): string {
+  return blindIndexWith(getBlindKey(), gymId, "odd-phone", rawPhone.replace(/\D/g, "") || rawPhone.trim());
+}
+
+/**
  * Blind index for a login phone number (User.phoneBlindIndex). Platform scope — not tied to a gym —
  * because one login spans gyms. Never equal to a member's per-gym index for the same number.
  */

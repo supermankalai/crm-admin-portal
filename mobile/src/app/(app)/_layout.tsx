@@ -49,7 +49,7 @@ export default function AppTabs() {
             name={key}
             options={{
               title: TAB_META[key].title,
-              // Allowed but without a tab button (e.g. check-in for owners, opened from the dashboard).
+              // Allowed but without a tab button (see EXTRA_ROUTES_BY_ROLE).
               href: visible.includes(key) ? undefined : null,
               tabBarAccessibilityLabel: key === "more" && unread ? `${TAB_META[key].title}, ${unread} unread notifications` : TAB_META[key].title,
               tabBarBadge: key === "more" && unread ? (unread > 99 ? "99+" : unread) : undefined,

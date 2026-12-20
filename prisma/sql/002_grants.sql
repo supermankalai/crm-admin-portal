@@ -80,3 +80,9 @@ REVOKE DELETE ON
   "gym-admin-portal"."DevicePunch",
   "gym-admin-portal"."DeviceCommand"
 FROM gym_app;
+
+-- Meta connect (docs/MARKETING_META.md): webhook events are written only by the app_meta_* functions
+-- and the jobs worker, stage events only by the Lead trigger and the jobs worker. Deletion
+-- requests are reached only through app_meta_deletion_record() / _lookup().
+REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."MetaWebhookEvent", "gym-admin-portal"."MetaConversionEvent" FROM gym_app;
+REVOKE ALL ON "gym-admin-portal"."MetaDeletionRequest" FROM gym_app;

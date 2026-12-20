@@ -13,7 +13,8 @@ export const MEMBER_PAGE_SIZE = 25;
 export const MEMBER_SORTS = { recent: "Newest first", name: "Name (A–Z)", number: "Member number" } as const;
 export type MemberSort = keyof typeof MEMBER_SORTS;
 
-export type MemberListFilters = { q?: string; status?: MemberStatusFilter; sort?: MemberSort; page?: number };
+/** includeProspects: also match trial visitors (member pickers, e.g. selling them a membership). */
+export type MemberListFilters = { q?: string; status?: MemberStatusFilter; sort?: MemberSort; page?: number; includeProspects?: boolean };
 
 function searchWhere(ctx: TenantContext, q: string | undefined): Prisma.MemberWhereInput {
   const search = parseMemberSearch(q);
@@ -46,7 +47,8 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
   assertCan(ctx, "members.view");
   const today = todayFor(ctx);
   const page = Math.max(1, filters.page ?? 1);
-  const where: Prisma.MemberWhereInput = { AND: [visibilityWhere(ctx), statusWhere(filters.status, today), searchWhere(ctx, filters.q)] };
+  // Trial visitors (prospects) only appear under their own filter.
+  const where: Prisma.MemberWhereInput = { AND: [visibilityWhere(ctx), filters.includeProspects ? {} : { prospect: filters.status === "trial" }, statusWhere(filters.status, today), searchWhere(ctx, filters.q)] };
 
   return inTenant(ctx, async (tx) => {
     const total = await tx.member.count({ where });
@@ -101,6 +103,17 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
         };
       }),
     };
+  });
+}
+
+/** Active and inactive totals for the members page (inactive = frozen, expired or no membership). */
+export async function memberStatusCounts(ctx: TenantContext) {
+  assertCan(ctx, "members.view");
+  const today = todayFor(ctx);
+  return inTenant(ctx, async (tx) => {
+    const total = await tx.member.count({ where: { AND: [visibilityWhere(ctx), { prospect: false }] } });
+    const active = await tx.member.count({ where: { AND: [visibilityWhere(ctx), { prospect: false }, statusWhere("active", today)] } });
+    return { total, active, inactive: total - active };
   });
 }
 

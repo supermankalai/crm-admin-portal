@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { testDb } from "./db";
 import { loginAndLand } from "./helpers";
 
@@ -6,74 +6,6 @@ type Row = Record<string, string>;
 const one = (sql: string) => testDb(async (db, schema) => (await db.query(sql.replaceAll("$S", `"${schema}"`))).rows[0] as Row);
 
 const LOCAL_TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
-const activeMemberCode = () =>
-  one(`SELECT m."checkInCode" AS code, m."firstName" || ' ' || m."lastName" AS name FROM $S."Member" m JOIN $S."Gym" g ON g.id = m."gymId"
-        JOIN $S."Membership" s ON s."memberId" = m.id
-       WHERE g.slug = 'iron-temple' AND m."deletedAt" IS NULL AND s.status = 'ACTIVE' AND s."cancelledAt" IS NULL
-         AND s."startDate" <= ${LOCAL_TODAY} AND s."endDate" >= ${LOCAL_TODAY}
-         AND NOT EXISTS (SELECT 1 FROM $S."MembershipFreeze" f WHERE f."membershipId" = s.id)
-         AND NOT EXISTS (SELECT 1 FROM $S."CheckIn" c WHERE c."memberId" = m.id AND c."checkedInAt" > now() - interval '10 minutes')
-       ORDER BY m."memberNumber" LIMIT 1`);
-const expiredMember = () =>
-  one(`SELECT m.id, m."memberNumber" AS number, m."firstName" || ' ' || m."lastName" AS name FROM $S."Member" m JOIN $S."Gym" g ON g.id = m."gymId"
-       WHERE g.slug = 'iron-temple' AND m."deletedAt" IS NULL
-         AND EXISTS (SELECT 1 FROM $S."Membership" s WHERE s."memberId" = m.id)
-         AND NOT EXISTS (SELECT 1 FROM $S."Membership" s WHERE s."memberId" = m.id AND s."endDate" >= ${LOCAL_TODAY})
-       ORDER BY m."memberNumber" DESC LIMIT 1`);
-
-async function scan(page: Page, value: string) {
-  const box = page.getByLabel("Member name, member ID or QR code");
-  await box.fill(value);
-  await box.press("Enter");
-}
-
-test.describe("check-in", () => {
-  test("a QR scan checks an active member in, and a quick re-scan is not counted twice", async ({ page }) => {
-    const member = await activeMemberCode();
-    await loginAndLand(page, "frontdesk1@irontemple.example", /\/dashboard/);
-    await page.getByRole("link", { name: "Check-in" }).click();
-    const before = Number(await page.getByText("Checked in today").locator("xpath=../..").locator(".text-2xl").innerText());
-
-    await scan(page, `FITCRM:${member.code}`);
-    await expect(page.getByRole("status").filter({ hasText: `Welcome — ${member.name}` })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Today's check-ins" })).toContainText(member.name);
-
-    await scan(page, member.code); // handheld scanners may type just the code
-    await expect(page.getByRole("status").filter({ hasText: `Already checked in — ${member.name}` })).toBeVisible();
-    await expect(page.getByText("Checked in today").locator("xpath=../..").locator(".text-2xl")).toHaveText(String(before + 1));
-  });
-
-  test("an expired member is blocked with the reason, the attempt is recorded, and staff can renew", async ({ page }) => {
-    const member = await expiredMember();
-    await loginAndLand(page, "frontdesk1@irontemple.example", /\/dashboard/);
-    await page.goto("/g/iron-temple/check-in");
-    await scan(page, `M-${member.number}`);
-    const status = page.getByRole("status").filter({ hasText: "Entry denied" });
-    await expect(status).toContainText(member.name);
-    await expect(status).toContainText(/Membership (expired on|was cancelled)/);
-    const denied = await one(`SELECT count(*)::int AS n FROM $S."CheckIn" WHERE "memberId" = '${member.id}' AND result <> 'ALLOWED' AND "checkedInAt" > now() - interval '5 minutes'`);
-    expect(Number(denied.n)).toBe(1);
-
-    // Renew from the denial, pay in full, then the member gets in.
-    await status.getByRole("link", { name: "Renew membership" }).click();
-    await expect(page.getByRole("heading", { name: "Sell membership" })).toBeVisible();
-    await expect(page.getByText(member.name)).toBeVisible();
-    await page.getByRole("button", { name: "Sell membership" }).click();
-    await expect(page).toHaveURL(/\/g\/iron-temple\/invoices\//, { timeout: 20_000 });
-    await expect(page.locator("main header").getByText("Paid", { exact: true })).toBeVisible();
-
-    await page.goto("/g/iron-temple/check-in");
-    await scan(page, `M-${member.number}`);
-    await expect(page.getByRole("status").filter({ hasText: `Welcome — ${member.name}` })).toBeVisible();
-  });
-
-  test("trainers have no check-in access", async ({ page }) => {
-    await loginAndLand(page, "trainer1@irontemple.example", /\/dashboard/);
-    await expect(page.getByRole("link", { name: "Check-in" })).toHaveCount(0);
-    await page.goto("/g/iron-temple/check-in");
-    await expect(page.getByRole("heading", { name: "You don't have access to check-in" })).toBeVisible();
-  });
-});
 
 test.describe("payments", () => {
   test("front desk records a payment on an overdue invoice; it leaves the overdue list", async ({ page }) => {

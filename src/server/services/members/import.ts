@@ -186,7 +186,7 @@ export async function previewMemberImport(ctx: TenantContext, rows: ImportRow[])
   return inTenant(ctx, async (tx) => {
     const checked = await checkRows(tx, ctx, rows);
     const importable = checked.filter((r) => r.status !== "error").length;
-    const used = await tx.member.count({ where: { deletedAt: null } });
+    const used = await tx.member.count({ where: { deletedAt: null, prospect: false } }); // trial visitors don't count
     const limit = checkLimit(planLimitsOf(ctx), "members", used, importable);
     return {
       rows: checked.map(publicRow),

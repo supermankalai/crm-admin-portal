@@ -67,6 +67,8 @@ enum PlanType {
   QUARTERLY
   YEARLY
   CLASS_PACK
+  /// The gym's built-in free trial (price 0, never sold, no invoice). One per gym.
+  TRIAL
 }
 
 enum MembershipStatus {
@@ -155,6 +157,9 @@ enum NotificationType {
   LIVE_PT_STARTING
   DEVICE_OFFLINE
   DEVICE_REVIEW
+  LEAD_NEW
+  LEAD_FOLLOW_UP_DUE
+  META_RECONNECT
 }
 
 enum FileKind {
@@ -236,6 +241,8 @@ model PlatformPlan {
   featureLiveSessions     Boolean  @default(false)
   /// eSSL fingerprint / face attendance devices.
   featureBiometricDevices Boolean  @default(false)
+  /// Leads, the lead board, the public join page and marketing reports (docs/MARKETING.md).
+  featureMarketing        Boolean  @default(false)
   sortOrder               Int      @default(0)
   isActive                Boolean  @default(true)
   createdAt               DateTime @default(now()) @db.Timestamptz(3)
@@ -265,6 +272,10 @@ model Gym {
   acceptStaticCheckInCodes Boolean   @default(true)
   /// PT module: booking a PT session needs a package credit (managers can still book complimentary ones).
   ptCreditsRequired        Boolean   @default(false)
+  /// The public join page (/join/{slug}) takes enquiries only while this is on.
+  joinFormEnabled          Boolean   @default(false)
+  /// Length of the free trial a lead gets, in days (1-14).
+  trialDays                Int       @default(3)
   createdAt                DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -280,6 +291,14 @@ model Gym {
   counters            GymCounter[]
   membershipPlans     MembershipPlan[]
   members             Member[]
+  leads               Lead[]
+  leadActivities      LeadActivity[]
+  metaConnection      MetaConnection?
+  metaLeadForms       MetaLeadForm[]
+  metaWebhookEvents   MetaWebhookEvent[]
+  metaConversions     MetaConversionEvent[]
+  metaAdSpend         MetaAdSpendDaily[]
+  metaConnectPending  MetaConnectPending[]
   memberNotes         MemberNote[]
   memberships         Membership[]
   freezes             MembershipFreeze[]
@@ -447,6 +466,7 @@ model StaffMember {
   deletionsHandled AccountDeletionRequest[]
   liveAttendance   LiveAttendance[]
   biometricLinks   BiometricLink[]
+  leadsAssigned    Lead[]                   @relation("LeadAssignee")
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -621,6 +641,7 @@ model MembershipPlan {
 
   gym         Gym          @relation(fields: [gymId], references: [id])
   memberships Membership[]
+  leads       Lead[]
 
   @@unique([gymId, id])
   @@unique([gymId, nameKey])
@@ -644,6 +665,8 @@ model Member {
   photoFileId         String?
   checkInCode         String
   joinedAt            DateTime  @default(now()) @db.Timestamptz(3)
+  /// A trial visitor booked from a lead: hidden from member lists and numbers until they buy a plan.
+  prospect            Boolean   @default(false)
   deletedAt           DateTime? @db.Timestamptz(3)
   createdAt           DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
@@ -671,6 +694,8 @@ model Member {
   liveAttendance     LiveAttendance[]
   biometricLinks     BiometricLink[]
   devicePunches      DevicePunch[]
+  leads              Lead[]
+  referredLeads      Lead[]                   @relation("LeadReferrer")
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -679,6 +704,7 @@ model Member {
   @@index([gymId, lastName, firstName])
   @@index([gymId, phoneBlindIndex])
   @@index([gymId, deletedAt])
+  @@index([gymId, prospect])
 }
 
 model MemberNote {
@@ -1398,6 +1424,7 @@ model NotificationPreference {
   announcements  Boolean  @default(true)
   staffAlerts    Boolean  @default(true)
   training       Boolean  @default(true)
+  leads          Boolean  @default(true)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
@@ -1733,4 +1760,327 @@ model DeviceCommand {
 
   @@unique([deviceId, seq])
   @@index([deviceId, status])
+}
+
+// ═══════════════════════════════ Marketing (docs/MARKETING.md) ═══════════════════════════════
+
+enum LeadSource {
+  WALK_IN
+  PHONE
+  WEBSITE_FORM
+  REFERRAL
+  INSTAGRAM
+  FACEBOOK
+  GOOGLE
+  OTHER
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  TRIAL_BOOKED
+  TRIAL_VISITED
+  JOINED
+  LOST
+}
+
+enum LeadLostReason {
+  PRICE
+  TOO_FAR
+  JOINED_ELSEWHERE
+  NO_RESPONSE
+  NOT_INTERESTED
+  OTHER
+}
+
+enum LeadGoal {
+  WEIGHT_LOSS
+  MUSCLE_GAIN
+  GENERAL_FITNESS
+  SPORT
+  OTHER
+}
+
+enum LeadPreferredTime {
+  MORNING
+  AFTERNOON
+  EVENING
+}
+
+enum LeadActivityKind {
+  CREATED
+  NOTE
+  CALL
+  WHATSAPP
+  STAGE_CHANGED
+  ASSIGNED
+  FOLLOW_UP_SET
+  TRIAL_BOOKED
+  TRIAL_VISIT
+  TRIAL_ENDED
+  MATCHED_MEMBER
+  JOINED
+  JOIN_REVERSED
+  LOST
+  REOPENED
+  FORM_RESUBMITTED
+  META_RECEIVED
+  META_REPEAT
+}
+
+/// Someone who enquired. Linked to a Member once they come in (a trial) or match by phone.
+/// Joined is set only by a membership sale; Trial visited by a check-in (docs/MARKETING.md).
+model Lead {
+  id                 String             @id @default(cuid(2))
+  gymId              String
+  firstName          String
+  lastName           String             @default("")
+  phoneEnc           String
+  phoneBlindIndex    String
+  email              String?
+  source             LeadSource
+  sourceDetail       String?
+  referredByMemberId String?
+  goal               LeadGoal?
+  preferredTime      LeadPreferredTime?
+  interestedPlanId   String?
+  noteEnc            String?
+  assignedToStaffId  String?
+  stage              LeadStage          @default(NEW)
+  /// The stage before Joined, restored if the joining invoice is voided.
+  stageBeforeJoin    LeadStage?
+  lostReason         LeadLostReason?
+  lostNote           String?
+  nextFollowUpAt     DateTime?          @db.Timestamptz(3)
+  nextFollowUpNote   String?
+  followUpNotifiedAt DateTime?          @db.Timestamptz(3)
+  marketingConsent   Boolean            @default(false)
+  consentAt          DateTime?          @db.Timestamptz(3)
+  memberId           String?
+  trialMembershipId  String?
+  trialVisitedAt     DateTime?          @db.Timestamptz(3)
+  joinedAt           DateTime?          @db.Timestamptz(3)
+  joinedInvoiceId    String?
+  joinedAmountMinor  Int?
+  /// STAFF, JOIN_FORM or META.
+  createdVia         String             @default("STAFF")
+  newNotifiedAt      DateTime?          @db.Timestamptz(3)
+  /// Meta lead ads (docs/MARKETING_META.md): Meta's own ids for this lead, its ad and campaign.
+  metaLeadId         String?
+  metaFormId         String?
+  metaAdId           String?
+  metaAdsetId        String?
+  metaCampaignId     String?
+  metaCampaignName   String?
+  /// "fb" or "ig".
+  metaPlatform       String?
+  /// From Meta's Lead Ads Testing Tool: shown, never counted or sent to Meta.
+  metaTest           Boolean            @default(false)
+  createdById        String?
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+
+  gym            Gym                   @relation(fields: [gymId], references: [id])
+  member         Member?               @relation(fields: [gymId, memberId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  referredBy     Member?               @relation("LeadReferrer", fields: [gymId, referredByMemberId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignedTo     StaffMember?          @relation("LeadAssignee", fields: [gymId, assignedToStaffId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  interestedPlan MembershipPlan?       @relation(fields: [gymId, interestedPlanId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  activities     LeadActivity[]
+  metaEvents     MetaConversionEvent[]
+
+  @@unique([gymId, id])
+  @@unique([gymId, metaLeadId])
+  @@index([gymId, metaCampaignId])
+  @@index([gymId, stage])
+  @@index([gymId, phoneBlindIndex])
+  @@index([gymId, memberId])
+  @@index([gymId, nextFollowUpAt])
+  @@index([gymId, createdAt])
+}
+
+/// A lead's history (append-only). `automatic` entries were recorded by the system.
+model LeadActivity {
+  id        String           @id @default(cuid(2))
+  gymId     String
+  leadId    String
+  kind      LeadActivityKind
+  automatic Boolean          @default(false)
+  staffId   String?
+  body      String?
+  data      Json?
+  at        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @db.Timestamptz(3)
+
+  gym  Gym  @relation(fields: [gymId], references: [id])
+  lead Lead @relation(fields: [gymId, leadId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([gymId, leadId, at])
+}
+
+// ═══════════════════════════ Meta connect (docs/MARKETING_META.md) ═══════════════════════════
+
+enum MetaConnectionStatus {
+  CONNECTED
+  NEEDS_RECONNECT
+  DISCONNECTED
+}
+
+enum MetaEventStatus {
+  PENDING
+  PROCESSING
+  DONE
+  SKIPPED
+  FAILED
+}
+
+enum MetaSendStatus {
+  PENDING
+  SENT
+  FAILED
+  EXPIRED
+}
+
+/// A gym's Facebook Page and ad account. Tokens are encrypted (record-bound) and never leave the server.
+model MetaConnection {
+  id                 String               @id @default(cuid(2))
+  gymId              String               @unique
+  status             MetaConnectionStatus @default(CONNECTED)
+  statusReason       String?
+  statusChangedAt    DateTime             @default(now()) @db.Timestamptz(3)
+  pageId             String
+  pageName           String
+  pageTokenEnc       String?
+  userTokenEnc       String?
+  instagramId        String?
+  instagramUsername  String?
+  adAccountId        String?
+  adAccountName      String?
+  adAccountCurrency  String?
+  datasetId          String?
+  datasetName        String?
+  connectedById      String
+  connectedAt        DateTime             @default(now()) @db.Timestamptz(3)
+  /// Set at connect: import leads created since then (cleared once done).
+  importFrom         DateTime?            @db.Timestamptz(3)
+  lastLeadAt         DateTime?            @db.Timestamptz(3)
+  lastPollAt         DateTime?            @db.Timestamptz(3)
+  lastSpendSyncAt    DateTime?            @db.Timestamptz(3)
+  lastSpendRefreshAt DateTime?            @db.Timestamptz(3)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
+
+  gym   Gym            @relation(fields: [gymId], references: [id])
+  forms MetaLeadForm[]
+
+  @@unique([gymId, id])
+  @@index([pageId])
+}
+
+/// A lead-ad form on the connected Page, with the newest lead seen (for the hourly safety-net poll).
+model MetaLeadForm {
+  gymId        String
+  id           String
+  connectionId String
+  name         String
+  status       String
+  newestLeadAt DateTime? @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  gym        Gym            @relation(fields: [gymId], references: [id])
+  connection MetaConnection @relation(fields: [gymId, connectionId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([gymId, id])
+}
+
+/// Meta's "new lead" notifications (webhook or poll), processed once each.
+model MetaWebhookEvent {
+  id            String          @id @default(cuid(2))
+  gymId         String
+  leadgenId     String
+  pageId        String
+  formId        String?
+  adId          String?
+  metaCreatedAt DateTime?       @db.Timestamptz(3)
+  receivedAt    DateTime        @default(now()) @db.Timestamptz(3)
+  status        MetaEventStatus @default(PENDING)
+  attempts      Int             @default(0)
+  nextTryAt     DateTime?       @db.Timestamptz(3)
+  lastError     String?
+  leadId        String?
+  /// From the connect-time import: the lead is created already announced.
+  viaImport     Boolean         @default(false)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@unique([gymId, leadgenId])
+  @@index([status, nextTryAt])
+}
+
+/// Outbox of lead stages for Meta's Conversions API, filled by a trigger on Lead.
+model MetaConversionEvent {
+  id         String         @id @default(cuid(2))
+  gymId      String
+  leadId     String
+  metaLeadId String
+  eventName  String
+  eventTime  DateTime       @db.Timestamptz(3)
+  valueMinor Int?
+  currency   String?
+  status     MetaSendStatus @default(PENDING)
+  attempts   Int            @default(0)
+  nextTryAt  DateTime?      @db.Timestamptz(3)
+  sentAt     DateTime?      @db.Timestamptz(3)
+  lastError  String?
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+
+  gym  Gym  @relation(fields: [gymId], references: [id])
+  lead Lead @relation(fields: [gymId, leadId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([leadId, eventName])
+  @@index([status, nextTryAt])
+  @@index([gymId, createdAt])
+}
+
+/// Daily ad spend per ad, from the ad account's insights (money in minor units of `currency`).
+model MetaAdSpendDaily {
+  gymId        String
+  date         DateTime @db.Date
+  adId         String
+  adName       String
+  adsetId      String
+  adsetName    String
+  campaignId   String
+  campaignName String
+  spendMinor   Int
+  currency     String
+  impressions  Int
+  clicks       Int
+  metaLeads    Int
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@id([gymId, date, adId])
+  @@index([gymId, campaignId])
+}
+
+/// What Meta granted in the connect window, waiting for the owner to choose (encrypted, 30 minutes).
+model MetaConnectPending {
+  id        String   @id @default(cuid(2))
+  gymId     String
+  userId    String
+  dataEnc   String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@unique([gymId, userId])
+}
+
+/// Meta's data-deletion callbacks (platform table; written and read only through functions).
+model MetaDeletionRequest {
+  code      String   @id
+  userHash  String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

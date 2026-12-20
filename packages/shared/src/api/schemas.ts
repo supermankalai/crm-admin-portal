@@ -231,8 +231,6 @@ export const memberSummarySchema = z.object({ name: z.string(), memberNumber: z.
 export const memberCardResponseSchema = z.object({
   member: memberSummarySchema,
   membership: membershipViewSchema.nullable(),
-  /** Rotating check-in code: show it as a QR; fetch a new one every refreshInSeconds. */
-  qr: z.object({ token: z.string(), expiresAt: isoDateTime, refreshInSeconds: z.number().int() }),
 });
 
 export const memberMembershipResponseSchema = z.object({
@@ -329,36 +327,6 @@ export const paymentsPageSchema = pageOf(paymentItemSchema);
 export const invoicesPageSchema = pageOf(invoiceItemSchema);
 
 // ─────────────────────────────── Staff app ───────────────────────────────
-
-export const checkInResultSchema = z.enum(["ALLOWED", "DENIED_EXPIRED", "DENIED_FROZEN", "DENIED_NO_MEMBERSHIP"]);
-
-export const checkInCandidateSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  memberNumber: z.string(),
-  decision: z.object({ result: checkInResultSchema, message: z.string() }),
-  overdueInvoices: z.number().int(),
-});
-
-export const checkInLookupResponseSchema = z.object({
-  method: z.enum(["NAME_SEARCH", "MEMBER_ID", "QR"]),
-  candidates: z.array(checkInCandidateSchema),
-});
-
-export const checkInResponseSchema = z.object({
-  memberId: z.string(),
-  name: z.string(),
-  result: checkInResultSchema,
-  message: z.string(),
-  duplicate: z.boolean(),
-  overdueInvoices: z.number().int(),
-  checkedInAt: isoDateTime,
-});
-
-export const checkInSetupResponseSchema = z.object({
-  locations: z.array(z.object({ id: z.string(), name: z.string() })),
-  today: z.object({ allowed: z.number().int(), denied: z.number().int() }),
-});
 
 export const staffDashboardResponseSchema = z.object({
   today: dateOnly,
@@ -639,6 +607,9 @@ export const notificationTypeSchema = z.enum([
   "CLASS_FULL",
   "DEVICE_OFFLINE",
   "DEVICE_REVIEW",
+  "LEAD_NEW",
+  "LEAD_FOLLOW_UP_DUE",
+  "META_RECONNECT",
   "DELETION_REQUEST",
   "PT_ASSIGNED",
   "PT_ENDED",
@@ -677,6 +648,7 @@ export const preferencesSchema = z.object({
   announcements: z.boolean(),
   staffAlerts: z.boolean(),
   training: z.boolean(),
+  leads: z.boolean(),
 });
 export const preferencesResponseSchema = z.object({ preferences: preferencesSchema, available: z.array(preferencesSchema.keyof()) });
 export const updatePreferencesSchema = preferencesSchema.partial();

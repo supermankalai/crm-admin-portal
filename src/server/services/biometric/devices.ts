@@ -213,8 +213,3 @@ export async function memberDeviceAccess(ctx: TenantContext, memberId: string) {
   });
 }
 
-/** Whether the check-in page should refresh itself for incoming punches. */
-export async function hasActiveDevices(ctx: TenantContext): Promise<boolean> {
-  if (!biometricAvailable(ctx)) return false;
-  return inTenant(ctx, async (tx) => (await tx.accessDevice.count({ where: { isActive: true } })) > 0);
-}

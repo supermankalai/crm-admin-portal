@@ -79,6 +79,7 @@ All variables are validated with Zod at startup ([src/server/env.ts](src/server/
 | `SMS_PROVIDER`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | `dev-outbox` (default) or `twilio`; the Twilio values are required when `twilio` is chosen |
 | `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN` | — | `dev-outbox` (default: pushes are written to `.dev-outbox/*.push.json`) or `expo` (real phones). The token is needed only if your Expo project has enhanced push security on |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | — | Live sessions (online PT, live classes) on a LiveKit server: all three or none. The URL must be `wss://` (`ws://` only on localhost). Check them with `npm run live:check`. See [docs/LIVE_SESSIONS.md](docs/LIVE_SESSIONS.md). |
+| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` | — | Meta connect (Facebook/Instagram lead ads, ad spend): all four or none. From the FitCRM app in Meta's developer dashboard; the verify token is any long random string you also enter in the app's Webhooks setting. Keep the app secret only here. `META_GRAPH_VERSION` defaults to `v25.0`. See [docs/MARKETING_META.md](docs/MARKETING_META.md). |
 | `TRUSTED_PROXY_HOPS` | — | How many reverse proxies in front of the app append to `X-Forwarded-For` (default `1`). The client IP is read that many entries from the right; anything further left is client-supplied and ignored. |
 
 The web app reads one file, `.env`, in the project root. It holds secrets, so it's gitignored and never shared in the repository; each comment in it explains its setting, and optional ones are commented out. The table below lists every setting.
@@ -212,22 +213,35 @@ Trainers see their own clients and classes. Front desk doesn't see revenue.
 - **Cancellation fees** from a membership's plan are invoiced automatically when it's cancelled.
 - The payments list shows received, refunded and net totals for the date range, and a breakdown by method.
 
-**Check-in (`/g/<slug>/check-in`, front desk, managers and owners).**
-- **Ways to find a member:**
-  - **Scan the member's QR code.** The code is on their profile, ready to print as a card. It encodes `FITCRM:<random check-in code>`, which contains no personal data.
-  - Use a USB scanner, which types the code and presses Enter.
-  - Use the camera, in browsers with `BarcodeDetector`.
-  - Type a name, or a member ID such as `M-000123`.
-- A code or member ID checks the member in straight away. A name shows candidates, each with an allowed or denied preview.
-- **Expired, cancelled, frozen and not-yet-started memberships are blocked** with the reason, plus a one-click *Renew membership*. Overdue invoices are flagged.
-- **Every attempt is recorded** as allowed or denied, with a timestamp, the method used, the staff member and the location, plus an audit entry.
-- Re-scanning the same member within 2 minutes isn't counted twice. A per-member advisory lock means even simultaneous scans produce one check-in.
+**Check-in.** Members are checked in by fingerprint and face devices (below) or with the staff mobile app's scanner (QR code, member ID or name). The web portal has no check-in page.
 
 **Fingerprint and face devices (Settings → Devices, plan flag *Fingerprint & face attendance*).** See [docs/BIOMETRIC_ATTENDANCE.md](docs/BIOMETRIC_ATTENDANCE.md).
 - eSSL terminals in *Cloud server* (ADMS) mode call `/iclock/*` on this app. A punch becomes a check-in (method `BIOMETRIC`) at the device's location, at the punch time, with the same rules as the front desk.
 - A member's device ID is their member number. Other IDs are linked to members by hand.
 - Members whose membership has expired are removed from the device so the door stays shut, and added back after renewal. Removing erases their fingerprint and face on the device, so they enroll again. Large batches wait for an owner to confirm.
 - No fingerprint or face data is ever stored.
+
+## 4d-2. Marketing and leads
+
+Plan flag *Marketing & leads*. See [docs/MARKETING.md](docs/MARKETING.md).
+- **Leads (`/g/<slug>/marketing`):** an overview by source (leads, trial visits, joined, revenue for those who see financials), a six-column lead board with drag and drop, a list view with filters and CSV export, and a page per lead with its history.
+  - Owners, managers and front desk work leads. Only owners and managers change settings, hand leads to others, delete leads or export them.
+  - Phones and notes are encrypted like members'. One open lead per phone number.
+- **Free trials:** *Book trial* adds the person as a **trial visitor** (`Member.prospect`) with a membership on the gym's hidden TRIAL plan and no invoice. Trial visitors check in like anyone else but don't count toward the plan's member limit, the dashboard, reports or member lists (Members has a *Trial visitors* filter). One free trial per person unless an owner or manager allows it.
+- **Tracking runs by itself:** a check-in (desk, QR or fingerprint) moves the lead to *Trial visited*; selling a membership marks it *Joined* with the amount (and makes the trial visitor a member, within the plan's limit); voiding that invoice undoes it. A member added with a lead's phone number is linked to the lead.
+- **Join page (`/join/<slug>`):** public, no sign-in, off until the owner opens it under *Lead forms*. Links per place (`?src=ig|fb|google|website`, `&c=campaign`) and a printable QR poster. Spam guards: a hidden field, 5 submissions per address per hour, 3 per phone per day.
+- **Alerts:** new lead (to whoever it's assigned to, or owners and managers) and follow-up due; a follow-up is set automatically when a trial ends. Push follows the *Leads* switch in the app.
+
+### Marketing part 2: Meta connect
+
+See [docs/MARKETING_META.md](docs/MARKETING_META.md). Needs the four `META_*` settings (§3); without them the *Meta ads* tab says it isn't set up and nothing else changes.
+- **Connect (`/g/<slug>/marketing/meta`):** an owner or manager signs in with Facebook (Login for Business), then picks the Page, ad account and dataset. Tokens are encrypted; a Page can be connected to one gym only.
+- **Leads arrive by themselves:** Meta's webhook (`/api/meta/webhook`, signed) creates the lead within seconds, tagged with campaign and ad. The jobs worker also polls every form hourly, so leads still arrive when the webhook can't reach the server (e.g. on a PC without a public URL). After connecting, the last 30 days are imported quietly (no alerts).
+- **Stages go back to Meta** (Conversions API for CRM): new lead, contacted, trial booked, trial visited, joined (with the amount), sent by the jobs worker within a minute. Stages older than 6 days are not sent.
+- **Ad spend:** synced nightly after 02:00 gym time (last 7 days), or *Refresh now*. The overview shows spend, cost per lead and per new member, a funnel and a campaign table (money only for staff who see financials).
+- **Reconnect:** if Meta refuses the token, leads pause, owners and managers get an alert and every marketing page shows a banner.
+- **Testing:** with a Meta app in development mode, open Meta's [Lead Ads Testing Tool](https://developers.facebook.com/tools/lead-ads-testing), pick the connected Page and form, and *Create lead*. It shows up on the board with a *Test* badge, isn't counted and isn't sent to Meta. Without a public URL, run `npm run jobs:run` an hour after the last poll (or clear `lastPollAt`) to pull it in.
+- **Public pages for Meta's app review:** `/privacy`, `/terms` (drafts: have them reviewed before going live) and the data-deletion callback `/api/meta/data-deletion` with its status page `/meta/deletion`.
 
 ## 4e. Classes, staff and schedules
 
@@ -599,6 +613,8 @@ docs/DESIGN.md       approved architecture
 - CSV exports neutralise spreadsheet formulas.
 
 ## 11. Production checklist and known limitations
+
+Step-by-step server setup (Ubuntu, PM2, Nginx, HTTPS, backups): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Before going live:
 - Run behind a reverse proxy that terminates TLS and **appends** the client address to `X-Forwarded-For`. Set `TRUSTED_PROXY_HOPS` to the number of proxies, and `APP_URL` to the `https://` address.

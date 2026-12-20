@@ -23,7 +23,7 @@ export const queryClient = new QueryClient({
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
     },
     mutations: {
-      // Actions that need the server (check-in, booking, payment) are disabled in the UI while
+      // Actions that need the server (booking, payment) are disabled in the UI while
       // offline, with a message — never silently queued.
       networkMode: "always",
       retry: false,

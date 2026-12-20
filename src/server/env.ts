@@ -93,6 +93,13 @@ const envSchema = z
       .optional(),
     LIVEKIT_API_KEY: z.string().min(3).max(200).optional(),
     LIVEKIT_API_SECRET: z.string().min(16, "must be at least 16 characters").optional(),
+    // Meta connect (docs/MARKETING_META.md): all four or none, and without them the feature is off.
+    // The app secret verifies Meta's webhooks and never leaves the server.
+    META_APP_ID: z.string().regex(/^\d{5,25}$/, "must be the numeric App ID").optional(),
+    META_APP_SECRET: z.string().min(16, "must be at least 16 characters").optional(),
+    META_LOGIN_CONFIG_ID: z.string().regex(/^\d{5,25}$/, "must be the numeric configuration ID").optional(),
+    META_WEBHOOK_VERIFY_TOKEN: z.string().min(16, "must be at least 16 characters").optional(),
+    META_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/, 'must look like "v25.0"').default("v25.0"),
     LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
     // Per-IP ceilings (per 15 min for login, per hour for sign-up). Raise only behind a trusted
     // proxy that sets X-Forwarded-For, or for automated test runs.
@@ -114,6 +121,12 @@ const envSchema = z
     if (livekit.some((key) => env[key]) && !livekit.every((key) => env[key])) {
       for (const key of livekit) {
         if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required when any LIVEKIT_* setting is set" });
+      }
+    }
+    const meta = ["META_APP_ID", "META_APP_SECRET", "META_LOGIN_CONFIG_ID", "META_WEBHOOK_VERIFY_TOKEN"] as const;
+    if (meta.some((key) => env[key]) && !meta.every((key) => env[key])) {
+      for (const key of meta) {
+        if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required when any META_* setting is set" });
       }
     }
     if (env.EMAIL_PROVIDER === "smtp") {
