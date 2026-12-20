@@ -37,6 +37,8 @@ async function runOnce() {
   const { sendSetupReminders } = await import("@/server/services/signup");
   const { metaGraph } = await import("@/server/meta/graph");
   const { runMetaJobs } = await import("@/server/services/marketing/meta/jobs");
+  const { whatsappGraph } = await import("@/server/whatsapp/graph");
+  const { runWhatsAppJobs } = await import("@/server/services/whatsapp/jobs");
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required");
   const db = createPrismaClient(env.MIGRATION_DATABASE_URL, env.DATABASE_SCHEMA, 1);
@@ -82,7 +84,16 @@ async function runOnce() {
         console.error(JSON.stringify({ job: "meta", error: error instanceof Error ? error.message : "unknown" }));
       }
     }
-    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, at: new Date().toISOString() }));
+    let whatsapp: object = {};
+    const wa = whatsappGraph();
+    if (wa) {
+      try {
+        whatsapp = await runWhatsAppJobs(db, wa);
+      } catch (error) {
+        console.error(JSON.stringify({ job: "whatsapp", error: error instanceof Error ? error.message : "unknown" }));
+      }
+    }
+    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, whatsapp, at: new Date().toISOString() }));
   } finally {
     await db.$disconnect();
   }
