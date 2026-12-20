@@ -100,6 +100,8 @@ const envSchema = z
     META_LOGIN_CONFIG_ID: z.string().regex(/^\d{5,25}$/, "must be the numeric configuration ID").optional(),
     META_WEBHOOK_VERIFY_TOKEN: z.string().min(16, "must be at least 16 characters").optional(),
     META_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/, 'must look like "v25.0"').default("v25.0"),
+    /** The "WhatsApp Embedded Signup" login configuration; WhatsApp is on when this and META_* are set. */
+    META_WA_CONFIG_ID: z.string().regex(/^\d{5,25}$/, "must be the numeric configuration ID").optional(),
     LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
     // Per-IP ceilings (per 15 min for login, per hour for sign-up). Raise only behind a trusted
     // proxy that sets X-Forwarded-For, or for automated test runs.

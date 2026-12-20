@@ -24,3 +24,16 @@ export function metaConfig(): MetaConfig | null {
     redirectUri: `${env.APP_URL.replace(/\/$/, "")}/api/meta/callback`,
   };
 }
+
+export type WhatsAppConfig = Pick<MetaConfig, "appId" | "appSecret" | "verifyToken" | "graphVersion"> & {
+  /** The "WhatsApp Embedded Signup" login configuration. */
+  configId: string;
+};
+
+/** WhatsApp settings, or null when the server isn't set up for it (needs META_* and META_WA_CONFIG_ID). */
+export function whatsappConfig(): WhatsAppConfig | null {
+  const meta = metaConfig();
+  const configId = getEnv().META_WA_CONFIG_ID;
+  if (!meta || !configId) return null;
+  return { appId: meta.appId, appSecret: meta.appSecret, verifyToken: meta.verifyToken, graphVersion: meta.graphVersion, configId };
+}

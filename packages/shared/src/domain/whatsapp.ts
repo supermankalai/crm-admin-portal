@@ -1,0 +1,134 @@
+import { dayBounds, type DateString } from "./dates";
+import { isAuthError } from "./meta";
+
+/**
+ * WhatsApp automatic messages (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md):
+ * the four kinds, their wording rules, timing and how Meta's errors are treated.
+ */
+
+export const WA_KINDS = ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"] as const;
+export type WaKind = (typeof WA_KINDS)[number];
+
+export const WA_KIND_LABEL: Record<WaKind, string> = {
+  WELCOME: "Welcome",
+  EXPIRING: "Membership expiring",
+  EXPIRED: "Membership expired",
+  PAYMENT: "Payment received",
+};
+
+/** The details each message may use, in the order Meta receives them. */
+export const WA_PLACEHOLDERS: Record<WaKind, readonly string[]> = {
+  WELCOME: ["name", "gym"],
+  EXPIRING: ["name", "gym", "plan", "end_date"],
+  EXPIRED: ["name", "gym", "plan", "end_date"],
+  PAYMENT: ["name", "gym", "amount", "paid_on"],
+};
+
+export const WA_DEFAULT_BODY: Record<WaKind, string> = {
+  WELCOME: "Hi {name}, welcome to {gym}! We're glad to have you. See you at the gym!",
+  EXPIRING: "Hi {name}, your {plan} membership at {gym} ends on {end_date}. Please renew at the front desk to keep training without a break.",
+  EXPIRED: "Hi {name}, your {plan} membership at {gym} ended on {end_date}. We'd love to see you back, renew at the front desk anytime.",
+  PAYMENT: "Hi {name}, we received {amount} at {gym} on {paid_on}. Thank you!",
+};
+
+/** Sample values for previews and for Meta's template review. */
+export const WA_SAMPLE_VALUES: Record<string, string> = {
+  name: "Priya",
+  gym: "RunAndFit Gym",
+  plan: "Monthly",
+  end_date: "10 Jan 2027",
+  amount: "₹3,000.00",
+  paid_on: "5 Jan 2027",
+};
+
+export const WA_BODY_MIN = 10;
+export const WA_BODY_MAX = 1024;
+export const WA_DAYS_BEFORE = { min: 1, max: 14, default: 3 } as const;
+
+const OFFER_WORDS = /\b(offer|offers|discount|discounts|free|sale|cashback)\b|%/i;
+const PLACEHOLDER = /\{([a-z_]+)\}/g;
+
+export function templateName(kind: WaKind, version: number): string {
+  return `gp_${kind.toLowerCase()}_${version}`;
+}
+
+/** The owner's `{name}` becomes Meta's named parameter `{{name}}`. */
+export function toMetaBody(body: string): string {
+  return body.replace(PLACEHOLDER, "{{$1}}");
+}
+
+export function checkBody(kind: WaKind, body: string): { errors: string[]; offerWarning: boolean } {
+  const errors: string[] = [];
+  const text = body.trim();
+  if (text.length < WA_BODY_MIN) errors.push(`Write at least ${WA_BODY_MIN} characters.`);
+  if (text.length > WA_BODY_MAX) errors.push(`Keep it under ${WA_BODY_MAX} characters.`);
+  const allowed = new Set(WA_PLACEHOLDERS[kind]);
+  const unknown = [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]).filter((name) => !allowed.has(name)))];
+  if (unknown.length) errors.push(`This message can't use ${unknown.map((n) => `{${n}}`).join(", ")}.`);
+  if (/[{}]/.test(text.replace(PLACEHOLDER, ""))) errors.push("Use the detail buttons for { } placeholders.");
+  if (/^\{[a-z_]+\}/.test(text)) errors.push("Start with a word, not a detail like {name}.");
+  if (/\{[a-z_]+\}[.!?]*$/.test(text)) errors.push("End with a word, not a detail like {name}.");
+  return { errors, offerWarning: OFFER_WORDS.test(text) };
+}
+
+/** Meta's named parameters for one message: every placeholder of the kind, `-` when empty. */
+export function fillParams(kind: WaKind, values: Partial<Record<string, string>>): { name: string; value: string }[] {
+  return WA_PLACEHOLDERS[kind].map((name) => ({ name, value: clean(values[name]) }));
+}
+
+/** The wording with the details filled in (previews and the member's message history). */
+export function renderBody(body: string, values: Partial<Record<string, string>>): string {
+  return body.replace(PLACEHOLDER, (_, name: string) => clean(values[name]));
+}
+
+function clean(value: string | undefined): string {
+  const v = (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return v || "-";
+}
+
+/** Reminders go out 09:00–20:00 gym time; welcome and payment 08:00–21:00. */
+export function inQuietHours(kind: WaKind, localHour: number): boolean {
+  const [from, to] = kind === "EXPIRING" || kind === "EXPIRED" ? [9, 20] : [8, 21];
+  return localHour < from || localHour >= to;
+}
+
+/** After this, a message still waiting is dropped (a late "welcome" is pointless). */
+export function notAfterFor(kind: WaKind, createdAt: Date, endDate: DateString | null, timeZone: string): Date {
+  if (kind === "EXPIRING" && endDate) return new Date(dayBounds(endDate, timeZone).end.getTime() - 1);
+  const hours = kind === "EXPIRED" ? 72 : 48;
+  return new Date(createdAt.getTime() + hours * 3_600_000);
+}
+
+const RETRY_MINUTES = [1, 5, 30, 120, 360];
+
+export function waRetryAt(attempts: number, now: Date): Date {
+  const minutes = RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length - 1)];
+  return new Date(now.getTime() + minutes * 60_000);
+}
+
+export type WaErrorClass = "payment" | "auth" | "rate" | "permanent" | "template" | "retry";
+
+const RATE = new Set([4, 80007, 130429, 131056]);
+const PERMANENT = new Set([100, 131008, 131009, 131021, 131026]);
+
+/** How a failed send is treated, from Meta's error code (null: no answer). */
+export function classifyWaError(code: number | null): WaErrorClass {
+  if (code === null) return "retry";
+  if (code === 131042) return "payment";
+  if (isAuthError(code)) return "auth";
+  if (RATE.has(code)) return "rate";
+  if (PERMANENT.has(code)) return "permanent";
+  if (code >= 132000 && code <= 132069) return "template";
+  return "retry";
+}
+
+/** A reply that is exactly STOP, UNSUBSCRIBE or STOP ALL. */
+export function isStopWord(text: string): boolean {
+  return /^(stop|unsubscribe|stop all)$/i.test(text.trim().replace(/\s+/g, " "));
+}
+
+export const WA_ATTENTION_TEXT = {
+  payment: { title: "WhatsApp messages are paused", body: "Add a payment method in Meta's WhatsApp Manager, then they resume." },
+  reconnect: { title: "WhatsApp needs reconnecting", body: "Reconnect in Marketing → WhatsApp." },
+  rejected: { title: "Meta rejected a WhatsApp message", body: "Open Marketing → WhatsApp to see why." },
+} as const;

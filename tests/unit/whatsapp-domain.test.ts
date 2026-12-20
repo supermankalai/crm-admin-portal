@@ -1,0 +1,141 @@
+import { randomBytes } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  WA_DEFAULT_BODY,
+  checkBody,
+  classifyWaError,
+  fillParams,
+  inQuietHours,
+  isStopWord,
+  notAfterFor,
+  renderBody,
+  templateName,
+  toMetaBody,
+  waRetryAt,
+} from "@/domain/whatsapp";
+import { EnvValidationError, parseEnv } from "@/server/env";
+
+const t = new Date("2027-01-05T06:00:00.000Z");
+
+describe("wording", () => {
+  it("turns {x} into Meta's {{x}}", () => {
+    const body = toMetaBody(WA_DEFAULT_BODY.PAYMENT);
+    expect(body).toContain("{{amount}}");
+    expect(body).toContain("{{paid_on}}");
+    expect(body).not.toMatch(/(^|[^{])\{amount\}/);
+  });
+
+  it("allows only the kind's placeholders", () => {
+    const r = checkBody("WELCOME", "Hi {name}, your {plan} starts soon. Welcome!");
+    expect(r.errors.join(" ")).toContain("{plan}");
+  });
+
+  it("refuses a placeholder at the start or end, and very short wording", () => {
+    expect(checkBody("WELCOME", "{name}, welcome to the gym!").errors.length).toBeGreaterThan(0);
+    expect(checkBody("WELCOME", "Welcome to the gym {name}").errors.length).toBeGreaterThan(0);
+    expect(checkBody("WELCOME", "Hi there.").errors.length).toBeGreaterThan(0);
+    expect(checkBody("WELCOME", "x".repeat(1025)).errors.length).toBeGreaterThan(0);
+  });
+
+  it("warns about offer words without refusing", () => {
+    const r = checkBody("EXPIRING", "Hi {name}, 20% off if you renew at {gym} today.");
+    expect(r.errors).toEqual([]);
+    expect(r.offerWarning).toBe(true);
+    expect(checkBody("EXPIRING", WA_DEFAULT_BODY.EXPIRING)).toEqual({ errors: [], offerWarning: false });
+  });
+
+  it("accepts every default", () => {
+    for (const kind of ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"] as const) expect(checkBody(kind, WA_DEFAULT_BODY[kind]).errors).toEqual([]);
+  });
+
+  it("fills every placeholder, a dash when empty", () => {
+    expect(fillParams("PAYMENT", { name: "Priya", gym: "RunAndFit", amount: "₹3,000" })).toEqual([
+      { name: "name", value: "Priya" },
+      { name: "gym", value: "RunAndFit" },
+      { name: "amount", value: "₹3,000" },
+      { name: "paid_on", value: "-" },
+    ]);
+  });
+
+  it("renders the wording for previews and history", () => {
+    expect(renderBody("Hi {name}, welcome to {gym}!", { name: "Priya", gym: "RunAndFit" })).toBe("Hi Priya, welcome to RunAndFit!");
+    expect(renderBody("Hi {name}!", {})).toBe("Hi -!");
+  });
+
+  it("names versions", () => {
+    expect(templateName("EXPIRED", 3)).toBe("gp_expired_3");
+    expect(templateName("WELCOME", 1)).toBe("gp_welcome_1");
+  });
+});
+
+describe("timing", () => {
+  it("keeps quiet hours", () => {
+    expect(inQuietHours("WELCOME", 7)).toBe(true);
+    expect(inQuietHours("WELCOME", 8)).toBe(false);
+    expect(inQuietHours("WELCOME", 20)).toBe(false);
+    expect(inQuietHours("WELCOME", 21)).toBe(true);
+    expect(inQuietHours("EXPIRING", 8)).toBe(true);
+    expect(inQuietHours("EXPIRING", 19)).toBe(false);
+    expect(inQuietHours("EXPIRED", 20)).toBe(true);
+  });
+
+  it("drops waiting messages when they're no longer useful", () => {
+    expect(notAfterFor("WELCOME", t, null, "Asia/Kolkata").getTime()).toBe(t.getTime() + 48 * 3_600_000);
+    expect(notAfterFor("PAYMENT", t, null, "Asia/Kolkata").getTime()).toBe(t.getTime() + 48 * 3_600_000);
+    expect(notAfterFor("EXPIRING", t, "2027-01-10", "Asia/Kolkata").toISOString()).toBe("2027-01-10T18:29:59.999Z");
+    expect(notAfterFor("EXPIRED", t, "2027-01-04", "Asia/Kolkata").getTime()).toBe(t.getTime() + 72 * 3_600_000);
+  });
+
+  it("backs off retries", () => {
+    expect(waRetryAt(0, t).getTime() - t.getTime()).toBe(60_000);
+    expect(waRetryAt(1, t).getTime() - t.getTime()).toBe(5 * 60_000);
+    expect(waRetryAt(4, t).getTime() - t.getTime()).toBe(360 * 60_000);
+    expect(waRetryAt(9, t).getTime() - t.getTime()).toBe(360 * 60_000);
+  });
+});
+
+describe("Meta errors and replies", () => {
+  it("classifies error codes", () => {
+    expect(classifyWaError(131042)).toBe("payment");
+    expect(classifyWaError(190)).toBe("auth");
+    expect(classifyWaError(200)).toBe("auth");
+    expect(classifyWaError(130429)).toBe("rate");
+    expect(classifyWaError(4)).toBe("rate");
+    expect(classifyWaError(131026)).toBe("permanent");
+    expect(classifyWaError(132015)).toBe("template");
+    expect(classifyWaError(null)).toBe("retry");
+    expect(classifyWaError(500)).toBe("retry");
+  });
+
+  it("recognises STOP", () => {
+    expect(isStopWord(" stop ")).toBe(true);
+    expect(isStopWord("Stop all")).toBe(true);
+    expect(isStopWord("UNSUBSCRIBE")).toBe(true);
+    expect(isStopWord("please stop calling")).toBe(false);
+  });
+});
+
+describe("settings", () => {
+  const key = () => randomBytes(32).toString("base64");
+  const base = {
+    NODE_ENV: "test",
+    APP_URL: "http://localhost:3000",
+    DATABASE_URL: "postgresql://gym_app:pw@localhost:5432/gym_saas",
+    MIGRATION_DATABASE_URL: "postgresql://postgres:pw@localhost:5432/gym_saas",
+    AUTH_SECRET: "x".repeat(40),
+    ENCRYPTION_KEYS: `1:${key()}`,
+    ENCRYPTION_ACTIVE_KEY_VERSION: "1",
+    BLIND_INDEX_KEY: key(),
+    MOBILE_SECRET: key(),
+    EMAIL_FROM: "GymPilot <no-reply@example.com>",
+  };
+  it("checks the WhatsApp configuration id", () => {
+    try {
+      parseEnv({ ...base, META_WA_CONFIG_ID: "abc" });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as EnvValidationError).issues.join("\n")).toContain("META_WA_CONFIG_ID");
+    }
+    expect(parseEnv({ ...base, META_WA_CONFIG_ID: "1158085773794405" }).META_WA_CONFIG_ID).toBe("1158085773794405");
+  });
+});
