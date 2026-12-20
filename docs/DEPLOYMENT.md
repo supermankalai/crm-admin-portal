@@ -343,6 +343,18 @@ https://claude.ai/artifact/VS42JP9yGZF1tMeeQobcFS.
 3. `pm2 restart all --update-env`. The jobs worker (`fitcrm-jobs`) does the polling, sending and spend sync; its
    log line includes a `meta` object with counts.
 
+## WhatsApp messages (marketing part 3)
+
+Needs the Meta lead-ads settings above.
+
+1. Add to `.env`: `META_WA_CONFIG_ID=<Facebook Login for Business → Configurations → "GymPilot WhatsApp connect">`.
+2. In the Meta app dashboard:
+   - *Facebook Login for Business → Settings*: add `gympilot.aatralx.com` to **Allowed domains for the JavaScript SDK**, and turn on *Login with the JavaScript SDK*.
+   - *WhatsApp → Configuration → Webhook*: callback `https://gympilot.aatralx.com/api/whatsapp/webhook`, verify token = `META_WEBHOOK_VERIFY_TOKEN`. Subscribe to the fields `messages`, `message_template_status_update`, `template_category_update`, `account_update`, `phone_number_quality_update` and `phone_number_name_update`.
+3. `pm2 restart all --update-env`. The jobs worker sends the messages; its log line includes a `whatsapp` object with counts.
+
+Real gyms can connect only after Meta's App Review (both WhatsApp permissions), business verification and Tech Provider access. Until then only people with a role on the Meta app can connect.
+
 ## When something goes wrong
 
 | Symptom | Look at |

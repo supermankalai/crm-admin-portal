@@ -80,6 +80,7 @@ All variables are validated with Zod at startup ([src/server/env.ts](src/server/
 | `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN` | — | `dev-outbox` (default: pushes are written to `.dev-outbox/*.push.json`) or `expo` (real phones). The token is needed only if your Expo project has enhanced push security on |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | — | Live sessions (online PT, live classes) on a LiveKit server: all three or none. The URL must be `wss://` (`ws://` only on localhost). Check them with `npm run live:check`. See [docs/LIVE_SESSIONS.md](docs/LIVE_SESSIONS.md). |
 | `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` | — | Meta connect (Facebook/Instagram lead ads, ad spend): all four or none. From the GymPilot app in Meta's developer dashboard; the verify token is any long random string you also enter in the app's Webhooks setting. Keep the app secret only here. `META_GRAPH_VERSION` defaults to `v25.0`. See [docs/MARKETING_META.md](docs/MARKETING_META.md). |
+| `META_WA_CONFIG_ID` | — | WhatsApp automatic messages (marketing part 3): the *GymPilot WhatsApp connect* configuration ID from Facebook Login for Business → Configurations. Needs the Meta settings above as well; without it the *WhatsApp* tab says it isn't set up. |
 | `META_WA_CONFIG_ID` | — | WhatsApp automatic messages: the "WhatsApp Embedded Signup" login configuration ID from the same Meta app. Needs the four `META_*` settings too; without it the *WhatsApp* tab says it isn't set up. |
 | `TRUSTED_PROXY_HOPS` | — | How many reverse proxies in front of the app append to `X-Forwarded-For` (default `1`). The client IP is read that many entries from the right; anything further left is client-supplied and ignored. |
 
@@ -243,6 +244,24 @@ See [docs/MARKETING_META.md](docs/MARKETING_META.md). Needs the four `META_*` se
 - **Reconnect:** if Meta refuses the token, leads pause, owners and managers get an alert and every marketing page shows a banner.
 - **Testing:** with a Meta app in development mode, open Meta's [Lead Ads Testing Tool](https://developers.facebook.com/tools/lead-ads-testing), pick the connected Page and form, and *Create lead*. It shows up on the board with a *Test* badge, isn't counted and isn't sent to Meta. Without a public URL, run `npm run jobs:run` an hour after the last poll (or clear `lastPollAt`) to pull it in.
 - **Public pages for Meta's app review:** `/privacy`, `/terms` (drafts: have them reviewed before going live) and the data-deletion callback `/api/meta/data-deletion` with its status page `/meta/deletion`.
+
+### Marketing part 3: WhatsApp
+
+Each gym connects **its own** WhatsApp Business number; messages go out from that number and Meta bills the gym directly (it adds a card in Meta's WhatsApp Manager). Needs `META_WA_CONFIG_ID` plus the Meta settings (§3). Design: [docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md](docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md).
+- **Connect (`/g/<slug>/marketing/whatsapp`):** an owner or manager clicks *Connect WhatsApp*, which opens Meta's sign-up popup on the main host (`/meta/whatsapp?gym=<slug>`): pick or create the business, add the number, enter the code. GymPilot then registers the number, subscribes to its webhook and sends the four default messages to Meta for approval (still switched off). A number can be connected to one gym only. *Reconnect* and *Disconnect* are on the same page.
+- **Four messages**, each switched on/off with editable wording and placeholders (`{name}`, `{gym}`, `{plan}`, `{end_date}`, `{amount}`, `{paid_on}`):
+  - **Welcome** when a member is added (or a trial visitor becomes a member).
+  - **Membership expiring**, X days before the end (default 3) unless renewed.
+  - **Membership expired**, the day after the end unless renewed. Free trials get neither reminder.
+  - **Payment received** for every payment above zero.
+- **Changing wording** makes a new version that goes to Meta for approval. The old wording keeps going out until it's approved.
+- **Only to clients who agreed:** a *WhatsApp updates* tick on the member form and member page, a *Mark all current members as agreed* button, and an optional tick on the join page that carries over when the trial visitor becomes a member. A client who replies **STOP** is switched off.
+- **Sending:** messages are queued in the same save as the event, and the jobs worker sends them within a minute, with retries. Welcome and payment messages go out 8am–9pm, reminders 9am–8pm (gym time); outside those hours they wait. A message is never sent twice: if GymPilot can't tell whether Meta got one, it's marked failed. A message still waiting is dropped after 2 days (welcome, payment), 3 days (expired), or once the membership has ended (expiring).
+- **Problems:** if Meta refuses for payment, sending pauses, owners and managers get an alert and the page shows *Payment needed*. A refused token shows *Reconnect*.
+- **Usage:** this month and last month, messages per kind (sent, delivered, read, failed) and Meta's approximate cost, synced nightly or with *Refresh*.
+- **Member page:** the tick and the client's last 20 messages with their status.
+- **Webhooks need a published app.** In development mode Meta sends no real webhooks, so the jobs worker also polls template approvals and the number's health. Delivery and read ticks, and STOP replies, only arrive once the app is published.
+- **Testing with your own test account:** in the Meta app, *WhatsApp → API Setup* gives a test number and lets you add up to 5 recipient phones. Connect it from the WhatsApp tab, switch on *Welcome*, then add a member whose phone is one of the recipients, with the WhatsApp tick on. Run `npm run jobs:run` (or wait for the worker) to send it.
 
 ## 4e. Classes, staff and schedules
 

@@ -235,7 +235,7 @@ export default async function MemberProfilePage({
                     ? `${whatsapp.consent.whatsappOptOutSource === "STOP_REPLY" ? "Replied STOP" : "Switched off"} on ${formatDateTime(whatsapp.consent.whatsappOptOutAt, tz)}.`
                     : null
                 }
-                messages={whatsapp.messages.map((m) => ({ id: m.id, label: m.label, body: m.body, status: m.status, when: formatDateTime(m.sentAt ?? m.createdAt, tz) }))}
+                messages={whatsapp.messages.map((m) => ({ id: m.id, label: m.label, body: m.body, status: m.status, reason: m.reason, when: formatDateTime(m.sentAt ?? m.createdAt, tz) }))}
                 canEdit={writable && hasPermission(ctx, "members.edit")}
               />
             )}

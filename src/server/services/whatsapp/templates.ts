@@ -83,19 +83,22 @@ export async function saveTemplate(ctx: TenantContext, graph: WhatsAppGraph, inp
   assertWhatsApp(ctx);
   assertWritable(ctx);
   const run: WaRunner = (fn) => inTenant(ctx, fn);
-  const { conn, row } = await run(async (tx) => {
-    const conn = await requireConnection(tx, ctx.gym.id);
+  // Switches and "days before" are GymPilot's own settings; only new wording needs Meta (and the token).
+  const row = await run(async (tx) => {
+    const c = await tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id }, select: { status: true } });
+    if (!c || c.status === "DISCONNECTED") throw new ValidationError("Connect WhatsApp first.");
     await ensureTemplateRows(tx, ctx.gym.id);
-    const row = await tx.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: ctx.gym.id, kind: input.kind } } });
-    return { conn, row };
+    return tx.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: ctx.gym.id, kind: input.kind } } });
   });
   const body = input.body.trim();
   const current = (row.pendingStatus === "PENDING" ? row.pendingBody : null) ?? row.liveBody ?? row.pendingBody ?? WA_DEFAULT_BODY[input.kind];
   const changed = body !== current.trim();
   const check = checkBody(input.kind, body);
+  let conn: WaConn | null = null;
   if (changed) {
     if (check.errors.length) throw new ValidationError(check.errors[0], { body: check.errors });
     if (row.pendingStatus === "PENDING") throw new ValidationError("Wait for Meta to review the previous change.", { body: ["Waiting for Meta"] });
+    conn = await run((tx) => requireConnection(tx, ctx.gym.id));
   }
 
   await run(async (tx) => {
@@ -109,7 +112,7 @@ export async function saveTemplate(ctx: TenantContext, graph: WhatsAppGraph, inp
     await recordAudit(tx, ctx, { action: "whatsapp.template_saved", entityType: "WhatsAppTemplate", entityId: input.kind, changes: { kind: input.kind, enabled: input.enabled, daysBefore: input.daysBefore ?? null, changed } });
   });
 
-  if (changed) {
+  if (changed && conn) {
     const next = Math.max(row.liveVersion, versionOf(row.liveName), versionOf(row.pendingName)) + 1;
     await submitVersion(run, graph, conn, input.kind, body, next);
   }

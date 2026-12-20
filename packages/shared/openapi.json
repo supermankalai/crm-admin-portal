@@ -7427,6 +7427,8 @@
                               "DEVICE_REVIEW",
                               "LEAD_NEW",
                               "LEAD_FOLLOW_UP_DUE",
+                              "META_RECONNECT",
+                              "WHATSAPP_ATTENTION",
                               "DELETION_REQUEST",
                               "PT_ASSIGNED",
                               "PT_ENDED",
@@ -21140,6 +21142,10 @@
                       "phone",
                       "relation"
                     ]
+                  },
+                  "whatsappOptIn": {
+                    "default": false,
+                    "type": "boolean"
                   }
                 },
                 "required": [

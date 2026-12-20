@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Unplug, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +41,8 @@ function StatusChip({ t }: { t: MessageCardData }) {
 export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: MessageCardData; canManage: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // Show the switch's new position straight away; it falls back to the saved value if the save fails.
+  const [enabledShown, setEnabledShown] = useOptimistic(t.enabled);
   const shown = t.pending?.status === "PENDING" ? t.pending.body : (t.liveBody ?? t.pending?.body ?? "");
   const [body, setBody] = useState(shown);
   const [days, setDays] = useState(String(t.daysBefore));
@@ -50,6 +52,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
 
   const save = (enabled: boolean) =>
     start(async () => {
+      setEnabledShown(enabled);
       const r = await saveWhatsAppTemplateAction(gymSlug, { kind: t.kind, body, enabled, ...(t.kind === "EXPIRING" ? { daysBefore: days } : {}) });
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.data.submitted ? "Sent to Meta for approval. The current wording keeps going out until then." : enabled ? "Switched on." : "Saved.");
@@ -66,8 +69,15 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
         <span className="ml-auto">
           {canManage ? (
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4" checked={t.enabled} disabled={pending} onChange={(e) => save(e.target.checked)} />
-              {t.enabled ? "On" : "Off"}
+              <input
+                type="checkbox"
+                className="size-4"
+                aria-label={`Send "${WA_KIND_LABEL[t.kind]}"`}
+                checked={enabledShown}
+                disabled={pending}
+                onChange={(e) => save(e.target.checked)}
+              />
+              {enabledShown ? "On" : "Off"}
             </label>
           ) : (
             <Badge variant={t.enabled ? "success" : "outline"}>{t.enabled ? "On" : "Off"}</Badge>

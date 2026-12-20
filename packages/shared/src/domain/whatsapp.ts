@@ -127,6 +127,44 @@ export function classifyWaError(code: number | null): WaErrorClass {
   return "retry";
 }
 
+const ERROR_TEXT: Record<number, string> = {
+  131026: "The number isn't on WhatsApp, or can't receive messages right now.",
+  131042: "No payment method in Meta's WhatsApp Manager.",
+  131021: "The client's number is the gym's own WhatsApp number.",
+  131047: "WhatsApp only allows this within 24 hours of the client's last message.",
+};
+
+const REASON_TEXT: Record<string, string> = {
+  unknown_result: "GymPilot couldn't tell whether Meta received it, so it wasn't sent again.",
+  template: "Meta paused or removed this message's wording.",
+  opted_out: "The client replied STOP.",
+  no_consent: "The client hasn't agreed to WhatsApp messages.",
+  no_phone: "The client has no valid phone number.",
+  switched_off: "This message was switched off.",
+  no_wording: "Meta hasn't approved this message's wording.",
+  not_connected: "WhatsApp isn't connected.",
+  disconnected: "WhatsApp was disconnected.",
+  reconnected: "WhatsApp was connected to a different account.",
+  renewed: "The membership was renewed.",
+  refunded: "The payment was refunded.",
+  voided: "The invoice was voided.",
+  cancelled: "The membership was cancelled.",
+  member_removed: "The member was removed.",
+  trial_visitor: "Trial visitors don't get this message.",
+  too_late: "It couldn't go out in time, so it was dropped.",
+};
+
+/** Plain words for why a message failed, was cancelled or was dropped (null while it's on its way or delivered). */
+export function waMessageReason(status: string, reason: string | null, errorCode: number | null): string | null {
+  if (status !== "FAILED" && status !== "CANCELLED" && status !== "EXPIRED") return null;
+  if (status === "FAILED" && errorCode !== null && ERROR_TEXT[errorCode]) return ERROR_TEXT[errorCode];
+  if (reason && REASON_TEXT[reason]) return REASON_TEXT[reason];
+  if (status === "FAILED" && errorCode !== null) {
+    return reason === "rate" || reason === "retry" ? `Meta didn't accept it after several tries (error ${errorCode}).` : `Meta refused it (error ${errorCode}).`;
+  }
+  return null;
+}
+
 /** A reply that is exactly STOP, UNSUBSCRIBE or STOP ALL. */
 export function isStopWord(text: string): boolean {
   return /^(stop|unsubscribe|stop all)$/i.test(text.trim().replace(/\s+/g, " "));

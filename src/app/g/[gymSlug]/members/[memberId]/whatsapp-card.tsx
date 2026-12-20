@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +21,7 @@ const STATUS: Record<string, { label: string; variant: "success" | "warning" | "
   EXPIRED: { label: "Not sent (too late)", variant: "outline" },
 };
 
-export type WhatsAppCardMessage = { id: string; label: string; body: string; status: string; when: string };
+export type WhatsAppCardMessage = { id: string; label: string; body: string; status: string; reason: string | null; when: string };
 
 export function WhatsAppCard({
   gymSlug,
@@ -40,8 +40,9 @@ export function WhatsAppCard({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [optInShown, setOptInShown] = useOptimistic(optIn);
   return (
-    <Card className="lg:col-span-3">
+    <Card className="lg:col-span-3" role="region" aria-label="WhatsApp updates">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageCircle className="size-4" aria-hidden /> WhatsApp updates
@@ -53,11 +54,12 @@ export function WhatsAppCard({
           <input
             type="checkbox"
             className="mt-0.5 size-4"
-            checked={optIn}
+            checked={optInShown}
             disabled={!canEdit || pending}
             onChange={(e) => {
               const next = e.target.checked;
               start(async () => {
+                setOptInShown(next);
                 const r = await setWhatsAppConsentAction(gymSlug, { memberId, optIn: next });
                 if (!r.ok) return void toast.error(r.error);
                 toast.success(next ? "WhatsApp updates switched on." : "WhatsApp updates switched off.");
@@ -80,6 +82,7 @@ export function WhatsAppCard({
                   <span className="ml-auto text-xs text-muted-foreground">{m.when}</span>
                 </div>
                 <p className="whitespace-pre-wrap text-muted-foreground">{m.body}</p>
+                {m.reason && <p className="text-xs text-muted-foreground">{m.reason}</p>}
               </li>
             ))}
           </ul>

@@ -12,6 +12,7 @@ import {
   templateName,
   toMetaBody,
   fromMetaBody,
+  waMessageReason,
   waRetryAt,
 } from "@/domain/whatsapp";
 import { EnvValidationError, parseEnv } from "@/server/env";
@@ -143,5 +144,30 @@ describe("settings", () => {
       expect((error as EnvValidationError).issues.join("\n")).toContain("META_WA_CONFIG_ID");
     }
     expect(parseEnv({ ...base, META_WA_CONFIG_ID: "1158085773794405" }).META_WA_CONFIG_ID).toBe("1158085773794405");
+  });
+});
+
+describe("waMessageReason", () => {
+  it("explains why a message failed, from Meta's error code or GymPilot's reason", () => {
+    expect(waMessageReason("FAILED", "meta", 131026)).toBe("The number isn't on WhatsApp, or can't receive messages right now.");
+    expect(waMessageReason("FAILED", "permanent", 131026)).toBe("The number isn't on WhatsApp, or can't receive messages right now.");
+    expect(waMessageReason("FAILED", "meta", 131042)).toBe("No payment method in Meta's WhatsApp Manager.");
+    expect(waMessageReason("FAILED", "unknown_result", null)).toBe("GymPilot couldn't tell whether Meta received it, so it wasn't sent again.");
+    expect(waMessageReason("FAILED", "template", 132001)).toBe("Meta paused or removed this message's wording.");
+    expect(waMessageReason("FAILED", "retry", 500)).toBe("Meta didn't accept it after several tries (error 500).");
+    expect(waMessageReason("FAILED", "meta", 135000)).toBe("Meta refused it (error 135000).");
+  });
+
+  it("explains why a message was cancelled or dropped", () => {
+    expect(waMessageReason("CANCELLED", "opted_out", null)).toBe("The client replied STOP.");
+    expect(waMessageReason("CANCELLED", "renewed", null)).toBe("The membership was renewed.");
+    expect(waMessageReason("CANCELLED", "switched_off", null)).toBe("This message was switched off.");
+    expect(waMessageReason("CANCELLED", "no_consent", null)).toBe("The client hasn't agreed to WhatsApp messages.");
+    expect(waMessageReason("EXPIRED", "too_late", null)).toBe("It couldn't go out in time, so it was dropped.");
+    expect(waMessageReason("CANCELLED", "something_new", null)).toBeNull();
+  });
+
+  it("says nothing for messages on their way or delivered", () => {
+    for (const status of ["QUEUED", "SENDING", "SENT", "DELIVERED", "READ"]) expect(waMessageReason(status, null, null)).toBeNull();
   });
 });

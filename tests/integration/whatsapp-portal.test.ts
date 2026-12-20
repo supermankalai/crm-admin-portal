@@ -72,6 +72,20 @@ describe("member page history", () => {
     expect(list[0]).toMatchObject({ kind: "WELCOME", label: expect.any(String) });
   });
 
+  it("still lists a message whose details can't be read", async () => {
+    await db().whatsAppMessage.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, kind: "PAYMENT", dedupeKey: "bad", paramsEnc: "garbage", status: "FAILED", notAfter: new Date(Date.now() + DAY) } });
+    expect(await memberMessages(owner, w.memberA.id)).toEqual([expect.objectContaining({ kind: "PAYMENT", status: "FAILED", body: "" })]);
+  });
+
+  it("says in plain words why a message failed", async () => {
+    await db().whatsAppMessage.create({
+      data: { gymId: w.gymA.id, memberId: w.memberA.id, kind: "PAYMENT", dedupeKey: "undeliverable", paramsEnc: "garbage", status: "FAILED", statusReason: "meta", errorCode: 131026, notAfter: new Date(Date.now() + DAY) },
+    });
+    expect(await memberMessages(owner, w.memberA.id)).toEqual([
+      expect.objectContaining({ status: "FAILED", reason: "The number isn't on WhatsApp, or can't receive messages right now." }),
+    ]);
+  });
+
   it("never shows another gym's member", async () => {
     await expect(memberMessages(ownerB, w.memberA.id)).rejects.toThrow(NotFoundError);
   });

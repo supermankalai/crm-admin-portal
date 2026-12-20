@@ -8,7 +8,9 @@ in `packages/shared/src/domain/marketing.ts`.
 
 **Status:** part 1 (leads, free trials, automatic tracking, join page, alerts) built 2026-12-13.
 Part 2 (Meta lead ads, stages sent to Meta, ad spend) built 2026-12-19: see [MARKETING_META.md](MARKETING_META.md).
-Part 3 (automatic WhatsApp/SMS messages) is not built yet.
+Part 3 (automatic WhatsApp messages from the gym's own number) built 2026-12-21: design in
+[superpowers/specs/2026-12-20-whatsapp-messages-design.md](superpowers/specs/2026-12-20-whatsapp-messages-design.md).
+SMS is not planned.
 
 Reviewed screens (sample data): https://claude.ai/artifact/NdSMuvmydB1spKszAY4yQ1 — the
 overview, lead board, lead details, ad builder, automatic messages and join page.
