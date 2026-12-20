@@ -106,6 +106,8 @@ export const joinFormSchema = z.object({
   goal: z.enum(LEAD_GOALS).optional().nullable().transform((v) => v ?? null),
   preferredTime: z.enum(PREFERRED_TIMES).optional().nullable().transform((v) => v ?? null),
   consent: z.boolean().default(false),
+  /** "Send me updates on WhatsApp": carried to the member if they join (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md). */
+  whatsappUpdates: z.boolean().default(false),
   // Honeypot: accepted here so bots get the normal reply; the service drops any submission that fills it.
   website: z.string().max(200).optional().transform((v) => v ?? ""),
   src: optionalText(40),

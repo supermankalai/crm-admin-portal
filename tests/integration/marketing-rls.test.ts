@@ -90,7 +90,7 @@ describe("uniqueness", () => {
 describe("join-page functions", () => {
   const submit = (id: string) =>
     asApp({}, (tx) =>
-      tx.$queryRaw<{ r: string }[]>`SELECT app_join_form_submit(${id}, ${w.gymA.id}, 'Meera', '', 'v1.a.b.c', 'bi-form', 'WEIGHT_LOSS', 'MORNING', true, 'WEBSITE_FORM', NULL) AS r`
+      tx.$queryRaw<{ r: string }[]>`SELECT app_join_form_submit(${id}, ${w.gymA.id}, 'Meera', '', 'v1.a.b.c', 'bi-form', 'WEIGHT_LOSS', 'MORNING', true, 'WEBSITE_FORM', NULL, false) AS r`
     ).then((rows) => rows[0].r);
 
   it("looks up the gym's public fields by slug", async () => {

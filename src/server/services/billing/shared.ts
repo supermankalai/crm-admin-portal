@@ -6,6 +6,7 @@ import type { Tx } from "@/server/db/context";
 import { ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import type { TenantContext } from "@/server/tenant/types";
+import { queuePayment } from "../whatsapp/queue";
 
 export async function nextInvoiceNumber(tx: Tx, ctx: TenantContext): Promise<number> {
   const counter = await tx.gymCounter.update({
@@ -70,5 +71,6 @@ export async function payAtSale(
     select: { id: true },
   });
   await recordAudit(tx, ctx, { action: "payment.record", entityType: "Payment", entityId: payment.id, changes: { amountMinor: amount, method: pay.method, invoiceId: invoice.id } }, meta);
+  await queuePayment(tx, ctx.gym.id, { paymentId: payment.id, memberId: invoice.memberId, amountMinor: amount, currency: ctx.gym.currency, receivedAt: new Date(), timeZone: ctx.gym.timezone });
   return amount;
 }

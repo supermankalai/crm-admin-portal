@@ -55,11 +55,14 @@ export const memberSchema = z.object({
   dateOfBirth: optionalDate,
   healthNotes: optionalText(2000),
   ...memberContactFields,
+  /** The client agreed to WhatsApp messages from the gym. */
+  whatsappOptIn: z.boolean().default(false),
 });
 export type MemberInput = z.infer<typeof memberSchema>;
 export type MemberFormValues = z.input<typeof memberSchema>;
 
-export const memberUpdateSchema = memberSchema.extend({ memberId: z.string().min(1).max(64) });
+// Editing never switches WhatsApp off by leaving the field out: only a value that is sent changes it.
+export const memberUpdateSchema = memberSchema.extend({ memberId: z.string().min(1).max(64), whatsappOptIn: z.boolean().optional() });
 export const memberContactUpdateSchema = z.object({ memberId: z.string().min(1).max(64), ...memberContactFields });
 /** A member updating their own contact details in the app. */
 export const memberContactSelfSchema = z.object(memberContactFields);

@@ -58,7 +58,7 @@ export async function submitJoinForm(slug: string, input: JoinFormInput, meta: R
   const source = sourceFromParam(input.src) ?? "WEBSITE_FORM";
   await withAnonymous((tx) =>
     tx.$queryRaw`SELECT app_join_form_submit(${id}, ${gym.gymId}, ${first}, ${rest.join(" ")}, ${phoneEnc}, ${bi},
-      ${input.goal}, ${input.preferredTime}, ${input.consent}, ${source}, ${input.c})`
+      ${input.goal}, ${input.preferredTime}, ${input.consent}, ${source}, ${input.c}, ${input.whatsappUpdates})`
   );
   return "ok";
 }

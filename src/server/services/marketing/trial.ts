@@ -10,6 +10,7 @@ import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/ten
 import type { TenantContext } from "@/server/tenant/types";
 import { newCheckInCode } from "../members/commands";
 import { memberCrypto, todayFor } from "../members/shared";
+import { optInFromLead } from "../whatsapp/consent";
 import { addActivity, assertMarketing, findLead, leadCrypto, membersWithPhone } from "./shared";
 
 /**
@@ -88,6 +89,8 @@ export async function bookTrial(
     }
 
     if (!memberId) memberId = await createProspect(tx, ctx, lead);
+    // The join page's WhatsApp tick; no welcome while they are only a trial visitor.
+    if (lead.whatsappUpdates) await optInFromLead(tx, memberId);
 
     const gym = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { trialDays: true } });
     const planId = await ensureTrialPlan(tx, ctx.gym.id);

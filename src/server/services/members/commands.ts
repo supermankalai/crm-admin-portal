@@ -11,6 +11,8 @@ import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MemberInput } from "@/lib/validation/members";
 import { linkLeadByPhone } from "../marketing/tracking";
+import { applyConsent } from "../whatsapp/consent";
+import { queueMessage } from "../whatsapp/queue";
 import { assertMemberVisible, isUniqueViolation, memberCrypto, visibilityWhere, type EmergencyContact } from "./shared";
 
 const EMAIL_TAKEN = "A member with this email already exists in this gym.";
@@ -25,7 +27,7 @@ export function emergencyOrNull(c: EmergencyContact | undefined): EmergencyConta
   return c && c.name && c.phone ? c : null;
 }
 
-export async function createMember(ctx: TenantContext, input: MemberInput, meta: RequestMeta) {
+export async function createMember(ctx: TenantContext, input: Omit<MemberInput, "whatsappOptIn"> & { whatsappOptIn?: boolean }, meta: RequestMeta) {
   assertCan(ctx, "members.create");
   const id = createId();
   const crypto = memberCrypto(ctx.gym.id, id);
@@ -56,10 +58,14 @@ export async function createMember(ctx: TenantContext, input: MemberInput, meta:
           emergencyContactEnc: crypto.encEmergency(emergencyOrNull(input.emergencyContact)),
           healthNotesEnc: crypto.enc("healthNotes", input.healthNotes),
           checkInCode: newCheckInCode(),
+          ...(input.whatsappOptIn
+            ? { whatsappOptIn: true, whatsappOptInAt: new Date(), whatsappOptInById: ctx.staffId ?? null, whatsappOptInSource: "STAFF" as const }
+            : {}),
         },
         select: { id: true },
       });
       await linkLeadByPhone(tx, ctx, id, phoneBlindIndex(ctx.gym.id, input.phone));
+      await queueMessage(tx, ctx.gym.id, { memberId: id, kind: "WELCOME", dedupeKey: `welcome:${id}`, values: {} });
       await recordAudit(tx, ctx, { action: "member.create", entityType: "Member", entityId: id, changes: { memberNumber: counter.value } }, meta);
       return { id, memberNumber: counter.value };
     });
@@ -78,13 +84,15 @@ const CONTACT_FIELDS = ["email", "phone", "address", "emergencyContact"] as cons
 export async function updateMember(
   ctx: TenantContext,
   memberId: string,
-  input: Partial<MemberInput>,
+  fullInput: Partial<MemberInput>,
   meta: RequestMeta
 ) {
+  // WhatsApp agreement is not a personal field: it has its own rules (applyConsent).
+  const { whatsappOptIn, ...input } = fullInput;
   const fullEdit = ctx.permissions.has("members.edit");
   if (!fullEdit) {
     assertCan(ctx, "members.editContact");
-    const extra = Object.keys(input).filter((k) => !(CONTACT_FIELDS as readonly string[]).includes(k));
+    const extra = Object.keys(fullInput).filter((k) => !(CONTACT_FIELDS as readonly string[]).includes(k));
     if (extra.length) throw new ForbiddenError("Your role can only change contact details.");
   }
   const crypto = memberCrypto(ctx.gym.id, memberId);
@@ -104,11 +112,14 @@ export async function updateMember(
         emergencyContact: JSON.stringify(crypto.decEmergency(current.emergencyContactEnc)),
       };
       const after = { ...before, ...input, emergencyContact: input.emergencyContact !== undefined ? JSON.stringify(emergencyOrNull(input.emergencyContact)) : before.emergencyContact };
-      const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => input[k as keyof MemberInput] !== undefined && after[k] !== before[k]);
+      const personal = (Object.keys(before) as (keyof typeof before)[]).filter((k) => input[k] !== undefined && after[k] !== before[k]);
+      const consentChanged = whatsappOptIn !== undefined && whatsappOptIn !== (current.whatsappOptIn && !current.whatsappOptOutAt);
+      if (consentChanged) await applyConsent(tx, ctx.gym.id, memberId, whatsappOptIn, ctx.staffId ?? null);
+      const changed: string[] = consentChanged ? [...personal, "whatsappOptIn"] : personal;
       if (!changed.length) return { changed: [] as string[] };
 
       const data: Record<string, unknown> = {};
-      for (const field of changed) {
+      for (const field of personal) {
         if (field === "firstName" || field === "lastName" || field === "email") data[field] = input[field];
         else if (field === "phone") {
           data.phoneEnc = crypto.enc("phone", input.phone ?? null);
@@ -116,7 +127,7 @@ export async function updateMember(
         } else if (field === "emergencyContact") data.emergencyContactEnc = crypto.encEmergency(emergencyOrNull(input.emergencyContact));
         else data[`${field}Enc`] = crypto.enc(field, (input[field] as string | null | undefined) ?? null);
       }
-      await tx.member.update({ where: { id: memberId }, data, select: { id: true } });
+      if (Object.keys(data).length) await tx.member.update({ where: { id: memberId }, data, select: { id: true } });
       if (changed.includes("phone")) await linkLeadByPhone(tx, ctx, memberId, (data.phoneBlindIndex as string | null) ?? null);
       // Field names only — never the old or new personal values.
       await recordAudit(tx, ctx, { action: "member.update", entityType: "Member", entityId: memberId, changes: { fields: changed } }, meta);

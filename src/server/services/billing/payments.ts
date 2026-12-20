@@ -12,6 +12,7 @@ import { todayFor } from "../members/shared";
 import { billingRule, mapRefundGuard } from "./shared";
 import { cancelPurchaseOfInvoice } from "../pt/packages";
 import { onInvoiceVoided } from "../marketing/tracking";
+import { cancelQueued, queuePayment, reminderKeys } from "../whatsapp/queue";
 
 /** Record a payment against an open invoice. The invoice row is locked, so concurrent payments can't overpay. */
 export async function recordPayment(
@@ -49,6 +50,7 @@ export async function recordPayment(
       select: { id: true },
     });
     await recordAudit(tx, ctx, { action: "payment.record", entityType: "Payment", entityId: payment.id, changes: { amountMinor: input.amount, method: input.method, invoiceId: invoice.id, invoicePaid: applied.fullyPaid } }, meta);
+    await queuePayment(tx, ctx.gym.id, { paymentId: payment.id, memberId: invoice.memberId, amountMinor: input.amount, currency: invoice.currency, receivedAt: new Date(), timeZone: ctx.gym.timezone });
     return { paymentId: payment.id, ...applied };
   });
 }
@@ -100,6 +102,9 @@ export async function refundPayment(
           cancelledMembershipId = m.id;
         }
       }
+      // WhatsApp: a "payment received" still waiting is wrong once the money went back in full.
+      if (refunded + input.amount >= payment.amountMinor) await cancelQueued(tx, ctx.gym.id, { dedupePrefix: `payment:${payment.id}` }, "refunded");
+      if (cancelledMembershipId) await cancelQueued(tx, ctx.gym.id, { dedupePrefix: reminderKeys(cancelledMembershipId) }, "cancelled");
       // A refunded PT package is cancelled the same way ("cancel what it paid for").
       const cancelledPackage = input.cancelMembership && payment.invoice ? await cancelPurchaseOfInvoice(tx, ctx, payment.invoice.id, `Refunded: ${input.reason}`, meta) : null;
       await recordAudit(tx, ctx, { action: "payment.refund", entityType: "Payment", entityId: payment.id, changes: { refundId: refund.id, amountMinor: input.amount, status: outcome.status, cancelledMembershipId, cancelledPtPackageId: cancelledPackage?.purchaseId ?? null } }, meta);
@@ -127,7 +132,10 @@ export async function voidInvoice(ctx: TenantContext, invoiceId: string, reason:
         select: { id: true },
       });
     }
-    if (isMembershipSale) await onInvoiceVoided(tx, ctx, invoiceId);
+    if (isMembershipSale) {
+      await onInvoiceVoided(tx, ctx, invoiceId);
+      await cancelQueued(tx, ctx.gym.id, { dedupePrefix: reminderKeys(invoice.membershipId!) }, "voided");
+    }
     const cancelledPackage = await cancelPurchaseOfInvoice(tx, ctx, invoiceId, `Invoice voided: ${reason}`, meta);
     await recordAudit(tx, ctx, { action: "invoice.void", entityType: "Invoice", entityId: invoiceId, changes: { reason, cancelledMembership: isMembershipSale ? invoice.membershipId : null, cancelledPtPackage: cancelledPackage?.purchaseId ?? null } }, meta);
   });

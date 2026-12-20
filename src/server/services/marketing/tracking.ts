@@ -5,6 +5,8 @@ import { formatMoney } from "@/domain/money";
 import type { Tx } from "@/server/db/context";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor } from "../members/shared";
+import { optInFromLead } from "../whatsapp/consent";
+import { cancelQueued, queueMessage } from "../whatsapp/queue";
 import { addActivity, OPEN } from "./shared";
 
 /** A current or upcoming paid (non-trial) membership: they're already a member, so not a new join. */
@@ -87,6 +89,13 @@ export async function onMembershipSold(
 ): Promise<void> {
   if (sale.planType === "TRIAL") return;
   const flipped = await tx.member.updateMany({ where: { id: sale.memberId, prospect: true }, data: { prospect: false } });
+  // WhatsApp: reminders about an earlier membership are moot once the next one is sold.
+  await cancelQueued(tx, ctx.gym.id, { memberId: sale.memberId, kinds: ["EXPIRING", "EXPIRED"] }, "renewed");
+  if (flipped.count > 0) {
+    // A trial visitor became a member: their join-page WhatsApp tick carries over, then the welcome.
+    if (await tx.lead.findFirst({ where: { memberId: sale.memberId, whatsappUpdates: true }, select: { id: true } })) await optInFromLead(tx, sale.memberId);
+    await queueMessage(tx, ctx.gym.id, { memberId: sale.memberId, kind: "WELCOME", dedupeKey: `welcome:${sale.memberId}`, values: {} });
+  }
   // A renewal by someone who is already a member isn't a new join.
   if (await hasPaidMembership(tx, sale.memberId, todayFor(ctx), sale.membershipId)) return;
   const lead = await openLeadFor(tx, ctx, sale.memberId);
