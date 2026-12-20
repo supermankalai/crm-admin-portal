@@ -55,6 +55,6 @@ export const config = {
     // Prefetches go through the proxy too: it must always overwrite x-pathname (used by the
     // support-access audit), or a client could supply its own. /iclock is biometric devices
     // (plain-text protocol, no pages).
-    "/((?!api|iclock|_next/static|_next/image|favicon.ico|icon.svg).*)",
+    "/((?!api|iclock|_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|brand/).*)",
   ],
 };

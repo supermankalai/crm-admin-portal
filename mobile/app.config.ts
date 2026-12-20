@@ -51,7 +51,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "fitcrm",
   userInterfaceStyle: "automatic",
   ios: {
-    icon: "./assets/expo.icon",
     bundleIdentifier: `com.kangagympilot.member${suffix}`,
     supportsTablet: true,
     infoPlist: {
@@ -63,7 +62,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: androidPackage,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     adaptiveIcon: {
-      backgroundColor: "#FFF4ED",
+      backgroundColor: "#0b1220",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
@@ -77,7 +76,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { output: "static", favicon: "./assets/images/favicon.png" },
   plugins: [
     "expo-router",
-    ["expo-splash-screen", { backgroundColor: "#ea580c", image: "./assets/images/splash-icon.png", imageWidth: 76 }],
+    ["expo-splash-screen", { backgroundColor: "#0b1220", image: "./assets/images/splash-icon.png", imageWidth: 200 }],
     ["expo-secure-store", { configureAndroidBackup: true, faceIDPermission: "Allow $(PRODUCT_NAME) to use Face ID to unlock the app." }],
     // Camera for scanning members' QR codes at the front desk, and camera and microphone for live
     // sessions (video calls, never recorded). Every plugin that touches these permissions gets the

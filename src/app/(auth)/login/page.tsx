@@ -1,8 +1,8 @@
+import { BrandMark } from "@/components/layout/brand-mark";
 import { PoweredBy } from "@/components/layout/powered-by";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Dumbbell } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { getSessionUser } from "@/server/auth/session";
@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="grid min-h-svh lg:grid-cols-2">
       <section className="relative hidden flex-col justify-between bg-zinc-950 p-10 text-white lg:flex">
         <div className="flex items-center gap-2 text-lg font-semibold">
-          <Dumbbell className="size-6 text-orange-500" aria-hidden /> GymPilot
+          <BrandMark className="size-9" /> GymPilot
         </div>
         <div className="space-y-3">
           <h2 className="text-3xl font-bold">Run every gym from one secure platform.</h2>
@@ -42,7 +42,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Card className="w-full max-w-sm">
           <CardHeader>
             <div className="mb-2 flex items-center gap-2 font-semibold lg:hidden">
-              <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
+              <BrandMark /> GymPilot
             </div>
             <CardTitle>
               <h1 className="text-2xl">Sign in</h1>

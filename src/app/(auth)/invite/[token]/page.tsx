@@ -1,6 +1,6 @@
+import { BrandMark } from "@/components/layout/brand-mark";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Dumbbell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS, type GymRole } from "@/domain/permissions";
@@ -59,7 +59,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-6 p-6">
       <Link href="/" className="flex items-center gap-2 font-semibold">
-        <Dumbbell className="size-5 text-primary" aria-hidden /> GymPilot
+        <BrandMark /> GymPilot
       </Link>
       <Card>
         <CardHeader>

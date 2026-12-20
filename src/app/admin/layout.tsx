@@ -1,6 +1,6 @@
+import { BrandMark } from "@/components/layout/brand-mark";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { requirePlatformAdmin } from "@/server/platform/guard";
@@ -18,9 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 md:px-6">
           <Link href="/admin" className="flex items-center gap-2 font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-              <ShieldCheck className="size-4" aria-hidden />
-            </span>
+            <BrandMark className="size-8" />
             <span className="hidden sm:inline">GymPilot Platform</span>
           </Link>
           <div className="flex-1" />
