@@ -17,4 +17,5 @@ process.env.LIVEKIT_API_SECRET = "test-secret-for-live-sessions-0001";
 process.env.META_APP_ID = "1000000000001";
 process.env.META_APP_SECRET = "test-meta-app-secret-000000000001";
 process.env.META_LOGIN_CONFIG_ID = "2000000000002";
+process.env.META_WA_CONFIG_ID = "3000000000003";
 process.env.META_WEBHOOK_VERIFY_TOKEN = "test-meta-verify-token-0001";

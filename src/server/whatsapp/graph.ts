@@ -1,6 +1,6 @@
 import "server-only";
 import { toDateString, type DateString } from "@/domain/dates";
-import { toMetaBody } from "@/domain/whatsapp";
+import { fromMetaBody, toMetaBody } from "@/domain/whatsapp";
 import { logger } from "@/server/logger";
 import { whatsappConfig, type WhatsAppConfig } from "@/server/meta/config";
 
@@ -12,7 +12,7 @@ import { whatsappConfig, type WhatsAppConfig } from "@/server/meta/config";
  */
 
 export type WaPhoneInfo = { displayPhone: string; verifiedName: string; quality: string | null; nameStatus: string | null; limitTier: string | null };
-export type WaTemplateInfo = { id: string; name: string; status: string; category: string; rejectedReason: string | null };
+export type WaTemplateInfo = { id: string; name: string; status: string; category: string; rejectedReason: string | null; body: string | null };
 export type WaPricingRow = { date: DateString; category: string; volume: number; cost: number };
 
 export interface WhatsAppGraph {
@@ -152,15 +152,15 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
       return { id: r.id, status: r.status ?? "PENDING", category: r.category ?? "UTILITY" };
     },
     async getTemplates(wabaId, token, names) {
-      const rows = await list<{ id: string; name: string; status: string; category: string; rejected_reason?: string }>(`/${id(wabaId)}/message_templates`, token, {
-        fields: "id,name,status,category,rejected_reason",
+      const rows = await list<{ id: string; name: string; status: string; category: string; rejected_reason?: string; components?: { type: string; text?: string }[] }>(`/${id(wabaId)}/message_templates`, token, {
+        fields: "id,name,status,category,rejected_reason,components",
         name: "gp_",
         limit: "100",
       });
       const wanted = new Set(names);
       return rows
         .filter((t) => t.name.startsWith("gp_") && (!wanted.size || wanted.has(t.name)))
-        .map((t) => ({ id: t.id, name: t.name, status: t.status, category: t.category, rejectedReason: t.rejected_reason && t.rejected_reason !== "NONE" ? t.rejected_reason : null }));
+        .map((t) => ({ id: t.id, name: t.name, status: t.status, category: t.category, rejectedReason: t.rejected_reason && t.rejected_reason !== "NONE" ? t.rejected_reason : null, body: fromMetaBody(t.components?.find((c) => c.type === "BODY")?.text ?? null) }));
     },
     async deleteTemplate(wabaId, token, name, templateId) {
       await call("DELETE", `${base}/${id(wabaId)}/message_templates`, { token, query: { name, hsm_id: id(templateId) } });

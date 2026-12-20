@@ -46,6 +46,7 @@ export default defineConfig({
       META_APP_ID: "1000000000001",
       META_APP_SECRET: "test-meta-app-secret-000000000001",
       META_LOGIN_CONFIG_ID: "2000000000002",
+      META_WA_CONFIG_ID: "3000000000003",
       META_WEBHOOK_VERIFY_TOKEN: "test-meta-verify-token-0001",
     },
   },

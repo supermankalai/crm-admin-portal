@@ -11,6 +11,7 @@ import {
   renderBody,
   templateName,
   toMetaBody,
+  fromMetaBody,
   waRetryAt,
 } from "@/domain/whatsapp";
 import { EnvValidationError, parseEnv } from "@/server/env";
@@ -23,6 +24,11 @@ describe("wording", () => {
     expect(body).toContain("{{amount}}");
     expect(body).toContain("{{paid_on}}");
     expect(body).not.toMatch(/(^|[^{])\{amount\}/);
+  });
+
+  it("reads Meta's {{x}} wording back as {x}", () => {
+    expect(fromMetaBody(toMetaBody(WA_DEFAULT_BODY.PAYMENT))).toBe(WA_DEFAULT_BODY.PAYMENT);
+    expect(fromMetaBody(null)).toBeNull();
   });
 
   it("allows only the kind's placeholders", () => {

@@ -57,6 +57,11 @@ export function toMetaBody(body: string): string {
   return body.replace(PLACEHOLDER, "{{$1}}");
 }
 
+/** Meta's `{{name}}` form back to GymPilot's `{name}`; null when Meta returned no body. */
+export function fromMetaBody(body: string | null): string | null {
+  return body == null ? null : body.replace(/\{\{([a-z_]+)\}\}/g, "{$1}");
+}
+
 export function checkBody(kind: WaKind, body: string): { errors: string[]; offerWarning: boolean } {
   const errors: string[] = [];
   const text = body.trim();

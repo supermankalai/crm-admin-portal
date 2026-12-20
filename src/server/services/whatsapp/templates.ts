@@ -1,0 +1,232 @@
+import "server-only";
+import { WA_DEFAULT_BODY, WA_KINDS, WA_SAMPLE_VALUES, checkBody, templateName, type WaKind } from "@/domain/whatsapp";
+import type { WaTemplateInput } from "@/lib/validation/whatsapp";
+import { recordAudit } from "@/server/audit/tenant-audit";
+import type { Tx } from "@/server/db/context";
+import type { OwnerClient } from "@/server/db/owner";
+import { AppError, ValidationError } from "@/server/errors";
+import { logger } from "@/server/logger";
+import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
+import { assertCan, assertWritable, inTenant } from "@/server/tenant/guards";
+import type { TenantContext } from "@/server/tenant/types";
+import { assertWhatsApp, requireConnection, waAlert, whatsappCrypto, type WaConn, type WaRunner } from "./shared";
+
+/**
+ * The four messages' wording (design: "Messages and wording"). Each change is a NEW Meta template
+ * (gp_<kind>_<n>), so the approved (live) wording keeps sending until Meta approves the new one;
+ * then the new one goes live and the old template is deleted. One version waits at a time.
+ */
+
+const POLL_EVERY_MS = 10 * 60_000;
+
+const versionOf = (name: string | null | undefined): number => Number(/_(\d+)$/.exec(name ?? "")?.[1] ?? 0);
+const kindOf = (name: string): WaKind | null => {
+  const m = /^gp_(welcome|expiring|expired|payment)_\d+$/.exec(name);
+  return m ? (m[1].toUpperCase() as WaKind) : null;
+};
+
+export async function ensureTemplateRows(tx: Tx, gymId: string): Promise<void> {
+  await tx.whatsAppTemplate.createMany({ data: WA_KINDS.map((kind) => ({ gymId, kind })), skipDuplicates: true });
+}
+
+/**
+ * At connect: every message gets a live or waiting version. GymPilot templates already approved in
+ * the account (a reconnect) are adopted; the rest are submitted with the default wording.
+ */
+export async function submitDefaultTemplates(run: WaRunner, graph: WhatsAppGraph, conn: WaConn): Promise<void> {
+  await run((tx) => ensureTemplateRows(tx, conn.gymId));
+  const rows = await run((tx) => tx.whatsAppTemplate.findMany({ where: { gymId: conn.gymId } }));
+  const existing = await graph.getTemplates(conn.wabaId, conn.token, []);
+  for (const row of rows) {
+    if (row.liveName || (row.pendingName && row.pendingStatus === "PENDING")) continue;
+    const mine = existing.filter((t) => kindOf(t.name) === row.kind).sort((a, b) => versionOf(b.name) - versionOf(a.name));
+    const approved = mine.find((t) => t.status === "APPROVED");
+    const waiting = mine.find((t) => t.status === "PENDING" && versionOf(t.name) > versionOf(approved?.name));
+    if (approved || waiting) {
+      // Adopt what Meta already has, with Meta's own wording (ours only if Meta returned none).
+      await run((tx) =>
+        tx.whatsAppTemplate.update({
+          where: { gymId_kind: { gymId: conn.gymId, kind: row.kind } },
+          data: {
+            ...(approved ? { liveName: approved.name, liveId: approved.id, liveCategory: approved.category, liveVersion: versionOf(approved.name), liveBlocked: false, liveBody: approved.body ?? row.liveBody ?? WA_DEFAULT_BODY[row.kind] } : {}),
+            ...(waiting ? { pendingName: waiting.name, pendingId: waiting.id, pendingBody: waiting.body ?? row.pendingBody ?? WA_DEFAULT_BODY[row.kind], pendingStatus: "PENDING", submittedAt: new Date() } : {}),
+          },
+        })
+      );
+      continue;
+    }
+    const next = Math.max(versionOf(row.liveName), versionOf(row.pendingName), ...mine.map((t) => versionOf(t.name))) + 1;
+    await submitVersion(run, graph, conn, row.kind, WA_DEFAULT_BODY[row.kind], next);
+  }
+}
+
+async function submitVersion(run: WaRunner, graph: WhatsAppGraph, conn: WaConn, kind: WaKind, body: string, version: number): Promise<void> {
+  const name = templateName(kind, version);
+  let created: { id: string };
+  try {
+    created = await graph.createTemplate(conn.wabaId, conn.token, { name, body, examples: WA_SAMPLE_VALUES });
+  } catch (error) {
+    if (error instanceof WhatsAppApiError) throw new AppError(`Meta didn't accept the wording: ${error.message}`, "wa_template", 502);
+    throw error;
+  }
+  await run((tx) =>
+    tx.whatsAppTemplate.update({
+      where: { gymId_kind: { gymId: conn.gymId, kind } },
+      data: { pendingName: name, pendingId: created.id, pendingBody: body, pendingStatus: "PENDING", rejectReason: null, submittedAt: new Date() },
+    })
+  );
+}
+
+/** The owner switches a message, sets "days before", or changes its wording (a new version for Meta). */
+export async function saveTemplate(ctx: TenantContext, graph: WhatsAppGraph, input: WaTemplateInput): Promise<{ submitted: boolean; offerWarning: boolean }> {
+  assertCan(ctx, "marketing.manage");
+  assertWhatsApp(ctx);
+  assertWritable(ctx);
+  const run: WaRunner = (fn) => inTenant(ctx, fn);
+  const { conn, row } = await run(async (tx) => {
+    const conn = await requireConnection(tx, ctx.gym.id);
+    await ensureTemplateRows(tx, ctx.gym.id);
+    const row = await tx.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: ctx.gym.id, kind: input.kind } } });
+    return { conn, row };
+  });
+  const body = input.body.trim();
+  const current = (row.pendingStatus === "PENDING" ? row.pendingBody : null) ?? row.liveBody ?? row.pendingBody ?? WA_DEFAULT_BODY[input.kind];
+  const changed = body !== current.trim();
+  const check = checkBody(input.kind, body);
+  if (changed) {
+    if (check.errors.length) throw new ValidationError(check.errors[0], { body: check.errors });
+    if (row.pendingStatus === "PENDING") throw new ValidationError("Wait for Meta to review the previous change.", { body: ["Waiting for Meta"] });
+  }
+
+  await run(async (tx) => {
+    await tx.whatsAppTemplate.update({
+      where: { gymId_kind: { gymId: ctx.gym.id, kind: input.kind } },
+      data: { enabled: input.enabled, ...(input.kind === "EXPIRING" && input.daysBefore ? { daysBefore: input.daysBefore } : {}) },
+    });
+    if (!input.enabled) {
+      await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, kind: input.kind, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "switched_off" } });
+    }
+    await recordAudit(tx, ctx, { action: "whatsapp.template_saved", entityType: "WhatsAppTemplate", entityId: input.kind, changes: { kind: input.kind, enabled: input.enabled, daysBefore: input.daysBefore ?? null, changed } });
+  });
+
+  if (changed) {
+    const next = Math.max(row.liveVersion, versionOf(row.liveName), versionOf(row.pendingName)) + 1;
+    await submitVersion(run, graph, conn, input.kind, body, next);
+  }
+  return { submitted: changed, offerWarning: check.offerWarning };
+}
+
+export type TemplateUpdate = { name: string; status: string; category: string | null; rejectedReason: string | null };
+
+/** Meta's verdict on one of the gym's templates (webhook or poll). */
+export async function applyTemplateStatus(run: WaRunner, graph: WhatsAppGraph, conn: WaConn, update: TemplateUpdate): Promise<"live" | "rejected" | "blocked" | "unblocked" | "none"> {
+  const kind = kindOf(update.name);
+  if (!kind) return "none";
+  const status = update.status.toUpperCase();
+  const where = { gymId_kind: { gymId: conn.gymId, kind } };
+  const outcome = await run(async (tx): Promise<{ result: "live" | "rejected" | "blocked" | "unblocked" | "none"; retire?: { name: string; id: string } }> => {
+    const row = await tx.whatsAppTemplate.findUnique({ where });
+    if (!row) return { result: "none" };
+    if (row.pendingName === update.name) {
+      if (status === "APPROVED") {
+        await tx.whatsAppTemplate.update({
+          where,
+          data: {
+            liveName: row.pendingName,
+            liveId: row.pendingId,
+            liveBody: row.pendingBody,
+            liveCategory: update.category ?? row.liveCategory ?? "UTILITY",
+            liveVersion: versionOf(row.pendingName),
+            liveBlocked: false,
+            pendingName: null,
+            pendingId: null,
+            pendingBody: null,
+            pendingStatus: null,
+            rejectReason: null,
+            submittedAt: null,
+          },
+        });
+        return { result: "live", retire: row.liveName && row.liveId && row.liveName !== row.pendingName ? { name: row.liveName, id: row.liveId } : undefined };
+      }
+      if (status === "REJECTED" && row.pendingStatus !== "REJECTED") {
+        await tx.whatsAppTemplate.update({ where, data: { pendingStatus: "REJECTED", rejectReason: (update.rejectedReason ?? "Meta didn't give a reason.").slice(0, 300) } });
+        const c = await tx.whatsAppConnection.findUnique({ where: { gymId: conn.gymId }, select: { id: true } });
+        await waAlert(tx, conn.gymId, "rejected", update.name, c?.id ?? null);
+        return { result: "rejected" };
+      }
+      return { result: "none" };
+    }
+    if (row.liveName === update.name) {
+      const blocked = status === "PAUSED" || status === "DISABLED" || status === "PENDING_DELETION" || status === "DELETED";
+      const data = { liveBlocked: blocked, ...(update.category ? { liveCategory: update.category } : {}) };
+      await tx.whatsAppTemplate.update({ where, data });
+      if (blocked !== row.liveBlocked) return { result: blocked ? "blocked" : "unblocked" };
+    }
+    return { result: "none" };
+  });
+  if (outcome.retire) {
+    await graph.deleteTemplate(conn.wabaId, conn.token, outcome.retire.name, outcome.retire.id).catch((error: unknown) => logger.warn("whatsapp template delete failed", { gymId: conn.gymId, error }));
+  }
+  return outcome.result;
+}
+
+/** Ask Meta about waiting versions (and blocked live ones) — webhooks don't reach an unpublished app. */
+export async function pollPendingTemplates(db: OwnerClient, graph: WhatsAppGraph, now = new Date()): Promise<number> {
+  const conns = await db.whatsAppConnection.findMany({
+    where: { status: { not: "DISCONNECTED" }, tokenEnc: { not: null }, OR: [{ lastTemplatePollAt: null }, { lastTemplatePollAt: { lt: new Date(now.getTime() - POLL_EVERY_MS) } }] },
+    select: { id: true, gymId: true, wabaId: true, tokenEnc: true },
+  });
+  let changed = 0;
+  for (const c of conns) {
+    const rows = await db.whatsAppTemplate.findMany({ where: { gymId: c.gymId, OR: [{ pendingStatus: "PENDING" }, { liveBlocked: true }] }, select: { pendingName: true, pendingStatus: true, liveName: true, liveBlocked: true } });
+    const names = rows.flatMap((r) => [r.pendingStatus === "PENDING" ? r.pendingName : null, r.liveBlocked ? r.liveName : null]).filter((n): n is string => !!n);
+    if (!names.length) continue;
+    const token = whatsappCrypto(c.gymId, c.id).decToken(c.tokenEnc);
+    if (!token) continue;
+    const conn = { gymId: c.gymId, wabaId: c.wabaId, token };
+    try {
+      const found = await graph.getTemplates(c.wabaId, token, names);
+      for (const t of found) {
+        const r = await applyTemplateStatus((fn) => fn(db), graph, conn, { name: t.name, status: t.status, category: t.category, rejectedReason: t.rejectedReason });
+        if (r !== "none") changed++;
+      }
+      await db.whatsAppConnection.update({ where: { id: c.id }, data: { lastTemplatePollAt: now } });
+    } catch (error) {
+      logger.warn("whatsapp template poll failed", { gymId: c.gymId, error });
+    }
+  }
+  return changed;
+}
+
+export type TemplateView = {
+  kind: WaKind;
+  enabled: boolean;
+  daysBefore: number;
+  liveBody: string | null;
+  liveCategory: string | null;
+  pending: { body: string; status: "PENDING" | "REJECTED"; rejectReason: string | null } | null;
+  /** An approved, unblocked version exists, so the message can go out. */
+  available: boolean;
+  offerWarning: boolean;
+};
+
+export async function templateList(ctx: TenantContext): Promise<TemplateView[]> {
+  assertCan(ctx, "leads.view");
+  const rows = await inTenant(ctx, (tx) => tx.whatsAppTemplate.findMany({ where: { gymId: ctx.gym.id } }));
+  const byKind = new Map(rows.map((r) => [r.kind, r]));
+  return WA_KINDS.map((kind) => {
+    const r = byKind.get(kind);
+    const pending = r?.pendingName && r.pendingBody && (r.pendingStatus === "PENDING" || r.pendingStatus === "REJECTED") ? { body: r.pendingBody, status: r.pendingStatus, rejectReason: r.rejectReason } : null;
+    const shown = pending?.body ?? r?.liveBody ?? WA_DEFAULT_BODY[kind];
+    return {
+      kind,
+      enabled: r?.enabled ?? false,
+      daysBefore: r?.daysBefore ?? 3,
+      liveBody: r?.liveBody ?? null,
+      liveCategory: r?.liveCategory ?? null,
+      pending,
+      available: !!r?.liveName && !r.liveBlocked,
+      offerWarning: checkBody(kind, shown).offerWarning,
+    };
+  });
+}

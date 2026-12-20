@@ -87,7 +87,7 @@ export class FakeWhatsAppGraph implements WhatsAppGraph {
     const wanted = new Set(names);
     return [...this.templates.values()]
       .filter((t) => t.wabaId === wabaId && (!wanted.size || wanted.has(t.name)))
-      .map(({ id, name, status, category, rejectedReason }) => ({ id, name, status, category, rejectedReason }));
+      .map(({ id, name, status, category, rejectedReason, body }) => ({ id, name, status, category, rejectedReason, body }));
   }
   async deleteTemplate(_wabaId: string, _token: string, name: string) {
     this.check("deleteTemplate");
