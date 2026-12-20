@@ -219,16 +219,21 @@ From your admin account (`exit` the fitcrm shell first):
 sudo apt -y install nginx certbot
 sudo rm -f /etc/nginx/sites-enabled/default
 
-# The certificate. Nginx is stopped for a few seconds while certbot answers Let's Encrypt.
-sudo certbot certonly --standalone -d gym.apms.ai --agree-tos -m you@apms.ai -n \
-  --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"
+# The certificate, by webroot: Nginx keeps running, so other sites on the server stay up.
+# A temporary port-80 site answers Let's Encrypt's check.
+sudo mkdir -p /var/www/letsencrypt
+printf 'server {\n listen 80;\n server_name gym.apms.ai;\n location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }\n}\n' | sudo tee /etc/nginx/sites-enabled/fitcrm-acme >/dev/null
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d gym.apms.ai --agree-tos -m you@apms.ai -n
+sudo rm /etc/nginx/sites-enabled/fitcrm-acme
 
 sudo sed "s/gym.example.com/gym.apms.ai/g" /srv/fitcrm/app/deploy/nginx/fitcrm.conf | sudo tee /etc/nginx/sites-available/fitcrm >/dev/null
 sudo ln -sf /etc/nginx/sites-available/fitcrm /etc/nginx/sites-enabled/fitcrm
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-The certificate renews itself; the same hooks stop Nginx briefly at each renewal. To test the
+The certificate renews itself through the same webroot (the site config keeps the
+`/.well-known/acme-challenge/` location), without stopping Nginx. To test the
 renewal: `sudo certbot renew --dry-run`.
 
 ## 9. Check it works
