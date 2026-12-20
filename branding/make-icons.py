@@ -74,7 +74,7 @@ icon.convert("RGB").save(ROOT / "branding/gympilot-app-icon-1024.jpg", quality=9
 # Website. Small sizes zoom in a little so the emblem stays legible.
 save(emblem(512, 0.86, background=True), "src/app/icon.png", rgb=True)
 save(emblem(180, 0.86, background=True), "src/app/apple-icon.png", rgb=True)
-emblem(256, 0.92, background=True).convert("RGB").save(ROOT / "src/app/favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
+emblem(256, 0.92, background=True).convert("RGBA").save(ROOT / "src/app/favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
 print("wrote src/app/favicon.ico")
 save(emblem(256, 0.80, background=True), "public/brand/gympilot-icon-256.png", rgb=True)
 
