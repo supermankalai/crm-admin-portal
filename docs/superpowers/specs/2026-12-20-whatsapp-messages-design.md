@@ -213,7 +213,7 @@ whatsapp/support/error-codes (developers.facebook.com/documentation/business-mes
   note when they replied STOP. Staff can switch it back on only if the client asks.
 
 ### Permissions and plans
-- WhatsApp page: `marketing.view` to see, `marketing.manage` to connect, switch, edit wording.
+- WhatsApp page: `leads.view` to see (as the Meta ads tab), `marketing.manage` to connect, switch, edit wording.
 - Consent tick: `members.edit`; bulk consent: `marketing.manage`. Member's message list: `members.view`.
 - Only gyms whose plan includes marketing (existing `assertMarketing`).
 - Support-access sessions are read-only, as elsewhere.
