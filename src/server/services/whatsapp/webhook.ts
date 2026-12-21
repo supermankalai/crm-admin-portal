@@ -42,8 +42,10 @@ export async function storeWhatsAppWebhook(rawBody: string, signature: string | 
   let stored = 0;
   for (const c of changes.slice(0, MAX_CHANGES)) {
     const phone = c.value.metadata?.phone_number_id ? String(c.value.metadata.phone_number_id) : null;
+    const value = keepOnlyNeeded(c.field, c.value);
+    if (!value) continue;
     const [row] = await withAnonymous((tx) =>
-      tx.$queryRaw<{ id: string | null }[]>`SELECT app_wa_webhook_store(${phone}, ${c.waba}, ${c.field}, ${JSON.stringify(c.value)}::jsonb) AS id`
+      tx.$queryRaw<{ id: string | null }[]>`SELECT app_wa_webhook_store(${phone}, ${c.waba}, ${c.field}, ${JSON.stringify(value)}::jsonb) AS id`
     );
     if (row?.id) stored++;
   }
@@ -51,7 +53,24 @@ export async function storeWhatsAppWebhook(rawBody: string, signature: string | 
 }
 
 type StatusUpdate = { id?: string; status?: string; timestamp?: string; errors?: { code?: number; title?: string; message?: string }[] };
-type Incoming = { from?: string; type?: string; text?: { body?: string }; button?: { text?: string } };
+type Incoming = { from?: string; type?: string; text?: { body?: string }; button?: { text?: string }; stop?: boolean };
+
+/**
+ * What is stored of a "messages" change: delivery statuses without the client's number, and STOP
+ * replies with the sender's number only. Chat text, names and other replies are never kept (null:
+ * nothing to store). Other fields carry no client data and are kept as sent.
+ */
+function keepOnlyNeeded(field: string | null, value: Record<string, unknown>): Record<string, unknown> | null {
+  if (field !== "messages") return value;
+  const statuses = ((value.statuses ?? []) as StatusUpdate[]).map((s) => ({
+    id: s.id,
+    status: s.status,
+    timestamp: s.timestamp,
+    errors: (s.errors ?? []).map((e) => ({ code: e.code, title: e.title })),
+  }));
+  const stops = ((value.messages ?? []) as Incoming[]).filter((m) => m.from && isStopWord(m.text?.body ?? m.button?.text ?? "")).map((m) => ({ from: m.from, stop: true }));
+  return statuses.length || stops.length ? { statuses, messages: stops } : null;
+}
 
 /** Apply stored webhook changes, oldest first. Returns how many were handled. */
 export async function processWebhookEvents(db: OwnerClient, graph: WhatsAppGraph | null, now = new Date()): Promise<number> {
@@ -60,7 +79,8 @@ export async function processWebhookEvents(db: OwnerClient, graph: WhatsAppGraph
   for (const e of events) {
     try {
       await applyEvent(db, graph, e.gymId, e.field, (e.payload ?? {}) as Prisma.JsonObject, now);
-      await db.whatsAppWebhookEvent.update({ where: { id: e.id }, data: { status: "DONE", lastError: null } });
+      // Done: the STOP sender's number isn't kept.
+      await db.whatsAppWebhookEvent.update({ where: { id: e.id }, data: { status: "DONE", lastError: null, payload: {} } });
       done++;
     } catch (error) {
       const attempts = e.attempts + 1;
@@ -83,7 +103,7 @@ async function applyEvent(db: OwnerClient, graph: WhatsAppGraph | null, gymId: s
     for (const s of (value.statuses ?? []) as StatusUpdate[]) await applyStatus(db, conn, s, now);
     for (const m of (value.messages ?? []) as Incoming[]) {
       const text = m.text?.body ?? m.button?.text ?? "";
-      if (m.from && isStopWord(text)) await optOutByPhone(db, gymId, m.from, now);
+      if (m.from && (m.stop === true || isStopWord(text))) await optOutByPhone(db, gymId, m.from, now);
     }
     return;
   }

@@ -38,11 +38,14 @@ export async function connectWhatsApp(ctx: TenantContext, graph: WhatsAppGraph, 
   guardManage(ctx);
 
   // Another gym's live connection is hidden by RLS: ask the database before anything goes to Meta.
-  const free = await inTenant(ctx, async (tx) => {
-    const r = await tx.$queryRaw<{ ok: boolean }[]>`SELECT app_wa_claim_phone(${input.phoneNumberId}, ${ctx.gym.id}) AS ok`;
-    return r[0]?.ok === true;
+  const claim = await inTenant(ctx, async (tx) => {
+    const r = await tx.$queryRaw<{ claim: string }[]>`SELECT app_wa_claim(${input.phoneNumberId}, ${input.wabaId}, ${ctx.gym.id}) AS claim`;
+    return r[0]?.claim ?? "phone_taken";
   });
-  if (!free) throw new ValidationError("This WhatsApp number is already connected to another gym.");
+  if (claim === "phone_taken") throw new ValidationError("This WhatsApp number is already connected to another gym.");
+  if (claim === "waba_taken") {
+    throw new ValidationError("This WhatsApp account is already connected to another gym. Each gym needs its own WhatsApp Business account: create a new one in the Connect window.");
+  }
 
   const { accessToken: token } = await graph.exchangeCode(input.code).catch((e: unknown) => metaFailure(e, "Meta didn't accept the sign-in. Try Connect again.", "wa_connect"));
   const visible = await graph.canSee(input.wabaId, input.phoneNumberId, token).catch((e: unknown) => metaFailure(e, "Meta didn't answer. Try Connect again.", "wa_connect"));
@@ -124,7 +127,8 @@ export async function disconnectWhatsApp(ctx: TenantContext, graph: WhatsAppGrap
     await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "disconnected" } });
     await tx.whatsAppConnection.update({
       where: { id: conn.id },
-      data: { status: "DISCONNECTED", statusReason: null, statusChangedAt: new Date(), tokenEnc: null, pinEnc: null, pausedUntil: null },
+      // The PIN stays (encrypted): the number is still registered with it, and reconnecting needs it.
+      data: { status: "DISCONNECTED", statusReason: null, statusChangedAt: new Date(), tokenEnc: null, pausedUntil: null },
       select: { id: true },
     });
     await recordAudit(tx, ctx, { action: "whatsapp.disconnected", entityType: "WhatsAppConnection", entityId: conn.id, changes: { phone: conn.displayPhone } });

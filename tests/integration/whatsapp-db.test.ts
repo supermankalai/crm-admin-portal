@@ -43,9 +43,9 @@ beforeEach(async () => {
 afterAll(disconnectAll);
 
 describe("webhook events", () => {
-  it("are stored for the gym that owns the phone number or the WhatsApp account", async () => {
+  it("are stored for the gym that owns the phone number, or the WhatsApp account when there's no number", async () => {
     expect(await store("pn-a", null)).toBeTruthy();
-    expect(await store("pn-x", "w-a")).toBeTruthy();
+    expect(await store(null, "w-a")).toBeTruthy();
     expect(await db().whatsAppWebhookEvent.findMany()).toMatchObject([
       { gymId: w.gymA.id, field: "messages", status: "PENDING" },
       { gymId: w.gymA.id, field: "messages", status: "PENDING" },
@@ -54,6 +54,8 @@ describe("webhook events", () => {
 
   it("are ignored for numbers no gym has connected, or a disconnected one", async () => {
     expect(await store("pn-x", "w-x")).toBeNull();
+    // Another number in the gym's WhatsApp account that GymPilot doesn't send from.
+    expect(await store("pn-x", "w-a")).toBeNull();
     await db().whatsAppConnection.update({ where: { id: connA }, data: { status: "DISCONNECTED" } });
     expect(await store("pn-a", "w-a")).toBeNull();
     expect(await db().whatsAppWebhookEvent.count()).toBe(0);

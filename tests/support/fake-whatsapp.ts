@@ -73,6 +73,9 @@ export class FakeWhatsAppGraph implements WhatsAppGraph {
   }
   async register(phoneNumberId: string, _token: string, pin: string) {
     this.check("register");
+    // Like Meta: a number registered with a two-step PIN only registers again with that PIN.
+    const had = this.registered.get(phoneNumberId);
+    if (had && had !== pin) throw FakeWhatsAppGraph.error(133005);
     this.registered.set(phoneNumberId, pin);
   }
   async createTemplate(wabaId: string, _token: string, t: { name: string; body: string; examples: Record<string, string> }) {

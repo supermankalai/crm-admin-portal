@@ -112,79 +112,105 @@ async function sendForGym(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, now
 
   for (let i = 0; i < claimed.length; i++) {
     const m = claimed[i];
-    const reason = await cannotMessage(db, gymId, m.memberId, m.kind);
-    if (reason) {
-      await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "CANCELLED", statusReason: reason } });
-      r.cancelled++;
-      continue;
-    }
-    const [template, member] = await Promise.all([
-      db.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId, kind: m.kind } }, select: { liveName: true, liveBody: true } }),
-      db.member.findFirstOrThrow({ where: { id: m.memberId, gymId }, select: { phoneEnc: true } }),
-    ]);
-    // WhatsApp needs the full international number (digits only).
-    const raw = memberCrypto(gymId, m.memberId).dec("phone", member.phoneEnc);
-    const phone = raw ? (normalisePhone(raw)?.slice(1) ?? "") : "";
-    const crypto = messageCrypto(gymId, m.id);
-    const values = crypto.decParams(m.paramsEnc);
-    if (!phone || !template.liveName) {
-      await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "CANCELLED", statusReason: phone ? "no_wording" : "no_phone" } });
-      r.cancelled++;
-      continue;
-    }
+    let reachedMeta = false;
     try {
-      const { messageId } = await graph.sendTemplate(conn.phoneNumberId, token, phone, template.liveName, fillParams(m.kind, values));
-      await db.whatsAppMessage.update({
-        where: { id: m.id },
-        data: {
-          status: "SENT",
-          statusReason: null,
-          waMessageId: messageId,
-          templateName: template.liveName,
-          bodyEnc: crypto.encBody(renderBody(template.liveBody ?? "", values)),
-          sentAt: now,
-          errorCode: null,
-          errorText: null,
-        },
+      const stop = await sendOne(db, graph, conn, token, m, now, r, () => {
+        reachedMeta = true;
       });
-      r.sent++;
-      if (conn.status === "PAYMENT_NEEDED") {
-        await db.whatsAppConnection.updateMany({ where: { id: conn.id, status: "PAYMENT_NEEDED" }, data: { status: "CONNECTED", statusReason: null, statusChangedAt: now, pausedUntil: null } });
-        conn.status = "CONNECTED";
-      }
-    } catch (error) {
-      if (!(error instanceof WhatsAppApiError)) {
-        // No answer we can read: Meta may have sent it, so it is not tried again.
-        await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "FAILED", statusReason: "unknown_result", errorText: error instanceof Error ? error.message.slice(0, 300) : null } });
-        r.failed++;
-        continue;
-      }
-      const kind = classifyWaError(error.code);
-      const failure = { errorCode: error.code, errorText: error.message.slice(0, 300) };
-      if (kind === "payment" || kind === "auth") {
-        await release(claimed.slice(i).map((c) => c.id));
-        await db.whatsAppMessage.update({ where: { id: m.id }, data: failure });
-        await setConnectionProblem(db, conn, kind === "payment" ? "PAYMENT_NEEDED" : "NEEDS_RECONNECT", `Meta error ${error.code}`, now);
-        r.paused++;
+      if (stop === "pause") {
+        await release(claimed.slice(i + 1).map((c) => c.id));
         return;
       }
-      if ((kind === "rate" || kind === "retry") && m.attempts < MAX_ATTEMPTS) {
-        await db.whatsAppMessage.update({ where: { id: m.id }, data: { ...failure, status: "QUEUED", sendingAt: null, nextTryAt: waRetryAt(m.attempts - 1, now) } });
-        if (kind === "rate") {
-          await release(claimed.slice(i + 1).map((c) => c.id));
-          return;
-        }
-        continue;
+      if (stop === "rate") {
+        await release(claimed.slice(i + 1).map((c) => c.id));
+        return;
       }
-      await db.whatsAppMessage.update({ where: { id: m.id }, data: { ...failure, status: "FAILED", statusReason: kind } });
-      r.failed++;
-      if (kind === "template") {
-        // Meta paused or removed the wording: learn its state so nothing else is sent with it.
-        const found = await graph.getTemplates(conn.wabaId, token, [template.liveName]).catch(() => []);
-        for (const t of found) {
-          await applyTemplateStatus((fn) => fn(db), graph, { gymId, wabaId: conn.wabaId, token }, { name: t.name, status: t.status, category: t.category, rejectedReason: t.rejectedReason });
-        }
+    } catch (error) {
+      // Something on our side went wrong with this one message; the rest of the batch still goes.
+      logger.error("whatsapp message failed", { gymId, messageId: m.id, error: error instanceof Error ? error.message : "unknown" });
+      if (!reachedMeta) {
+        await db.whatsAppMessage
+          .updateMany({ where: { id: m.id, status: "SENDING" }, data: { status: "FAILED", statusReason: "internal", errorText: error instanceof Error ? error.message.slice(0, 300) : null } })
+          .catch(() => undefined);
+        r.failed++;
       }
+      // Once Meta was called, the row stays SENDING and is later marked unknown_result: never resent.
     }
   }
+}
+
+/** Send one claimed message. Returns "pause" or "rate" when the rest of the batch must wait. */
+async function sendOne(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, token: string, m: Claimed, now: Date, r: SendResult, calling: () => void): Promise<"pause" | "rate" | null> {
+  const { gymId } = conn;
+  const reason = await cannotMessage(db, gymId, m.memberId, m.kind);
+  if (reason) {
+    await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "CANCELLED", statusReason: reason } });
+    r.cancelled++;
+    return null;
+  }
+  const [template, member] = await Promise.all([
+    db.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId, kind: m.kind } }, select: { liveName: true, liveBody: true } }),
+    db.member.findFirstOrThrow({ where: { id: m.memberId, gymId }, select: { phoneEnc: true } }),
+  ]);
+  // WhatsApp needs the full international number (digits only).
+  const raw = memberCrypto(gymId, m.memberId).dec("phone", member.phoneEnc);
+  const phone = raw ? (normalisePhone(raw)?.slice(1) ?? "") : "";
+  const crypto = messageCrypto(gymId, m.id);
+  const values = crypto.decParams(m.paramsEnc);
+  if (!phone || !template.liveName) {
+    await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "CANCELLED", statusReason: phone ? "no_wording" : "no_phone" } });
+    r.cancelled++;
+    return null;
+  }
+  const params = fillParams(m.kind, values);
+  const body = crypto.encBody(renderBody(template.liveBody ?? "", values));
+  let messageId: string;
+  try {
+    calling();
+    messageId = (await graph.sendTemplate(conn.phoneNumberId, token, phone, template.liveName, params)).messageId;
+  } catch (error) {
+    if (!(error instanceof WhatsAppApiError) || error.ambiguous) {
+      // No answer we can trust: Meta may have sent it, so it is not tried again.
+      await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "FAILED", statusReason: "unknown_result", errorText: error instanceof Error ? error.message.slice(0, 300) : null } });
+      r.failed++;
+      return null;
+    }
+    const kind = classifyWaError(error.code);
+    const failure = { errorCode: error.code, errorText: error.message.slice(0, 300) };
+    if (kind === "payment" || kind === "auth") {
+      // Meta refused before sending: this one waits with the rest.
+      await db.whatsAppMessage.update({ where: { id: m.id }, data: { ...failure, status: "QUEUED", sendingAt: null, attempts: { decrement: 1 } } });
+      await setConnectionProblem(db, conn, kind === "payment" ? "PAYMENT_NEEDED" : "NEEDS_RECONNECT", `Meta error ${error.code}`, now);
+      r.paused++;
+      return "pause";
+    }
+    if ((kind === "rate" || kind === "retry") && m.attempts < MAX_ATTEMPTS) {
+      await db.whatsAppMessage.update({ where: { id: m.id }, data: { ...failure, status: "QUEUED", sendingAt: null, nextTryAt: waRetryAt(m.attempts - 1, now) } });
+      return kind === "rate" ? "rate" : null;
+    }
+    await db.whatsAppMessage.update({ where: { id: m.id }, data: { ...failure, status: "FAILED", statusReason: kind } });
+    r.failed++;
+    if (kind === "template") await refreshLiveTemplate(db, graph, conn, token, template.liveName);
+    return null;
+  }
+  await db.whatsAppMessage.update({
+    where: { id: m.id },
+    data: { status: "SENT", statusReason: null, waMessageId: messageId, templateName: template.liveName, bodyEnc: body, sentAt: now, errorCode: null, errorText: null },
+  });
+  r.sent++;
+  if (conn.status === "PAYMENT_NEEDED") {
+    await db.whatsAppConnection.updateMany({ where: { id: conn.id, status: "PAYMENT_NEEDED" }, data: { status: "CONNECTED", statusReason: null, statusChangedAt: now, pausedUntil: null } });
+    conn.status = "CONNECTED";
+  }
+  return null;
+}
+
+/** Meta paused or removed the wording: learn its state so nothing else is sent with it. */
+async function refreshLiveTemplate(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, token: string, liveName: string) {
+  const wa = { gymId: conn.gymId, wabaId: conn.wabaId, token };
+  const found = await graph.getTemplates(conn.wabaId, token, [liveName]).catch(() => null);
+  if (found === null) return;
+  const t = found.find((x) => x.name === liveName);
+  // Not at Meta any more: treat it as deleted.
+  await applyTemplateStatus((fn) => fn(db), graph, wa, t ? { name: t.name, status: t.status, category: t.category, rejectedReason: t.rejectedReason } : { name: liveName, status: "DELETED", category: null, rejectedReason: null });
 }

@@ -39,7 +39,9 @@ export class WhatsAppApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly code: number | null,
-    public readonly subcode: number | null = null
+    public readonly subcode: number | null = null,
+    /** Meta may have acted on the request (timeout, lost or unreadable answer): a send must not be repeated. */
+    public readonly ambiguous = false
   ) {
     super(message);
     this.name = "WhatsAppApiError";
@@ -55,6 +57,9 @@ function id(value: string): string {
 }
 
 type Json = Record<string, unknown>;
+
+/** Connection errors that happen before any request is sent. */
+const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 
 export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecret" | "graphVersion">, fetchImpl: typeof fetch = fetch): WhatsAppGraph {
   const base = `https://graph.facebook.com/${cfg.graphVersion}`;
@@ -73,10 +78,18 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
         },
         ...(opts.json ? { body: JSON.stringify(opts.json) } : {}),
       });
-    } catch {
-      throw new WhatsAppApiError("Meta didn't answer.", 0, null);
+    } catch (error) {
+      // Only a connection that never opened proves the request didn't reach Meta.
+      const cause = (error as { cause?: { code?: string } } | null)?.cause?.code;
+      const notSent = cause !== undefined && NOT_SENT.has(cause);
+      throw new WhatsAppApiError("Meta didn't answer.", 0, null, null, !notSent);
     }
-    const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number } } & T;
+    const parsed = await res.json().then(
+      (b: unknown) => b,
+      () => undefined
+    );
+    if (parsed === undefined && res.ok) throw new WhatsAppApiError("Meta's answer couldn't be read.", res.status, null, null, true);
+    const body = (parsed ?? {}) as { error?: { message?: string; code?: number; error_subcode?: number } } & T;
     if (!res.ok || body.error) {
       const code = body.error?.code ?? null;
       logger.warn("whatsapp api error", { status: res.status, code, subcode: body.error?.error_subcode ?? null, path: new URL(url).pathname });
@@ -180,7 +193,7 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
         },
       });
       const messageId = r.messages?.[0]?.id;
-      if (!messageId) throw new WhatsAppApiError("Meta returned no message id.", 200, null);
+      if (!messageId) throw new WhatsAppApiError("Meta returned no message id.", 200, null, null, true);
       return { messageId };
     },
     async pricing(wabaId, token, startUnix, endUnix) {

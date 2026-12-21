@@ -10,6 +10,7 @@ import { queueMessage } from "@/server/services/whatsapp/queue";
 import { sendDue } from "@/server/services/whatsapp/send";
 import { messageCrypto, whatsappCrypto } from "@/server/services/whatsapp/shared";
 import { refreshUsage, syncUsage, usageView } from "@/server/services/whatsapp/usage";
+import { WhatsAppApiError } from "@/server/whatsapp/graph";
 import { processWebhookEvents, storeWhatsAppWebhook } from "@/server/services/whatsapp/webhook";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -126,6 +127,28 @@ describe("sending", () => {
     await sendDue(db(), graph, T());
     expect((await rows(w.gymA.id))[0]).toMatchObject({ status: "FAILED", statusReason: "unknown_result" });
     expect(graph.sent).toHaveLength(0);
+  });
+
+  it("never resends a message when Meta's answer was lost", async () => {
+    const id = await optedIn(ownerA);
+    await queue(w.gymA.id, id, "WELCOME", "welcome:timeout", T());
+    graph.failNext = new WhatsAppApiError("Meta didn't answer.", 0, null, null, true);
+    graph.failOn = "sendTemplate";
+    await sendDue(db(), graph, T());
+    await sendDue(db(), graph, plus(T(), 5));
+    expect(graph.calls.filter((c) => c === "sendTemplate")).toHaveLength(1);
+    expect((await rows(w.gymA.id))[0]).toMatchObject({ status: "FAILED", statusReason: "unknown_result" });
+  });
+
+  it("one message that can't be prepared doesn't hold up the others", async () => {
+    const [a, b] = [await optedIn(ownerA), await optedIn(ownerA)];
+    await queue(w.gymA.id, a, "WELCOME", "welcome:bad", T());
+    await queue(w.gymA.id, b, "WELCOME", "welcome:good", plus(T(), 1));
+    await db().whatsAppMessage.updateMany({ where: { dedupeKey: "welcome:bad" }, data: { paramsEnc: "garbage" } });
+    await sendDue(db(), graph, plus(T(), 1));
+    const after = await rows(w.gymA.id);
+    expect(after.find((m) => m.dedupeKey === "welcome:bad")).toMatchObject({ status: "FAILED", statusReason: "internal" });
+    expect(after.find((m) => m.dedupeKey === "welcome:good")).toMatchObject({ status: "SENT" });
   });
 
   it("two runs at once never send the same message twice", async () => {
@@ -253,6 +276,45 @@ describe("webhook", () => {
     expect((await rows(w.gymA.id))[0]).toMatchObject({ status: "CANCELLED", statusReason: "opted_out" });
   });
 
+  it("keeps no message text or client numbers from Meta's updates", async () => {
+    const id = await optedIn(ownerA);
+    await queue(w.gymA.id, id, "WELCOME", "welcome:p", T());
+    await sendDue(db(), graph, T());
+    const [m] = await rows(w.gymA.id);
+    const value = {
+      metadata: { phone_number_id: PHONE_A },
+      contacts: [{ wa_id: "919811111111", profile: { name: "Ravi Kumar" } }],
+      statuses: [{ id: m.waMessageId, status: "delivered", timestamp: "1700000000", recipient_id: "919811111111" }],
+      messages: [{ from: "919811111111", type: "text", text: { body: "See you at six" } }],
+    };
+    const raw = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value }] }] });
+    await storeWhatsAppWebhook(raw, sign(raw));
+    const stored = JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload);
+    for (const secret of ["919811111111", "See you", "Ravi"]) expect(stored).not.toContain(secret);
+    await processWebhookEvents(db(), graph, T());
+    expect((await rows(w.gymA.id))[0].status).toBe("DELIVERED");
+    expect((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload).toEqual({});
+
+    const chat = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value: { metadata: { phone_number_id: PHONE_A }, messages: [{ from: "919811111111", type: "text", text: { body: "Hello" } }] } }] }] });
+    expect(await storeWhatsAppWebhook(chat, sign(chat))).toBe(0);
+  });
+
+  it("tells owners when Meta pauses wording, and stops using wording Meta no longer has", async () => {
+    const paused = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "message_template_status_update", value: { event: "PAUSED", message_template_name: "gp_welcome_1" } }] }] });
+    await deliver(paused);
+    expect((await db().whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: w.gymA.id, kind: "WELCOME" } } })).liveBlocked).toBe(true);
+    expect(await db().notification.count({ where: { type: "WHATSAPP_ATTENTION", recipientUserId: w.users.ownerA.id } })).toBe(1);
+
+    const id = await optedIn(ownerA);
+    await queue(w.gymA.id, id, "PAYMENT", "payment:gone", T(), { amount: "₹10.00", paid_on: "1 Jan 2027" });
+    graph.failNext = FakeWhatsAppGraph.error(132001);
+    graph.failOn = "sendTemplate";
+    await sendDue(db(), graph, T());
+    expect((await rows(w.gymA.id)).find((m) => m.dedupeKey === "payment:gone")).toMatchObject({ status: "FAILED", statusReason: "template" });
+    expect((await db().whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: w.gymA.id, kind: "PAYMENT" } } })).liveBlocked).toBe(true);
+    expect(await db().notification.count({ where: { type: "WHATSAPP_ATTENTION", recipientUserId: w.users.ownerA.id } })).toBe(2);
+  });
+
   it("makes approved wording live from Meta's template update", async () => {
     await db().whatsAppTemplate.update({ where: { gymId_kind: { gymId: w.gymA.id, kind: "WELCOME" } }, data: { pendingName: "gp_welcome_2", pendingBody: "Welcome, {name}!", pendingStatus: "PENDING" } });
     const raw = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "message_template_status_update", value: { event: "APPROVED", message_template_name: "gp_welcome_2" } }] }] });
@@ -288,6 +350,13 @@ describe("usage", () => {
 });
 
 describe("the jobs worker", () => {
+  it("deletes Meta's updates after 30 days", async () => {
+    await db().whatsAppWebhookEvent.create({ data: { gymId: w.gymA.id, field: "messages", payload: {}, status: "DONE", receivedAt: new Date(Date.now() - 31 * DAY) } });
+    await db().whatsAppWebhookEvent.create({ data: { gymId: w.gymA.id, field: "messages", payload: {}, status: "DONE", receivedAt: new Date(Date.now() - DAY) } });
+    await runWhatsAppJobs(db(), graph, new Date());
+    expect(await db().whatsAppWebhookEvent.count()).toBe(1);
+  });
+
   it("skips a gym whose plan no longer includes marketing", async () => {
     const id = await optedIn(ownerA);
     await queue(w.gymA.id, id, "WELCOME", "welcome:plan", new Date());

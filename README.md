@@ -248,7 +248,7 @@ See [docs/MARKETING_META.md](docs/MARKETING_META.md). Needs the four `META_*` se
 ### Marketing part 3: WhatsApp
 
 Each gym connects **its own** WhatsApp Business number; messages go out from that number and Meta bills the gym directly (it adds a card in Meta's WhatsApp Manager). Needs `META_WA_CONFIG_ID` plus the Meta settings (§3). Design: [docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md](docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md).
-- **Connect (`/g/<slug>/marketing/whatsapp`):** an owner or manager clicks *Connect WhatsApp*, which opens Meta's sign-up popup on the main host (`/meta/whatsapp?gym=<slug>`): pick or create the business, add the number, enter the code. GymPilot then registers the number, subscribes to its webhook and sends the four default messages to Meta for approval (still switched off). A number can be connected to one gym only. *Reconnect* and *Disconnect* are on the same page.
+- **Connect (`/g/<slug>/marketing/whatsapp`):** an owner or manager clicks *Connect WhatsApp*, which opens Meta's sign-up popup on the main host (`/meta/whatsapp?gym=<slug>`): pick or create the business, add the number, enter the code. GymPilot then registers the number, subscribes to its webhook and sends the four default messages to Meta for approval (still switched off). A number, and the WhatsApp Business account it belongs to, can be connected to one gym only (each branch needs its own account). Disconnecting keeps the number's registration PIN (encrypted), so the same number reconnects. *Reconnect* and *Disconnect* are on the same page.
 - **Four messages**, each switched on/off with editable wording and placeholders (`{name}`, `{gym}`, `{plan}`, `{end_date}`, `{amount}`, `{paid_on}`):
   - **Welcome** when a member is added (or a trial visitor becomes a member).
   - **Membership expiring**, X days before the end (default 3) unless renewed.
@@ -260,6 +260,7 @@ Each gym connects **its own** WhatsApp Business number; messages go out from tha
 - **Problems:** if Meta refuses for payment, sending pauses, owners and managers get an alert and the page shows *Payment needed*. A refused token shows *Reconnect*.
 - **Usage:** this month and last month, messages per kind (sent, delivered, read, failed) and Meta's approximate cost, synced nightly or with *Refresh*.
 - **Member page:** the tick and the client's last 20 messages with their status.
+- **Privacy:** of Meta's webhook, only delivery statuses and STOP replies are kept (no chat text, names or recipient numbers), cleared once handled and deleted after 30 days.
 - **Webhooks need a published app.** In development mode Meta sends no real webhooks, so the jobs worker also polls template approvals and the number's health. Delivery and read ticks, and STOP replies, only arrive once the app is published.
 - **Testing with your own test account:** in the Meta app, *WhatsApp → API Setup* gives a test number and lets you add up to 5 recipient phones. Connect it from the WhatsApp tab, switch on *Welcome*, then add a member whose phone is one of the recipients, with the WhatsApp tick on. Run `npm run jobs:run` (or wait for the worker) to send it.
 

@@ -136,6 +136,7 @@ const ERROR_TEXT: Record<number, string> = {
 
 const REASON_TEXT: Record<string, string> = {
   unknown_result: "GymPilot couldn't tell whether Meta received it, so it wasn't sent again.",
+  internal: "GymPilot couldn't prepare this message.",
   template: "Meta paused or removed this message's wording.",
   opted_out: "The client replied STOP.",
   no_consent: "The client hasn't agreed to WhatsApp messages.",
@@ -174,4 +175,5 @@ export const WA_ATTENTION_TEXT = {
   payment: { title: "WhatsApp messages are paused", body: "Add a payment method in Meta's WhatsApp Manager, then they resume." },
   reconnect: { title: "WhatsApp needs reconnecting", body: "Reconnect in Marketing → WhatsApp." },
   rejected: { title: "Meta rejected a WhatsApp message", body: "Open Marketing → WhatsApp to see why." },
+  paused: { title: "Meta stopped a WhatsApp message", body: "Meta paused or removed its wording, so it isn't being sent. Change the wording in Marketing → WhatsApp." },
 } as const;

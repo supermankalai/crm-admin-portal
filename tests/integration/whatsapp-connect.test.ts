@@ -88,6 +88,22 @@ describe("connect", () => {
     expect(await db().whatsAppConnection.count({ where: { gymId: w.gymB.id } })).toBe(0);
   });
 
+  it("refuses a WhatsApp account another gym has connected, before touching Meta", async () => {
+    await connectWhatsApp(owner, graph, input());
+    const g2 = new FakeWhatsAppGraph();
+    await expect(connectWhatsApp(ownerB, g2, input({ phoneNumberId: "5550099" }))).rejects.toThrow("WhatsApp account is already connected to another gym");
+    expect(g2.calls).toEqual([]);
+  });
+
+  it("reconnects a number it disconnected, with the same PIN", async () => {
+    await connectWhatsApp(owner, graph, input());
+    const pin = graph.registered.get("5550002");
+    await disconnectWhatsApp(owner, graph);
+    await connectWhatsApp(owner, graph, input());
+    expect((await connA())!.status).toBe("CONNECTED");
+    expect(graph.registered.get("5550002")).toBe(pin);
+  });
+
   it("lets a number move on once the other gym has disconnected it", async () => {
     await connectWhatsApp(owner, graph, input());
     await disconnectWhatsApp(owner, graph);
@@ -130,7 +146,8 @@ describe("disconnect", () => {
     graph.alwaysFailOn = "unsubscribeApp";
     await disconnectWhatsApp(owner, graph);
     const c = (await connA())!;
-    expect(c).toMatchObject({ status: "DISCONNECTED", tokenEnc: null, pinEnc: null });
+    expect(c).toMatchObject({ status: "DISCONNECTED", tokenEnc: null });
+    expect(c.pinEnc).toBeTruthy();
     expect(await db().whatsAppMessage.findFirstOrThrow()).toMatchObject({ status: "CANCELLED", statusReason: "disconnected" });
   });
 });

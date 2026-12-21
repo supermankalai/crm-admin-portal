@@ -18,6 +18,9 @@ import { processWebhookEvents } from "./webhook";
 
 const HEALTH_EVERY_MS = 60 * 60_000;
 
+/** Meta's updates are kept this long after they're handled, for troubleshooting. */
+const EVENT_KEEP_MS = 30 * 86_400_000;
+
 export type WhatsAppJobsResult = { queued: number; sent: number; failed: number; expired: number; events: number; templates: number; usage: number; errors: number };
 
 const ACTIVE_GYM = { status: { in: ["ACTIVE", "TRIAL"] as ("ACTIVE" | "TRIAL")[] }, subscription: { plan: { featureMarketing: true } } };
@@ -65,6 +68,9 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
 
   await step("events", null, async () => {
     r.events = await processWebhookEvents(db, graph, now);
+  });
+  await step("cleanup", null, async () => {
+    await db.whatsAppWebhookEvent.deleteMany({ where: { status: { in: ["DONE", "FAILED"] }, receivedAt: { lt: new Date(now.getTime() - EVENT_KEEP_MS) } } });
   });
 
   const conns = await db.whatsAppConnection.findMany({

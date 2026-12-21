@@ -163,6 +163,10 @@ export async function applyTemplateStatus(run: WaRunner, graph: WhatsAppGraph, c
       const blocked = status === "PAUSED" || status === "DISABLED" || status === "PENDING_DELETION" || status === "DELETED";
       const data = { liveBlocked: blocked, ...(update.category ? { liveCategory: update.category } : {}) };
       await tx.whatsAppTemplate.update({ where, data });
+      if (blocked && !row.liveBlocked) {
+        const c = await tx.whatsAppConnection.findUnique({ where: { gymId: conn.gymId }, select: { id: true } });
+        await waAlert(tx, conn.gymId, "paused", update.name, c?.id ?? null);
+      }
       if (blocked !== row.liveBlocked) return { result: blocked ? "blocked" : "unblocked" };
     }
     return { result: "none" };

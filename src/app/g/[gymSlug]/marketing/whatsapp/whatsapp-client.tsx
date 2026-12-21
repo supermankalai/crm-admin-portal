@@ -50,10 +50,16 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
   const preview = renderBody(body, WA_SAMPLE_VALUES);
   const changed = body.trim() !== shown.trim() || (t.kind === "EXPIRING" && Number(days) !== t.daysBefore);
 
-  const save = (enabled: boolean) =>
+  // The switch sends the saved wording and days, so an unsaved edit in the box never blocks it.
+  const save = (enabled: boolean, edited: boolean) =>
     start(async () => {
       setEnabledShown(enabled);
-      const r = await saveWhatsAppTemplateAction(gymSlug, { kind: t.kind, body, enabled, ...(t.kind === "EXPIRING" ? { daysBefore: days } : {}) });
+      const r = await saveWhatsAppTemplateAction(gymSlug, {
+        kind: t.kind,
+        body: edited ? body : shown,
+        enabled,
+        ...(t.kind === "EXPIRING" ? { daysBefore: edited ? days : String(t.daysBefore) } : {}),
+      });
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.data.submitted ? "Sent to Meta for approval. The current wording keeps going out until then." : enabled ? "Switched on." : "Saved.");
       router.refresh();
@@ -62,7 +68,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
   const insert = (name: string) => setBody((b) => `${b}${b && !b.endsWith(" ") ? " " : ""}{${name}}`);
 
   return (
-    <div className="grid gap-3 rounded-xl border bg-card p-4">
+    <div className="grid gap-3 rounded-xl border bg-card p-4" role="region" aria-label={WA_KIND_LABEL[t.kind]}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">{WA_KIND_LABEL[t.kind]}</h3>
         <StatusChip t={t} />
@@ -75,7 +81,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
                 aria-label={`Send "${WA_KIND_LABEL[t.kind]}"`}
                 checked={enabledShown}
                 disabled={pending}
-                onChange={(e) => save(e.target.checked)}
+                onChange={(e) => save(e.target.checked, false)}
               />
               {enabledShown ? "On" : "Off"}
             </label>
@@ -122,7 +128,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
             <p className="whitespace-pre-wrap">{preview}</p>
           </div>
           <div>
-            <Button size="sm" onClick={() => save(t.enabled)} disabled={pending || !changed || check.errors.length > 0}>
+            <Button size="sm" onClick={() => save(t.enabled, true)} disabled={pending || !changed || check.errors.length > 0}>
               {pending && <Loader2 className="animate-spin" aria-hidden />} Save
             </Button>
           </div>

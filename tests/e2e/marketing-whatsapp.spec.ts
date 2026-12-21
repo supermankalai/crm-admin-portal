@@ -69,6 +69,8 @@ test.describe("marketing: WhatsApp", () => {
 
     const toggle = page.getByRole("checkbox", { name: 'Send "Membership expiring"' });
     await expect(toggle).toBeChecked();
+    // An unsaved, unfinished edit in the wording box never stops the switch.
+    await page.getByRole("region", { name: "Membership expiring" }).getByRole("textbox").first().fill("");
     await toggle.uncheck();
     await expect(page.getByText("Saved.")).toBeVisible({ timeout: 30_000 });
     await expect(toggle).not.toBeChecked({ timeout: 30_000 });
