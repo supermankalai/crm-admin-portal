@@ -56,7 +56,13 @@ export async function submitDefaultTemplates(run: WaRunner, graph: WhatsAppGraph
       continue;
     }
     const next = Math.max(versionOf(row.liveName), versionOf(row.pendingName), ...mine.map((t) => versionOf(t.name))) + 1;
-    await submitVersion(run, graph, conn, row.kind, WA_DEFAULT_BODY[row.kind], next);
+    // One refused message mustn't stop the others; the owner can send it again from its card.
+    try {
+      await submitVersion(run, graph, conn, row.kind, WA_DEFAULT_BODY[row.kind], next);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      logger.warn("whatsapp: default wording refused", { kind: row.kind, error: error.message });
+    }
   }
 }
 
@@ -92,7 +98,9 @@ export async function saveTemplate(ctx: TenantContext, graph: WhatsAppGraph, inp
   });
   const body = input.body.trim();
   const current = (row.pendingStatus === "PENDING" ? row.pendingBody : null) ?? row.liveBody ?? row.pendingBody ?? WA_DEFAULT_BODY[input.kind];
-  const changed = body !== current.trim();
+  // A message Meta never got (refused at connect) is sent on Save even with unchanged wording.
+  const neverSubmitted = !row.liveName && !row.pendingName;
+  const changed = body !== current.trim() || neverSubmitted;
   const check = checkBody(input.kind, body);
   let conn: WaConn | null = null;
   if (changed) {
@@ -214,6 +222,8 @@ export type TemplateView = {
   pending: { body: string; status: "PENDING" | "REJECTED"; rejectReason: string | null } | null;
   /** An approved, unblocked version exists, so the message can go out. */
   available: boolean;
+  /** Meta never got any version of it (refused at connect); Save sends it. */
+  notSubmitted: boolean;
   offerWarning: boolean;
 };
 
@@ -233,6 +243,7 @@ export async function templateList(ctx: TenantContext): Promise<TemplateView[]> 
       liveCategory: r?.liveCategory ?? null,
       pending,
       available: !!r?.liveName && !r.liveBlocked,
+      notSubmitted: !!r && !r.liveName && !r.pendingName,
       offerWarning: checkBody(kind, shown).offerWarning,
     };
   });

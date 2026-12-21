@@ -67,7 +67,7 @@ test.describe("marketing: WhatsApp", () => {
     await expect(page.getByText(/Meta's approximate figures/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
 
-    const toggle = page.getByRole("checkbox", { name: 'Send "Membership expiring"' });
+    const toggle = page.getByRole("switch", { name: 'Send "Membership expiring"' });
     await expect(toggle).toBeChecked();
     // An unsaved, unfinished edit in the wording box never stops the switch.
     await page.getByRole("region", { name: "Membership expiring" }).getByRole("textbox").first().fill("");

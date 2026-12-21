@@ -20,6 +20,11 @@ import { EnvValidationError, parseEnv } from "@/server/env";
 const t = new Date("2027-01-05T06:00:00.000Z");
 
 describe("wording", () => {
+  it("refuses short wording with many details, as Meta does", () => {
+    expect(checkBody("PAYMENT", "Hi {name}, we received {amount} at {gym} on {paid_on}. Thank you!").errors).toContain("Add more words: Meta refuses short messages with many details.");
+    expect(checkBody("PAYMENT", WA_DEFAULT_BODY.PAYMENT).errors).toEqual([]);
+  });
+
   it("turns {x} into Meta's {{x}}", () => {
     const body = toMetaBody(WA_DEFAULT_BODY.PAYMENT);
     expect(body).toContain("{{amount}}");

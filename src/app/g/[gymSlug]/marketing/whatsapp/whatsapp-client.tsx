@@ -29,12 +29,14 @@ export type MessageCardData = {
   liveBody: string | null;
   pending: { body: string; status: "PENDING" | "REJECTED"; rejectReason: string | null } | null;
   available: boolean;
+  notSubmitted: boolean;
 };
 
 function StatusChip({ t }: { t: MessageCardData }) {
-  if (t.pending?.status === "PENDING") return <Badge variant="warning">{t.available ? "New wording waiting for Meta" : "Waiting for Meta"}</Badge>;
+  if (t.pending?.status === "PENDING") return <Badge variant="warning">{t.available ? "New wording in review" : "In review by Meta"}</Badge>;
   if (t.pending?.status === "REJECTED") return <Badge variant="danger">Rejected by Meta</Badge>;
   if (t.available) return <Badge variant="success">Approved</Badge>;
+  if (t.notSubmitted) return <Badge variant="danger">Not sent to Meta</Badge>;
   return <Badge variant="outline">Not available</Badge>;
 }
 
@@ -61,7 +63,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
         ...(t.kind === "EXPIRING" ? { daysBefore: edited ? days : String(t.daysBefore) } : {}),
       });
       if (!r.ok) return void toast.error(r.error);
-      toast.success(r.data.submitted ? "Sent to Meta for approval. The current wording keeps going out until then." : enabled ? "Switched on." : "Saved.");
+      toast.success(r.data.submitted ? (t.available ? "Sent to Meta for approval. The current wording keeps going out until then." : "Sent to Meta for approval.") : enabled ? "Switched on." : "Saved.");
       router.refresh();
     });
 
@@ -74,16 +76,23 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
         <StatusChip t={t} />
         <span className="ml-auto">
           {canManage ? (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-4"
-                aria-label={`Send "${WA_KIND_LABEL[t.kind]}"`}
-                checked={enabledShown}
-                disabled={pending}
-                onChange={(e) => save(e.target.checked, false)}
-              />
-              {enabledShown ? "On" : "Off"}
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <span className="w-6 text-right text-muted-foreground">{enabledShown ? "On" : "Off"}</span>
+              <span className="relative inline-flex">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                  aria-label={`Send "${WA_KIND_LABEL[t.kind]}"`}
+                  checked={enabledShown}
+                  disabled={pending}
+                  onChange={(e) => save(e.target.checked, false)}
+                />
+                <span
+                  aria-hidden
+                  className="h-6 w-11 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+                />
+              </span>
             </label>
           ) : (
             <Badge variant={t.enabled ? "success" : "outline"}>{t.enabled ? "On" : "Off"}</Badge>
@@ -91,6 +100,15 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
         </span>
       </div>
       <p className="text-sm text-muted-foreground">{WHEN[t.kind]}</p>
+      {t.pending?.status === "PENDING" && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+          Meta checks every message before it can be sent. This usually takes a few minutes, sometimes up to 24 hours.{" "}
+          {t.available ? "Until then the approved wording keeps going out." : "It starts going out once Meta approves it and the switch is on."} You can change the wording again after Meta answers.
+        </p>
+      )}
+      {t.notSubmitted && !t.pending && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">Meta hasn&apos;t received this message yet. Check the wording and press &quot;Send to Meta&quot;.</p>
+      )}
       {t.pending?.status === "REJECTED" && (
         <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
           Meta rejected the new wording{t.pending.rejectReason ? `: ${t.pending.rejectReason}` : "."} Change it and save again.
@@ -108,7 +126,6 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
                 </Button>
               ))}
             </div>
-            {t.pending?.status === "PENDING" && <p className="text-xs text-muted-foreground">One change at a time: wait for Meta&apos;s answer (usually minutes) before changing it again.</p>}
             {check.errors.map((e) => (
               <p key={e} className="text-sm text-destructive">
                 {e}
@@ -128,8 +145,8 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
             <p className="whitespace-pre-wrap">{preview}</p>
           </div>
           <div>
-            <Button size="sm" onClick={() => save(t.enabled, true)} disabled={pending || !changed || check.errors.length > 0}>
-              {pending && <Loader2 className="animate-spin" aria-hidden />} Save
+            <Button size="sm" onClick={() => save(t.enabled, true)} disabled={pending || t.pending?.status === "PENDING" || !(changed || t.notSubmitted) || check.errors.length > 0}>
+              {pending && <Loader2 className="animate-spin" aria-hidden />} {t.notSubmitted || (changed && body.trim() !== shown.trim()) ? "Send to Meta" : "Save"}
             </Button>
           </div>
         </>

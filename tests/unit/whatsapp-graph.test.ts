@@ -8,6 +8,13 @@ const send = (fetchImpl: typeof fetch) => createWhatsAppGraph(cfg, fetchImpl).se
 const caught = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as WhatsAppApiError);
 const json = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })) as unknown as typeof fetch;
 
+describe("WhatsApp client: Meta's explanation", () => {
+  it("uses Meta's message for people, not its bare 'Invalid parameter'", async () => {
+    const e = await caught(send(json(400, { error: { message: "Invalid parameter", code: 100, error_subcode: 2388293, error_user_title: "Parameters words ratio exceeds limit", error_user_msg: "This template has too many variables for its length." } })));
+    expect(e!.message).toBe("This template has too many variables for its length.");
+  });
+});
+
 describe("WhatsApp client: did Meta get the message?", () => {
   it("can't tell after a timeout", async () => {
     const e = await caught(send((async () => { throw new DOMException("The operation timed out.", "TimeoutError"); }) as unknown as typeof fetch));

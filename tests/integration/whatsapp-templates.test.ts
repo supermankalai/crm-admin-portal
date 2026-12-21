@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { WA_DEFAULT_BODY } from "@/domain/whatsapp";
+import { WA_DEFAULT_BODY, WA_KINDS } from "@/domain/whatsapp";
+import { WhatsAppApiError } from "@/server/whatsapp/graph";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { whatsappCrypto } from "@/server/services/whatsapp/shared";
 import { applyTemplateStatus, pollPendingTemplates, saveTemplate, submitDefaultTemplates, templateList } from "@/server/services/whatsapp/templates";
@@ -78,6 +79,43 @@ describe("default wording", () => {
   });
 });
 
+describe("default wording Meta refused", () => {
+  const refuse = () => new WhatsAppApiError("This template has too many variables for its length.", 400, 100, 2388293);
+
+  it("are long enough for their fill-ins (Meta refuses about 2 words per fill-in or fewer)", () => {
+    for (const kind of WA_KINDS) {
+      const fillIns = WA_DEFAULT_BODY[kind].match(/\{[a-z_]+\}/g)!.length;
+      const words = WA_DEFAULT_BODY[kind].replace(/\{[a-z_]+\}/g, "").split(/\s+/).filter((x) => /\w/.test(x)).length;
+      expect(words, kind).toBeGreaterThan(fillIns * 3);
+    }
+  });
+
+  it("one refusal at connect doesn't stop the other messages being sent to Meta", async () => {
+    await db().whatsAppTemplate.deleteMany({});
+    graph.templates.clear();
+    graph.failNext = refuse();
+    graph.failOn = "createTemplate";
+    await submitDefaultTemplates(run, graph, conn());
+    expect([...graph.templates.keys()].sort()).toHaveLength(3);
+  });
+
+  it("the owner can send a never-submitted message to Meta without changing its wording", async () => {
+    await db().whatsAppTemplate.update({ where: { gymId_kind: { gymId: w.gymA.id, kind: "PAYMENT" } }, data: { pendingName: null, pendingId: null, pendingBody: null, pendingStatus: null } });
+    graph.templates.delete("gp_payment_1"); // Meta refused it, so it never existed there
+    const before = graph.templates.size;
+    const r = await saveTemplate(owner, graph, { kind: "PAYMENT", body: WA_DEFAULT_BODY.PAYMENT, enabled: false });
+    expect(r.submitted).toBe(true);
+    expect(graph.templates.size).toBe(before + 1);
+    expect((await row("PAYMENT")).pendingStatus).toBe("PENDING");
+  });
+
+  it("shows a never-submitted message as not sent yet", async () => {
+    await db().whatsAppTemplate.update({ where: { gymId_kind: { gymId: w.gymA.id, kind: "PAYMENT" } }, data: { pendingName: null, pendingId: null, pendingBody: null, pendingStatus: null } });
+    const t = (await templateList(owner)).find((x) => x.kind === "PAYMENT")!;
+    expect(t.notSubmitted).toBe(true);
+  });
+});
+
 describe("Meta's review", () => {
   it("makes approved wording live", async () => {
     await approveAll();
@@ -98,7 +136,7 @@ describe("Meta's review", () => {
 
   it("records a rejection, tells the owner once, and keeps the live wording", async () => {
     await approveAll();
-    await saveTemplate(owner, graph, { kind: "PAYMENT", body: "Hi {name}, payment of {amount} received at {gym}. Thanks!", enabled: true });
+    await saveTemplate(owner, graph, { kind: "PAYMENT", body: "Hi {name}, your payment of {amount} was received at {gym}. Thanks a lot!", enabled: true });
     const update = { name: "gp_payment_2", status: "REJECTED", category: "UTILITY", rejectedReason: "INVALID_FORMAT" };
     await applyTemplateStatus(run, graph, conn(), update);
     await applyTemplateStatus(run, graph, conn(), update);
@@ -122,7 +160,7 @@ describe("Meta's review", () => {
     for (const name of [...graph.templates.keys()]) graph.review(name, "APPROVED");
     const now = new Date();
     expect(await pollPendingTemplates(db(), graph, now)).toBe(4);
-    await saveTemplate(owner, graph, { kind: "EXPIRED", body: "Hi {name}, your {plan} at {gym} ended {end_date}. Come back soon!", enabled: true });
+    await saveTemplate(owner, graph, { kind: "EXPIRED", body: "Hi {name}, your {plan} plan at {gym} ended on {end_date}. We hope to see you back soon!", enabled: true });
     graph.review("gp_expired_2", "APPROVED");
     expect(await pollPendingTemplates(db(), graph, new Date(now.getTime() + 5 * 60_000))).toBe(0);
     expect(await pollPendingTemplates(db(), graph, new Date(now.getTime() + 11 * 60_000))).toBe(1);

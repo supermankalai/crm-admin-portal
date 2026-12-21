@@ -51,6 +51,8 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
   const connectHref = publicUrl(`/meta/whatsapp?gym=${encodeURIComponent(slug)}`).toString();
   const notAgreed = s.setup.members - s.setup.consentedMembers;
   const base = `${gymBase(slug)}/marketing/whatsapp`;
+  // GymPilot can't see whether a card is on file; the step counts as done once a message was actually sent.
+  const anySent = usage.byKind.some((k) => k.sent > 0);
 
   return (
     <>
@@ -100,7 +102,7 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
               <CardContent>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                   <dt className="text-muted-foreground">Quality rating</dt>
-                  <dd>{c.quality ? (QUALITY[c.quality] ?? c.quality) : "Not rated yet"}</dd>
+                  <dd>{c.quality && c.quality !== "UNKNOWN" ? (QUALITY[c.quality] ?? c.quality) : "Not rated yet"}</dd>
                   <dt className="text-muted-foreground">Connected</dt>
                   <dd>{formatDateTime(c.connectedAt, tz)}</dd>
                   {c.coexistence && (
@@ -129,7 +131,7 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
               </CardHeader>
               <CardContent>
                 <ol className="grid gap-3 text-sm">
-                  <Step done={!s.setup.paymentNeeded}>
+                  <Step done={!s.setup.paymentNeeded && anySent}>
                     Add a payment method in Meta&apos;s WhatsApp Manager (Meta bills your business directly).{" "}
                     {s.managePaymentUrl && (
                       <a href={s.managePaymentUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
@@ -144,7 +146,7 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
                   </Step>
                   <Step done={s.setup.anyEnabled}>Switch on the messages you want below.</Step>
                   <Step done={s.setup.members > 0 && notAgreed === 0}>
-                    Members who agreed to WhatsApp messages: {s.setup.consentedMembers} of {s.setup.members}.
+                    {s.setup.members === 0 ? "No members yet. Members you add with the WhatsApp tick get the messages you switch on." : `Members who agreed to WhatsApp messages: ${s.setup.consentedMembers} of ${s.setup.members}.`}
                     {canManage && notAgreed > 0 && (
                       <div className="mt-2">
                         <BulkConsentButton gymSlug={slug} gymName={ctx.gym.name} count={notAgreed} />

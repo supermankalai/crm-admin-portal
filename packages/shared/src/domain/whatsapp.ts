@@ -28,7 +28,7 @@ export const WA_DEFAULT_BODY: Record<WaKind, string> = {
   WELCOME: "Hi {name}, welcome to {gym}! We're glad to have you. See you at the gym!",
   EXPIRING: "Hi {name}, your {plan} membership at {gym} ends on {end_date}. Please renew at the front desk to keep training without a break.",
   EXPIRED: "Hi {name}, your {plan} membership at {gym} ended on {end_date}. We'd love to see you back, renew at the front desk anytime.",
-  PAYMENT: "Hi {name}, we received {amount} at {gym} on {paid_on}. Thank you!",
+  PAYMENT: "Hi {name}, thank you for your payment. We received {amount} at {gym} on {paid_on}. Please keep this message as your receipt.",
 };
 
 /** Sample values for previews and for Meta's template review. */
@@ -73,6 +73,10 @@ export function checkBody(kind: WaKind, body: string): { errors: string[]; offer
   if (/[{}]/.test(text.replace(PLACEHOLDER, ""))) errors.push("Use the detail buttons for { } placeholders.");
   if (/^\{[a-z_]+\}/.test(text)) errors.push("Start with a word, not a detail like {name}.");
   if (/\{[a-z_]+\}[.!?]*$/.test(text)) errors.push("End with a word, not a detail like {name}.");
+  // Meta refuses wording with too many details for its length ("Parameters words ratio exceeds limit").
+  const details = [...text.matchAll(PLACEHOLDER)].length;
+  const words = text.replace(PLACEHOLDER, " ").split(/\s+/).filter((x) => /\w/.test(x)).length;
+  if (details > 0 && words <= details * 2) errors.push("Add more words: Meta refuses short messages with many details.");
   return { errors, offerWarning: OFFER_WORDS.test(text) };
 }
 

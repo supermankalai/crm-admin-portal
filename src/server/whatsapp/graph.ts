@@ -91,11 +91,12 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
       () => undefined
     );
     if (parsed === undefined && res.ok) throw new WhatsAppApiError("Meta's answer couldn't be read.", res.status, null, null, true);
-    const body = (parsed ?? {}) as { error?: { message?: string; code?: number; error_subcode?: number } } & T;
+    const body = (parsed ?? {}) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & T;
     if (!res.ok || body.error) {
       const code = body.error?.code ?? null;
       logger.warn("whatsapp api error", { status: res.status, code, subcode: body.error?.error_subcode ?? null, path: new URL(url).pathname });
-      throw new WhatsAppApiError(body.error?.message?.slice(0, 300) ?? "Meta request failed.", res.status, code, body.error?.error_subcode ?? null);
+      // Meta's error_user_msg explains the problem in plain words ("too many variables for its length"); message is often just "Invalid parameter".
+      throw new WhatsAppApiError((body.error?.error_user_msg || body.error?.message)?.slice(0, 300) ?? "Meta request failed.", res.status, code, body.error?.error_subcode ?? null);
     }
     return body;
   }
