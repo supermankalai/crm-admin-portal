@@ -133,6 +133,8 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
         const numbers = await list<{ id: string }>(`/${id(wabaId)}/phone_numbers`, token, { fields: "id" });
         for (const n of numbers) out.push({ wabaId, phoneNumberId: String(n.id) });
       }
+      // Counts only: enough to see whether the sign-in shared an account, and whether it has numbers.
+      logger.info("whatsapp shared assets", { accounts: wabas.size, numbers: out.length, scopes: (r.data?.granular_scopes ?? []).map((g) => g.scope ?? "").join(",") });
       return out;
     },
     async phoneNumber(phoneNumberId, token) {
