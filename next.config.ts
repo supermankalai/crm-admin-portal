@@ -31,7 +31,12 @@ const nextConfig: NextConfig = {
     return { beforeFiles: gymHostRewrites(process.env.NEXT_PUBLIC_GYM_DOMAIN), afterFiles: [], fallback: [] };
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Meta's WhatsApp sign-up popup reports back to the page that opened it; "same-origin" cuts
+      // that link. Only this page allows it (a later rule for the same header wins).
+      { source: "/meta/whatsapp", headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }] },
+    ];
   },
 };
 
