@@ -67,6 +67,19 @@ describe("connect", () => {
     expect(JSON.stringify(audit)).toContain("Test Gym");
   });
 
+  it("connects from the code alone when the popup's account details never arrive", async () => {
+    await connectWhatsApp(owner, graph, { code: "auth-code-1234567", wabaId: null, phoneNumberId: null, businessId: null, coexistence: false });
+    expect(await connA()).toMatchObject({ status: "CONNECTED", wabaId: "5550001", phoneNumberId: "5550002" });
+  });
+
+  it("says what to do when Meta shared no number, or several", async () => {
+    graph.shared = [];
+    await expect(connectWhatsApp(owner, graph, { code: "auth-code-1234567", wabaId: null, phoneNumberId: null, businessId: null, coexistence: false })).rejects.toThrow("add the gym's phone number");
+    graph.shared = [{ wabaId: "5550001", phoneNumberId: "5550002" }, { wabaId: "5550001", phoneNumberId: "5550004" }];
+    await expect(connectWhatsApp(owner, graph, { code: "auth-code-1234567", wabaId: null, phoneNumberId: null, businessId: null, coexistence: false })).rejects.toThrow("more than one number");
+    expect(await connA()).toBeNull();
+  });
+
   it("doesn't register a number connected from the WhatsApp Business app", async () => {
     await connectWhatsApp(owner, graph, input({ coexistence: true }));
     expect(graph.calls).not.toContain("register");

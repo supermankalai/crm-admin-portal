@@ -18,6 +18,7 @@ type Fb = {
   login(cb: (r: FbLoginResponse) => void, o: Record<string, unknown>): void;
 };
 type Signup = { wabaId: string; phoneNumberId: string; businessId: string | null; coexistence: boolean };
+const DETAILS_WAIT_MS = 4000;
 
 declare global {
   interface Window {
@@ -42,11 +43,16 @@ export function ConnectClient({ gymSlug, appId, configId, graphVersion, nonce }:
   const code = useRef<string | null>(null);
   const sent = useRef(false);
 
-  // Both the code and the ids are needed; they arrive in either order.
-  async function finish() {
-    if (sent.current || !code.current || !signup.current) return;
+  const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The code and the popup's account details arrive in either order. If the details don't come
+  // within a few seconds of the code, the server asks Meta what was shared (missing = true).
+  async function finish(missing = false) {
+    if (sent.current || !code.current || (!signup.current && !missing)) return;
     sent.current = true;
-    const r = await connectWhatsAppAction(gymSlug, { code: code.current, ...signup.current });
+    if (waitTimer.current) clearTimeout(waitTimer.current);
+    const ids = signup.current ?? { wabaId: null, phoneNumberId: null, businessId: null, coexistence: false };
+    const r = await connectWhatsAppAction(gymSlug, { code: code.current, ...ids });
     if (!r.ok) {
       sent.current = false;
       code.current = null;
@@ -79,6 +85,10 @@ export function ConnectClient({ gymSlug, appId, configId, graphVersion, nonce }:
           coexistence: d.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
         };
         void finish();
+      } else if (d.event === "FINISH_ONLY_WABA") {
+        sent.current = true;
+        setBusy(false);
+        setError("Meta finished without a phone number. Click Connect again and add the gym's phone number in the last step.");
       } else if (d.event === "CANCEL") {
         setBusy(false);
         setError("The Facebook window was closed before the last step. Click Connect to start again.");
@@ -98,6 +108,8 @@ export function ConnectClient({ gymSlug, appId, configId, graphVersion, nonce }:
     setBusy(true);
     signup.current = null;
     code.current = null;
+    sent.current = false;
+    if (waitTimer.current) clearTimeout(waitTimer.current);
     window.FB.login(
       (r) => {
         const c = r.authResponse?.code;
@@ -107,7 +119,8 @@ export function ConnectClient({ gymSlug, appId, configId, graphVersion, nonce }:
           return;
         }
         code.current = c;
-        void finish();
+        if (signup.current) void finish();
+        else waitTimer.current = setTimeout(() => void finish(true), DETAILS_WAIT_MS);
       },
       { config_id: configId, response_type: "code", override_default_response_type: true, extras: { setup: {} } }
     );

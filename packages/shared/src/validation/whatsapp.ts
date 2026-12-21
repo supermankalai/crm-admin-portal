@@ -8,8 +8,9 @@ const metaId = z.string().regex(/^\d{5,25}$/, "Unexpected Meta id");
 /** What the Embedded Signup popup hands back to the connect page. */
 export const waConnectSchema = z.object({
   code: z.string().min(10).max(2000),
-  wabaId: metaId,
-  phoneNumberId: metaId,
+  // Missing when the popup's account message never reached the page: the server asks Meta instead.
+  wabaId: metaId.optional().nullable().transform((v) => v ?? null),
+  phoneNumberId: metaId.optional().nullable().transform((v) => v ?? null),
   businessId: metaId.optional().nullable().transform((v) => v ?? null),
   coexistence: z.boolean().default(false),
 });

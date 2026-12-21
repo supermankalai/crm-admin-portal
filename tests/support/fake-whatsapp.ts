@@ -15,6 +15,8 @@ export class FakeWhatsAppGraph implements WhatsAppGraph {
   subscribed = new Set<string>();
   registered = new Map<string, string>();
   pricingRows: WaPricingRow[] = [];
+  /** What sharedNumbers answers: the accounts and numbers the sign-in shared with the app. */
+  shared: { wabaId: string; phoneNumberId: string }[] = [{ wabaId: "5550001", phoneNumberId: "5550002" }];
   calls: string[] = [];
   /** Thrown by the next call (and cleared), or only by the method named in `failOn`. */
   failNext: WhatsAppApiError | null = null;
@@ -50,6 +52,10 @@ export class FakeWhatsAppGraph implements WhatsAppGraph {
     this.check("exchangeCode");
     if (!code) throw FakeWhatsAppGraph.error(100);
     return { accessToken: this.token };
+  }
+  async sharedNumbers() {
+    this.check("sharedNumbers");
+    return this.shared;
   }
   async phoneNumber() {
     this.check("phoneNumber");

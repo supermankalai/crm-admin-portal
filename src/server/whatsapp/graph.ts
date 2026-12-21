@@ -18,6 +18,8 @@ export type WaPricingRow = { date: DateString; category: string; volume: number;
 export interface WhatsAppGraph {
   /** The business token from Embedded Signup's code (no redirect_uri for this flow). */
   exchangeCode(code: string): Promise<{ accessToken: string }>;
+  /** The WhatsApp accounts this sign-in shared with the app, and their phone numbers. */
+  sharedNumbers(token: string): Promise<{ wabaId: string; phoneNumberId: string }[]>;
   phoneNumber(phoneNumberId: string, token: string): Promise<WaPhoneInfo>;
   wabaInfo(wabaId: string, token: string): Promise<{ name: string; currency: string | null }>;
   /** Whether the token can see that phone number under that WhatsApp account. */
@@ -114,6 +116,24 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
     async exchangeCode(code) {
       const r = await call<{ access_token: string }>("GET", `${base}/oauth/access_token`, { query: { client_id: cfg.appId, client_secret: cfg.appSecret, code } });
       return { accessToken: r.access_token };
+    },
+    async sharedNumbers(token) {
+      // The app token reads which accounts the business shared (granular scopes of the user token).
+      const r = await call<{ data?: { granular_scopes?: { scope?: string; target_ids?: string[] }[] } }>("GET", `${base}/debug_token`, {
+        query: { input_token: token, access_token: `${cfg.appId}|${cfg.appSecret}` },
+      });
+      const wabas = new Set(
+        (r.data?.granular_scopes ?? [])
+          .filter((g) => g.scope === "whatsapp_business_management" || g.scope === "whatsapp_business_messaging")
+          .flatMap((g) => g.target_ids ?? [])
+          .filter((t) => /^\d{5,25}$/.test(t))
+      );
+      const out: { wabaId: string; phoneNumberId: string }[] = [];
+      for (const wabaId of wabas) {
+        const numbers = await list<{ id: string }>(`/${id(wabaId)}/phone_numbers`, token, { fields: "id" });
+        for (const n of numbers) out.push({ wabaId, phoneNumberId: String(n.id) });
+      }
+      return out;
     },
     async phoneNumber(phoneNumberId, token) {
       const r = await call<{ display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string }>("GET", `${base}/${id(phoneNumberId)}`, {
