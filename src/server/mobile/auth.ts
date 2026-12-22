@@ -15,6 +15,7 @@ import { enforce, hashIdentifier, RATE_LIMITS, RateLimitError, reset } from "@/s
 import type { RequestMeta } from "@/server/security/request-meta";
 import { liveSessionsAvailable } from "@/server/services/live/join";
 import { memberShopVisible } from "@/server/services/shop/member-orders";
+import { memberGymContact } from "@/server/services/member-home";
 import { getSmsProvider, maskPhone } from "@/server/sms";
 import { resolveMemberContext, type MemberContext } from "@/server/tenant/member";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -395,6 +396,7 @@ export async function currentGymOf(ctx: TenantContext | MemberContext): Promise<
     liveSessions: liveSessionsAvailable(ctx),
     shop: isMember ? await memberShopVisible(ctx as MemberContext) : Boolean(ctx.plan?.features.shop),
     shopOrders: Boolean(ctx.plan?.features.shop),
+    ...(isMember ? await memberGymContact(ctx as MemberContext) : {}),
   };
 }
 

@@ -169,6 +169,26 @@ enum FileKind {
   GYM_LOGO
   MEMBER_PHOTO
   PRODUCT_PHOTO
+  HOME_BANNER
+}
+
+enum BannerKind {
+  DESIGNED
+  IMAGE
+}
+
+enum BannerTheme {
+  BRAND
+  DARK
+  SUNNY
+}
+
+enum BannerAction {
+  NONE
+  PRODUCT
+  SHOP
+  CLASSES
+  ANNOUNCEMENT
 }
 
 enum AuditActorType {
@@ -349,6 +369,7 @@ model Gym {
   biometricLinks      BiometricLink[]
   shopProducts        ShopProduct[]
   shopOrders          ShopOrder[]
+  homeBanners         HomeBanner[]
   shopOrderItems      ShopOrderItem[]
 }
 
@@ -482,6 +503,7 @@ model StaffMember {
   biometricLinks    BiometricLink[]
   leadsAssigned     Lead[]                   @relation("LeadAssignee")
   shopOrdersHandled ShopOrder[]
+  homeBanners       HomeBanner[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -1018,6 +1040,7 @@ model FileAsset {
   uploadedBy   StaffMember   @relation(fields: [gymId, uploadedById], references: [gymId, id])
   memberPhotos Member[]
   shopProducts ShopProduct[]
+  homeBanners  HomeBanner[]
 
   @@unique([gymId, id])
   @@index([gymId, kind])
@@ -2330,9 +2353,10 @@ model ShopProduct {
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
 
-  gym   Gym             @relation(fields: [gymId], references: [id])
-  photo FileAsset?      @relation(fields: [gymId, photoId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
-  items ShopOrderItem[]
+  gym         Gym             @relation(fields: [gymId], references: [id])
+  photo       FileAsset?      @relation(fields: [gymId, photoId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  items       ShopOrderItem[]
+  homeBanners HomeBanner[]
 
   @@unique([gymId, id])
   @@index([gymId, deletedAt, isVisible])
@@ -2389,4 +2413,38 @@ model ShopOrderItem {
   product ShopProduct? @relation(fields: [gymId, productId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([gymId, orderId])
+}
+
+/// A promo banner on the member app's Home screen (docs/HOME_SCREEN.md). Every member of the gym
+/// sees the same live banners. `announcementId` has no foreign key: a deleted announcement simply
+/// hides the banner (checked when listing).
+model HomeBanner {
+  id             String       @id @default(cuid(2))
+  gymId          String
+  kind           BannerKind
+  theme          BannerTheme?
+  label          String?
+  title          String?
+  subtitle       String?
+  altText        String?
+  imageFileId    String?
+  action         BannerAction @default(NONE)
+  productId      String?
+  announcementId String?
+  buttonText     String?
+  startsOn       DateTime?    @db.Date
+  endsOn         DateTime?    @db.Date
+  sortOrder      Int          @default(0)
+  isActive       Boolean      @default(true)
+  deletedAt      DateTime?    @db.Timestamptz(3)
+  createdById    String
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  gym       Gym          @relation(fields: [gymId], references: [id])
+  image     FileAsset?   @relation(fields: [gymId, imageFileId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  product   ShopProduct? @relation(fields: [gymId, productId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy StaffMember  @relation(fields: [gymId, createdById], references: [gymId, id])
+
+  @@index([gymId, sortOrder])
 }

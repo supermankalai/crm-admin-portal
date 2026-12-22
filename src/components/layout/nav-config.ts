@@ -19,7 +19,8 @@ export type NavIcon =
   | "workouts"
   | "pt"
   | "marketing"
-  | "shop";
+  | "shop"
+  | "banners";
 
 /** `feature`: shown only when the gym's plan includes it. */
 export type NavItem = { label: string; path: string; icon: NavIcon; permission: Permission; feature?: FeatureKey };
@@ -41,6 +42,7 @@ export const GYM_NAV: NavItem[] = [
   { label: "Shop", path: "shop", icon: "shop", permission: "shop.orders", feature: "shop" },
   { label: "Workout plans", path: "workouts", icon: "workouts", permission: "workouts.manage" },
   { label: "Announcements", path: "announcements", icon: "announcements", permission: "announcements.manage" },
+  { label: "Home banners", path: "banners", icon: "banners", permission: "banners.manage" },
   { label: "Reports", path: "reports", icon: "reports", permission: "reports.view" },
   { label: "Notifications", path: "notifications", icon: "notifications", permission: "notifications.view" },
   { label: "Settings", path: "settings", icon: "settings", permission: "settings.manage" },

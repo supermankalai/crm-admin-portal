@@ -43,6 +43,7 @@ export const PERMISSIONS = [
   "leads.manage", // add and work leads: assign, move, follow-ups, book trials
   "marketing.manage", // join-page settings, trial length, delete leads, reassign anyone's leads
   "shop.manage", // gym shop: add, edit, hide and archive products
+  "banners.manage", // member app home banners: add, edit, schedule, switch off
   "shop.orders", // gym shop: see orders, mark ready, mark collected (records the payment), cancel
 ] as const;
 
@@ -84,6 +85,7 @@ const MANAGER = new Set<Permission>([
   "marketing.manage",
   "shop.manage",
   "shop.orders",
+  "banners.manage",
 ]);
 
 const FRONT_DESK = new Set<Permission>([

@@ -1,15 +1,31 @@
+import { useEffect, useRef } from "react";
 import { FlatList, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { EmptyState, FormError, Skeleton } from "@/components/ui";
+import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { useAnnouncements } from "@/lib/inbox-queries";
 
-/** News from the gym. Members see announcements for members and everyone; staff see all. */
+/**
+ * News from the gym. Members see announcements for members and everyone; staff see all.
+ * Opened with `?id=` (from a Home banner or preview), it scrolls to that one and marks it.
+ */
 export default function AnnouncementsScreen() {
   const { gym } = useSession();
+  const { brand } = useBrand();
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const tz = gym?.timezone ?? "UTC";
   const q = useAnnouncements();
+  const list = useRef<FlatList<NonNullable<typeof q.data>["items"][number]>>(null);
+  const index = id && q.data ? q.data.items.findIndex((a) => a.id === id) : -1;
+
+  useEffect(() => {
+    if (index <= 0) return;
+    const t = setTimeout(() => list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 }), 50);
+    return () => clearTimeout(t);
+  }, [index]);
 
   if (q.isPending) {
     return (
@@ -24,6 +40,8 @@ export default function AnnouncementsScreen() {
 
   return (
     <FlatList
+      ref={list}
+      onScrollToIndexFailed={(info) => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
       className="flex-1 bg-zinc-50 dark:bg-zinc-950"
       contentContainerClassName="gap-3 p-4 pb-10"
       data={q.data.items}
@@ -32,7 +50,13 @@ export default function AnnouncementsScreen() {
       onRefresh={() => q.refetch()}
       ListEmptyComponent={<EmptyState icon="megaphone-outline" title="No announcements" description={`News from ${gym?.name ?? "your gym"} will appear here.`} />}
       renderItem={({ item: a }) => (
-        <View accessible className="gap-1 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <View
+          accessible
+          accessibilityLabel={`${a.title}. ${dateTime(a.publishedAt, tz)}. ${a.body}`}
+          accessibilityState={{ selected: a.id === id }}
+          style={a.id === id ? { borderColor: brand, borderWidth: 2 } : undefined}
+          className="gap-1 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+        >
           <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
             {a.title}
           </Text>

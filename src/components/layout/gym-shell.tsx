@@ -21,6 +21,7 @@ import {
   Plus,
   Settings,
   ShoppingBag,
+  GalleryHorizontal,
   Tags,
   UserCog,
   Users,
@@ -61,6 +62,7 @@ const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   pt: HeartPulse,
   marketing: Target,
   shop: ShoppingBag,
+  banners: GalleryHorizontal,
 };
 
 export type ShellProps = {

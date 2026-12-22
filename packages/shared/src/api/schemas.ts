@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
+import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
 
 /**
@@ -133,6 +134,9 @@ export const currentGymSchema = z.object({
   shop: z.boolean().optional(),
   /** Members: the plan has the shop, so "My orders" stays reachable even with nothing on show. */
   shopOrders: z.boolean().optional(),
+  /** Members: the gym's front desk phone and address, for "Renew" on the home screen. Absent from older servers. */
+  phone: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
 });
 
 export const selectGymResponseSchema = z.object({
@@ -785,4 +789,38 @@ export const staffShopOrdersQuerySchema = shopPageQuerySchema.extend({
 export const staffShopOrdersResponseSchema = z.object({
   orders: z.array(shopOrderSchema),
   counts: z.object({ PLACED: z.number().int(), READY: z.number().int(), COLLECTED: z.number().int(), CANCELLED: z.number().int() }),
+});
+
+// ─────────────────────────────── Home screen (member) ───────────────────────────────
+
+export const memberHomeBannerSchema = z.object({
+  id: z.string(),
+  kind: z.enum(BANNER_KINDS),
+  theme: z.enum(BANNER_THEMES).nullable(),
+  label: z.string().nullable(),
+  title: z.string().nullable(),
+  subtitle: z.string().nullable(),
+  /** IMAGE banners: what the picture shows, for screen readers. */
+  altText: z.string().nullable(),
+  /** Signed 5-minute link for IMAGE banners. */
+  imageUrl: z.string().nullable(),
+  /** Stable id of the picture, for caching across signed links. */
+  imageKey: z.string().nullable(),
+  action: z.enum(BANNER_ACTIONS),
+  /** Empty when the banner doesn't open anything. */
+  buttonText: z.string(),
+  product: z
+    .object({ id: z.string(), name: z.string(), priceMinor: z.number().int(), currency: z.string(), photoUrl: z.string().nullable(), options: z.array(z.string()), inStock: z.boolean() })
+    .nullable(),
+  announcementId: z.string().nullable(),
+});
+export const memberHomeBannersResponseSchema = z.object({ banners: z.array(memberHomeBannerSchema) });
+
+export const memberHomeSummaryResponseSchema = z.object({
+  planName: z.string().nullable(),
+  state: z.enum(["active", "frozen", "none"]),
+  /** Null when frozen or without a plan. */
+  daysLeft: z.number().int().nullable(),
+  visitsThisMonth: z.number().int(),
+  nextClass: z.object({ name: z.string(), startsAt: isoDateTime }).nullable(),
 });

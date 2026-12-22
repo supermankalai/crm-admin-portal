@@ -70,6 +70,6 @@ export function inspectImage(bytes: Buffer): { mimeType: ImageType; ext: string;
   return { mimeType: match[0], ext: match[1].ext, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-export function storageKey(gymId: string, kind: "member-photo" | "gym-logo" | "product-photo", ext: string) {
+export function storageKey(gymId: string, kind: "member-photo" | "gym-logo" | "product-photo" | "home-banner", ext: string) {
   return `${gymId}/${kind}/${randomUUID()}.${ext}`;
 }

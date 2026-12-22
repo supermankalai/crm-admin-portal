@@ -1,5 +1,5 @@
 import { bookingText, minorToInput } from "@/lib/staff";
-import { routesFor, TABS_BY_ROLE } from "@/nav/tabs";
+import { homeTab, routesFor, tabsFor, TABS_BY_ROLE } from "@/nav/tabs";
 
 describe("staff display rules", () => {
   it("formats booking numbers and payment amounts", () => {
@@ -16,5 +16,16 @@ describe("staff screens", () => {
       expect(routesFor(role)).not.toContain("checkin");
     }
     expect(TABS_BY_ROLE.FRONT_DESK[0]).toBe("dashboard");
+  });
+});
+
+describe("member tabs", () => {
+  it("member tabs follow the shop", () => {
+    expect(tabsFor("MEMBER", { shop: true })).toEqual(["home", "classes", "workouts", "shop", "more"]);
+    expect(tabsFor("MEMBER", { shop: false })).toEqual(["home", "classes", "workouts", "progress", "more"]);
+    expect(homeTab("MEMBER")).toBe("home");
+    expect(routesFor("MEMBER", { shop: true })).toEqual(expect.arrayContaining(["card", "progress"]));
+    expect(routesFor("MEMBER", { shop: false })).toEqual(expect.arrayContaining(["card", "shop"]));
+    expect(tabsFor("OWNER", { shop: true })).toEqual(["dashboard", "members", "classes", "alerts", "more"]);
   });
 });
