@@ -48,6 +48,47 @@ export default function PrivacyPage() {
         gym&apos;s records until the gym deletes them.
       </p>
 
+      <h2>WhatsApp messages</h2>
+      <p>
+        A gym can connect its own WhatsApp Business account to {p}. {p} then sends that gym&apos;s messages to its members through
+        Meta&apos;s WhatsApp Business Platform, on the gym&apos;s behalf.
+      </p>
+      <h3>Which messages</h3>
+      <ul>
+        <li>a welcome message when someone becomes a member;</li>
+        <li>a reminder before a membership ends, and a notice after it has ended;</li>
+        <li>a receipt when a payment is recorded.</li>
+      </ul>
+      <p>
+        The gym chooses which of these are switched on and may change their wording; Meta approves each wording before it is used. We do
+        not send marketing or promotional messages, and we do not message enquiries who have not become members.
+      </p>
+      <h3>Who receives them</h3>
+      <p>
+        Only members the gym has recorded as agreeing to WhatsApp updates: ticked on the gym&apos;s join page, or recorded by the
+        gym&apos;s staff. A member can reply STOP at any time, or ask the gym; from then on no more messages are sent to them.
+      </p>
+      <h3>What we receive from Meta and what we keep</h3>
+      <ul>
+        <li>
+          the name and IDs of the gym&apos;s WhatsApp Business account and phone number, and the approval status of its message
+          templates;
+        </li>
+        <li>for each message we send: whether it was sent, delivered, read or failed;</li>
+        <li>STOP replies, which we use only to switch the member&apos;s messages off.</li>
+      </ul>
+      <p>
+        We keep the text of each message sent, encrypted, in the gym&apos;s message history. Members&apos; phone numbers are stored
+        encrypted. Other replies a member sends on WhatsApp are not stored by {p}. Meta&apos;s raw notifications are deleted after 30
+        days.
+      </p>
+      <h3>Sharing and disconnecting</h3>
+      <p>
+        Messages are delivered by Meta, which processes them under the WhatsApp Business terms. We do not sell this data, use it for
+        advertising, or share it with anyone else. The gym&apos;s WhatsApp access token is encrypted; when the gym disconnects WhatsApp,
+        the token is deleted at once, and the message history stays in the gym&apos;s records until the gym deletes it.
+      </p>
+
       <h2>How long we keep it</h2>
       <p>
         For as long as the gym uses {p}, unless the gym deletes it sooner. When a gym closes its account, its data is deleted after the
@@ -60,6 +101,7 @@ export default function PrivacyPage() {
         <li>
           If you removed {p} from your Facebook account, see <Link href="/meta/deletion" className="underline">Facebook data deletion</Link>.
         </li>
+        <li>To stop WhatsApp messages from a gym, reply STOP to any of them, or ask the gym.</li>
         <li>You can also email {email}; we will pass the request to the gym or act on it ourselves within 30 days.</li>
       </ul>
 
@@ -71,7 +113,7 @@ export default function PrivacyPage() {
 
       <h2>Contact</h2>
       <p>
-        {c}, {LEGAL.address}. Email {email}.
+        {c}, {LEGAL.address}. Udyam registration {LEGAL.registration}. Email {email}.
       </p>
     </LegalPage>
   );

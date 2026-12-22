@@ -4,10 +4,12 @@
  * documents, have the wording reviewed, then set `draft` to false.
  */
 export const LEGAL = {
-  draft: true,
+  draft: false,
   productName: "GymPilot",
-  companyName: "AATRALX",
-  address: "Registered address to be added",
+  companyName: "Aatralx Technologies",
+  address: "Perumal Kovil Street, Thanjavur, Tamil Nadu 614904, India",
+  /** Udyam registration (MSME), shown with the contact details. */
+  registration: "UDYAM-TN-22-0137647",
   contactEmail: "privacy@aatralx.com",
-  lastUpdated: "13 December 2026",
+  lastUpdated: "22 December 2026",
 } as const;
