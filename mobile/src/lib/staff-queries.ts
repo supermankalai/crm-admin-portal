@@ -90,3 +90,74 @@ export function useStaffClass(sessionId: string) {
   const slug = useGymSlug();
   return useQuery({ queryKey: gymKey(slug, "staff", "class", sessionId), queryFn: () => api.call("staffClass", { params: { sessionId } }), meta: { sensitive: true } });
 }
+
+// ── Gym shop ──
+
+export type StaffShopOrder = ResponseOf<"staffShopOrders">["orders"][number];
+export type StaffShopProduct = ResponseOf<"staffShopProducts">["products"][number];
+export type ShopOrderTab = "PLACED" | "READY" | "COLLECTED";
+
+export function useStaffShopOrders(status: ShopOrderTab, q: string) {
+  const slug = useGymSlug();
+  const query = q.trim() ? { page: 1, q: q.trim() } : { page: 1, status };
+  return useQuery({
+    queryKey: gymKey(slug, "staff", "shop", "orders", query),
+    queryFn: () => api.call("staffShopOrders", { query }),
+    placeholderData: keepPreviousData,
+    meta: { sensitive: true },
+  });
+}
+
+function useShopInvalidate() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: gymKey(slug, "staff", "shop") });
+}
+
+export function useShopOrderAction() {
+  const invalidate = useShopInvalidate();
+  return useMutation({
+    mutationFn: (a: { kind: "ready"; orderId: string } | { kind: "collect"; orderId: string; body: RequestOf<"staffShopCollect">["body"] } | { kind: "cancel"; orderId: string; body: RequestOf<"staffShopCancel">["body"] }) =>
+      a.kind === "ready"
+        ? api.call("staffShopReady", { params: { orderId: a.orderId } })
+        : a.kind === "collect"
+          ? api.call("staffShopCollect", { params: { orderId: a.orderId }, body: a.body })
+          : api.call("staffShopCancel", { params: { orderId: a.orderId }, body: a.body }),
+    onSettled: invalidate,
+  });
+}
+
+export function useStaffShopProducts() {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "staff", "shop", "products"), queryFn: () => api.call("staffShopProducts") });
+}
+
+export function useProductFlags() {
+  const invalidate = useShopInvalidate();
+  return useMutation({
+    mutationFn: ({ productId, ...body }: { productId: string; inStock?: boolean; isVisible?: boolean }) => api.call("staffShopProductFlags", { params: { productId }, body }),
+    onSettled: invalidate,
+  });
+}
+
+export function useSaveProduct() {
+  const invalidate = useShopInvalidate();
+  return useMutation({
+    mutationFn: ({ productId, body }: { productId: string | null; body: RequestOf<"staffShopSaveProduct">["body"] }) =>
+      productId ? api.call("staffShopUpdateProduct", { params: { productId }, body }) : api.call("staffShopSaveProduct", { body }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useArchiveProduct() {
+  const invalidate = useShopInvalidate();
+  return useMutation({ mutationFn: (productId: string) => api.call("staffShopArchiveProduct", { params: { productId } }), onSuccess: invalidate });
+}
+
+export function useProductPhoto() {
+  const invalidate = useShopInvalidate();
+  return useMutation({
+    mutationFn: ({ productId, uri }: { productId: string; uri: string }) => api.call("staffShopProductPhoto", { params: { productId }, file: { uri, name: "product.jpg", type: "image/jpeg" } }),
+    onSuccess: invalidate,
+  });
+}

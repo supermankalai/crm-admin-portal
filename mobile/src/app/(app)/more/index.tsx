@@ -5,6 +5,7 @@ import { Screen } from "@/components/screen";
 import { Card, ListRow, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { useUnreadCount } from "@/lib/inbox-queries";
+import { can } from "@/lib/staff";
 import { api, leaveGym, signOut, updateGyms } from "@/lib/session";
 
 export default function MoreScreen() {
@@ -65,6 +66,13 @@ export default function MoreScreen() {
               <ListRow icon="receipt-outline" title="My orders" onPress={() => router.push("/more/shop/orders")} />
             </>
           ) : null}
+        </Card>
+      ) : null}
+
+      {gym && gym.role !== "MEMBER" && gym.shop && (can(gym.permissions, "shop.orders") || can(gym.permissions, "shop.manage")) ? (
+        <Card className="p-0">
+          {can(gym.permissions, "shop.orders") ? <ListRow icon="bag-handle-outline" title="Shop orders" subtitle="Pack, hand over and take payment" onPress={() => router.push("/more/shop-orders")} /> : null}
+          {can(gym.permissions, "shop.manage") ? <ListRow icon="pricetags-outline" title="Products" subtitle="What members can order" onPress={() => router.push("/more/shop-products")} /> : null}
         </Card>
       ) : null}
 

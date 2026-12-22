@@ -17,6 +17,9 @@ export default function MoreLayout() {
       <Stack.Screen name="shop/cart" options={{ title: "Your cart" }} />
       <Stack.Screen name="shop/orders/index" options={{ title: "My orders" }} />
       <Stack.Screen name="shop/orders/[orderId]" options={{ title: "Order" }} />
+      <Stack.Screen name="shop-orders" options={{ title: "Shop orders" }} />
+      <Stack.Screen name="shop-products/index" options={{ title: "Products" }} />
+      <Stack.Screen name="shop-products/edit" options={{ title: "Product" }} />
       <Stack.Screen name="profile" options={{ title: "My details" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete my account", presentation: "modal" }} />
     </Stack>
