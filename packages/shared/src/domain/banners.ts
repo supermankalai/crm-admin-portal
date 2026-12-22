@@ -63,3 +63,40 @@ export function bannerStatus(b: Dated, todayLocal: string, targetOk: boolean): B
 export function countsTowardCap(b: Dated & { deletedAt: Date | null }, todayLocal: string): boolean {
   return b.isActive && !b.deletedAt && !(b.endsOn && b.endsOn < todayLocal);
 }
+
+export type BannerColors = { background: string; text: string; mutedText: string; buttonBackground: string; buttonText: string };
+
+const DARK_TEXT = "#111827";
+const LIGHT_TEXT = "#ffffff";
+const DEFAULT_BRAND = "#ea580c";
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** White or near-black, whichever reads better on `background`. */
+function readableOn(background: string): string {
+  const l = luminance(background);
+  const onWhite = 1.05 / (l + 0.05);
+  const onDark = (l + 0.05) / (luminance(DARK_TEXT) + 0.05);
+  return onWhite >= onDark ? LIGHT_TEXT : DARK_TEXT;
+}
+
+/** The colours of a designed banner. Shared by the web preview and the member app so they match. */
+export function bannerColors(theme: BannerTheme, brandColor: string): BannerColors {
+  const brand = /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor.toLowerCase() : DEFAULT_BRAND;
+  switch (theme) {
+    case "DARK":
+      return { background: DARK_TEXT, text: LIGHT_TEXT, mutedText: "#d1d5db", buttonBackground: brand, buttonText: readableOn(brand) };
+    case "SUNNY":
+      return { background: "#facc15", text: DARK_TEXT, mutedText: "#374151", buttonBackground: DARK_TEXT, buttonText: LIGHT_TEXT };
+    default: {
+      const text = readableOn(brand);
+      return { background: brand, text, mutedText: text, buttonBackground: text, buttonText: brand };
+    }
+  }
+}

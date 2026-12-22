@@ -104,3 +104,14 @@ export async function listBanners(ctx: TenantContext): Promise<BannerView[]> {
     });
   });
 }
+
+/** What a banner can point at, for the form's pickers: this gym's products and member-facing announcements. */
+export async function bannerTargetOptions(ctx: TenantContext): Promise<{ products: { id: string; name: string }[]; announcements: { id: string; name: string }[] }> {
+  assertCan(ctx, "banners.manage");
+  return inTenant(ctx, async (tx) => ({
+    products: shopAvailable(ctx) ? await tx.shopProduct.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+    announcements: (
+      await tx.announcement.findMany({ where: { audience: { in: ["EVERYONE", "MEMBERS"] } }, orderBy: { publishedAt: "desc" }, take: 50, select: { id: true, title: true } })
+    ).map((a) => ({ id: a.id, name: a.title })),
+  }));
+}

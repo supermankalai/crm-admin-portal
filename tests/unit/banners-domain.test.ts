@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANNER_LIMITS, bannerStatus, countsTowardCap, defaultButtonText } from "@/domain/banners";
+import { BANNER_LIMITS, bannerColors, bannerStatus, countsTowardCap, defaultButtonText } from "@/domain/banners";
 import { homeBannerSchema } from "@/lib/validation/banners";
 
 const on = { isActive: true, startsOn: null, endsOn: null };
@@ -56,5 +56,22 @@ describe("banner form", () => {
   it("rejects an end date before the start date", () => {
     expect(homeBannerSchema.safeParse({ ...designed, startsOn: "2026-12-24", endsOn: "2026-12-23" }).success).toBe(false);
     expect(homeBannerSchema.safeParse({ ...designed, startsOn: "2026-12-24", endsOn: "2026-12-24" }).success).toBe(true);
+  });
+});
+
+describe("banner colours", () => {
+  it("uses the gym colour with readable text", () => {
+    expect(bannerColors("BRAND", "#1d4ed8")).toMatchObject({ background: "#1d4ed8", text: "#ffffff" });
+    // White on the default orange is under 4.5:1, so it gets dark text.
+    expect(bannerColors("BRAND", "#ea580c").text).toBe("#111827");
+    // A pale brand colour gets dark text, not white.
+    expect(bannerColors("BRAND", "#fde68a").text).toBe("#111827");
+  });
+  it("has fixed dark and sunny schemes", () => {
+    expect(bannerColors("DARK", "#ea580c")).toMatchObject({ background: "#111827", text: "#ffffff", buttonBackground: "#ea580c" });
+    expect(bannerColors("SUNNY", "#ea580c")).toMatchObject({ background: "#facc15", text: "#111827" });
+  });
+  it("falls back to the default colour when the brand colour isn't a hex colour", () => {
+    expect(bannerColors("BRAND", "orange").background).toBe("#ea580c");
   });
 });

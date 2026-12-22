@@ -3,7 +3,7 @@ import { localDate } from "@/domain/dates";
 import { appDb } from "@/server/db/client";
 import { ForbiddenError, GymReadOnlyError, NotFoundError, ValidationError } from "@/server/errors";
 import { deleteBanner, moveBanner, saveBanner, setBannerActive, setBannerImage } from "@/server/services/banners/manage";
-import { listBanners } from "@/server/services/banners/views";
+import { bannerTargetOptions, listBanners } from "@/server/services/banners/views";
 import { getStorage } from "@/server/storage";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -136,6 +136,22 @@ describe("managing banners", () => {
     await db.announcement.delete({ where: { id: news.id } });
     list = await listBanners(ownerA);
     expect(list.map((b) => b.status)).toEqual(["target_missing", "target_missing"]);
+  });
+
+  it("target options list this gym's products and the announcements members can see", async () => {
+    const db = getOwnerDb();
+    await db.shopProduct.create({ data: { gymId: w.gymA.id, name: "Shaker", category: "ACCESSORIES", priceMinor: 1, currency: "INR", options: [] } });
+    await db.shopProduct.create({ data: { gymId: w.gymA.id, name: "Archived bar", category: "SUPPLEMENTS", priceMinor: 1, currency: "INR", options: [], deletedAt: new Date() } });
+    await db.shopProduct.create({ data: { gymId: w.gymB.id, name: "Gym B tee", category: "APPAREL", priceMinor: 1, currency: "INR", options: [] } });
+    await db.announcement.create({ data: { gymId: w.gymA.id, title: "Holiday hours", body: "x", audience: "MEMBERS", createdById: w.staff.ownerA.id } });
+    await db.announcement.create({ data: { gymId: w.gymA.id, title: "Rota", body: "x", audience: "STAFF", createdById: w.staff.ownerA.id } });
+    const o = await bannerTargetOptions(ownerA);
+    expect(o.products.map((p) => p.name)).toContain("Shaker");
+    expect(o.products.map((p) => p.name)).not.toContain("Archived bar");
+    expect(o.products.map((p) => p.name)).not.toContain("Gym B tee");
+    expect(o.announcements.map((a) => a.name)).toContain("Holiday hours");
+    expect(o.announcements.map((a) => a.name)).not.toContain("Rota");
+    await expect(bannerTargetOptions(deskA)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("move swaps order", async () => {
