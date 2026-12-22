@@ -97,6 +97,9 @@ export const api = {
   memberRequestDeletion: { method: "POST", path: "/member/deletion-request", auth: "member", tag: "Member", summary: "Ask the gym to delete your app account and personal data", body: s.deletionRequestSchema, response: s.deletionRequestResponseSchema, status: 201 },
   memberTrainingSessions: { method: "GET", path: "/member/training-sessions", auth: "member", tag: "Member", summary: "Your upcoming personal training sessions", response: s.memberTrainingSessionsResponseSchema },
 
+  // ── Home screen (member) ──
+  memberHomeBanners: { method: "GET", path: "/member/home/banners", auth: "member", tag: "Home", summary: "Promo banners live today, in the gym's order", response: s.memberHomeBannersResponseSchema },
+  memberHomeSummary: { method: "GET", path: "/member/home/summary", auth: "member", tag: "Home", summary: "Plan, days left, visits this month and the next booked class", response: s.memberHomeSummaryResponseSchema },
   // ── Gym shop (member) ── pickup at the desk; prices always from the server
   memberShopCatalog: { method: "GET", path: "/member/shop/products", auth: "member", tag: "Shop", summary: "Products on show in the gym shop (out of stock included)", response: s.shopCatalogResponseSchema },
   memberShopCheckCart: { method: "POST", path: "/member/shop/cart/check", auth: "member", tag: "Shop", summary: "Check a cart: current prices, and why a line can't be ordered", body: shopCartSchema, response: s.shopCartCheckResponseSchema },

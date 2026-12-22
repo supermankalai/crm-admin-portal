@@ -106,3 +106,9 @@ export async function memberHomeSummary(ctx: MemberContext): Promise<MemberHomeS
   };
 }
 
+
+/** The gym's front desk phone and address, shown when a member taps "Renew". */
+export async function memberGymContact(ctx: MemberContext): Promise<{ phone: string | null; address: string | null }> {
+  const gym = await inMember(ctx, (tx) => tx.gym.findUnique({ where: { id: ctx.gym.id }, select: { phone: true, address: true } }));
+  return { phone: gym?.phone ?? null, address: gym?.address ?? null };
+}
