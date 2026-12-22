@@ -28,15 +28,20 @@ export function proxy(request: NextRequest) {
   // its frames and its API. No other page may load anything from Facebook.
   const facebook = request.nextUrl.pathname === "/meta/whatsapp" && route.kind === "next";
 
+  // The online payment page (docs/ONLINE_PAYMENTS.md) runs Razorpay Standard Checkout: its script,
+  // its frames and its API. No other page may load anything from Razorpay.
+  const razorpay = request.nextUrl.pathname.startsWith("/pay/") && route.kind === "next";
+
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}${facebook ? " https://connect.facebook.net" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}${facebook ? " https://connect.facebook.net" : ""}${razorpay ? " https://checkout.razorpay.com" : ""}`,
     // Inline style attributes are used by Radix and Recharts for positioning.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    `connect-src 'self'${live}${facebook ? " https://graph.facebook.com https://www.facebook.com" : ""}`,
+    `connect-src 'self'${live}${facebook ? " https://graph.facebook.com https://www.facebook.com" : ""}${razorpay ? " https://api.razorpay.com https://lumberjack.razorpay.com" : ""}`,
     ...(facebook ? ["frame-src https://www.facebook.com https://web.facebook.com"] : []),
+    ...(razorpay ? ["frame-src https://api.razorpay.com https://checkout.razorpay.com"] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

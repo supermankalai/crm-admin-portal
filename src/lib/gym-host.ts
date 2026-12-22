@@ -6,7 +6,7 @@ import { RESERVED_SLUGS, SLUG_PATTERN } from "@fitcrm/shared/domain/slug";
  */
 
 /** Top-level pages that belong to the main site, never to a gym subdomain. */
-export const SHARED_PATHS = ["/login", "/signup", "/invite", "/app", "/admin", "/account", "/select-gym", "/privacy", "/terms", "/delete-account", "/meta"] as const;
+export const SHARED_PATHS = ["/login", "/signup", "/invite", "/app", "/admin", "/account", "/select-gym", "/privacy", "/terms", "/delete-account", "/meta", "/pay"] as const;
 
 /** Public per-gym pages outside /g: /<page>/<slug> on the main site, /<page> on the gym's subdomain. */
 export const GYM_PUBLIC_PATHS = ["/join"] as const;
