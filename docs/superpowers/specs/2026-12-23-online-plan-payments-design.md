@@ -140,9 +140,10 @@ New table **`OnlinePlanPurchase`** (tenant table, RLS): gym, member, plan, price
 resulting `membershipId`/`invoiceId`/`paymentRecordId`, `createdAt`, `paidAt`, `failureReason`.
 
 1. **Create** (member API): checks feature, switch, writable gym, plan ticked and active; computes
-   price with `priceMembershipSale` and the start date; refuses if the member already has a
-   `CREATED` purchase younger than 30 minutes for any plan (returns that one instead, so double
-   taps don't make two orders; a different plan makes a new purchase, see 7 below); creates a Razorpay Order with the gym's keys (amount = total, our
+   price with `priceMembershipSale` and the start date; checks the plan's member limit; if the
+   member already has a `CREATED` purchase younger than 30 minutes for the same plan and price,
+   returns that one (so double taps don't make two orders; a different plan makes a new purchase,
+   see 7 below); otherwise creates a Razorpay Order with the gym's keys (amount = total, our
    purchase id as `receipt`, notes: gym id, member id, plan id); saves the row; returns purchase id
    + signed page link.
 2. **Complete** (from the page's signed reply **or** the webhook, whichever first): verify
