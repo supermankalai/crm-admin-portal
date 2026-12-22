@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/layout/brand-mark";
+import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -42,7 +43,10 @@ export default async function SignupPage() {
         timezones={timezones}
         signedInAs={user ? { name: user.name, email: user.email } : null}
       />
-      <PoweredBy className="mt-auto text-center" />
+      <div className="mt-auto flex flex-col items-center gap-2 text-muted-foreground">
+        <LegalLinks className="justify-center" />
+        <PoweredBy className="text-center" />
+      </div>
     </main>
   );
 }

@@ -97,7 +97,10 @@ export default function PrivacyPage() {
 
       <h2>Deleting your data</h2>
       <ul>
-        <li>If you are a gym member or sent an enquiry, ask the gym to delete your record; they can do so in {p}.</li>
+        <li>
+          If you are a gym member or sent an enquiry, ask the gym to delete your record; they can do so in {p}. Members can also ask in
+          the app. All the ways are on <Link href="/delete-account" className="underline">Delete your account</Link>.
+        </li>
         <li>
           If you removed {p} from your Facebook account, see <Link href="/meta/deletion" className="underline">Facebook data deletion</Link>.
         </li>

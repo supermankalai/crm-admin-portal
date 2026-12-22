@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/layout/brand-mark";
+import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -35,6 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="space-y-1 text-sm text-zinc-500">
           <p>© {new Date().getFullYear()} GymPilot</p>
           <PoweredBy className="text-zinc-500" />
+          <LegalLinks className="pt-1 text-zinc-400" />
         </div>
       </section>
 
@@ -64,7 +66,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </p>
           </CardContent>
         </Card>
-        <PoweredBy className="absolute bottom-4 lg:hidden" />
+        <div className="mt-6 flex flex-col items-center gap-2 text-muted-foreground lg:hidden">
+          <LegalLinks className="justify-center" />
+          <PoweredBy />
+        </div>
       </section>
     </main>
   );
