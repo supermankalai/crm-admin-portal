@@ -42,6 +42,8 @@ export const PERMISSIONS = [
   "leads.view", // the lead board, lead details and the marketing overview
   "leads.manage", // add and work leads: assign, move, follow-ups, book trials
   "marketing.manage", // join-page settings, trial length, delete leads, reassign anyone's leads
+  "shop.manage", // gym shop: add, edit, hide and archive products
+  "shop.orders", // gym shop: see orders, mark ready, mark collected (records the payment), cancel
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -80,6 +82,8 @@ const MANAGER = new Set<Permission>([
   "leads.view",
   "leads.manage",
   "marketing.manage",
+  "shop.manage",
+  "shop.orders",
 ]);
 
 const FRONT_DESK = new Set<Permission>([
@@ -98,6 +102,7 @@ const FRONT_DESK = new Set<Permission>([
   "notifications.view",
   "leads.view",
   "leads.manage",
+  "shop.orders",
 ]);
 
 const TRAINER = new Set<Permission>([

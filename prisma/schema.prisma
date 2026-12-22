@@ -161,11 +161,14 @@ enum NotificationType {
   LEAD_FOLLOW_UP_DUE
   META_RECONNECT
   WHATSAPP_ATTENTION
+  SHOP_ORDER_READY
+  SHOP_ORDER_CANCELLED
 }
 
 enum FileKind {
   GYM_LOGO
   MEMBER_PHOTO
+  PRODUCT_PHOTO
 }
 
 enum AuditActorType {
@@ -244,6 +247,8 @@ model PlatformPlan {
   featureBiometricDevices Boolean  @default(false)
   /// Leads, the lead board, the public join page and marketing reports (docs/MARKETING.md).
   featureMarketing        Boolean  @default(false)
+  /// Gym shop: products in the member app, pickup orders at the desk (docs/SHOP.md).
+  featureShop             Boolean  @default(false)
   sortOrder               Int      @default(0)
   isActive                Boolean  @default(true)
   createdAt               DateTime @default(now()) @db.Timestamptz(3)
@@ -342,6 +347,9 @@ model Gym {
   devicePunches       DevicePunch[]
   deviceCommands      DeviceCommand[]
   biometricLinks      BiometricLink[]
+  shopProducts        ShopProduct[]
+  shopOrders          ShopOrder[]
+  shopOrderItems      ShopOrderItem[]
 }
 
 model GymSubscription {
@@ -450,29 +458,30 @@ model StaffMember {
   gym  Gym  @relation(fields: [gymId], references: [id])
   user User @relation(fields: [userId], references: [id])
 
-  invitationsSent  StaffInvitation[]
-  shifts           StaffShift[]
-  clients          TrainerClient[]          @relation("PtTrainer")
-  ptAssignedByMe   TrainerClient[]          @relation("PtAssignedBy")
-  ptHistory        PtAssignmentHistory[]
-  ptSessionsBooked TrainingSession[]        @relation("PtBookedBy")
-  ptPackagesSold   PtPackagePurchase[]      @relation("PtSoldBy")
-  ptPackagesLed    PtPackagePurchase[]      @relation("PtPurchaseTrainer")
-  notesAuthored    MemberNote[]
-  paymentsRecorded Payment[]
-  refundsRecorded  Refund[]
-  checkInsRecorded CheckIn[]
-  classesTaught    ClassSession[]
-  filesUploaded    FileAsset[]
-  appInvitesSent   MemberAppInvite[]
-  workoutPlans     WorkoutPlan[]
-  clientNotes      TrainerClientNote[]
-  trainingSessions TrainingSession[]        @relation("PtSessionTrainer")
-  announcements    Announcement[]
-  deletionsHandled AccountDeletionRequest[]
-  liveAttendance   LiveAttendance[]
-  biometricLinks   BiometricLink[]
-  leadsAssigned    Lead[]                   @relation("LeadAssignee")
+  invitationsSent   StaffInvitation[]
+  shifts            StaffShift[]
+  clients           TrainerClient[]          @relation("PtTrainer")
+  ptAssignedByMe    TrainerClient[]          @relation("PtAssignedBy")
+  ptHistory         PtAssignmentHistory[]
+  ptSessionsBooked  TrainingSession[]        @relation("PtBookedBy")
+  ptPackagesSold    PtPackagePurchase[]      @relation("PtSoldBy")
+  ptPackagesLed     PtPackagePurchase[]      @relation("PtPurchaseTrainer")
+  notesAuthored     MemberNote[]
+  paymentsRecorded  Payment[]
+  refundsRecorded   Refund[]
+  checkInsRecorded  CheckIn[]
+  classesTaught     ClassSession[]
+  filesUploaded     FileAsset[]
+  appInvitesSent    MemberAppInvite[]
+  workoutPlans      WorkoutPlan[]
+  clientNotes       TrainerClientNote[]
+  trainingSessions  TrainingSession[]        @relation("PtSessionTrainer")
+  announcements     Announcement[]
+  deletionsHandled  AccountDeletionRequest[]
+  liveAttendance    LiveAttendance[]
+  biometricLinks    BiometricLink[]
+  leadsAssigned     Lead[]                   @relation("LeadAssignee")
+  shopOrdersHandled ShopOrder[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -711,6 +720,7 @@ model Member {
   leads              Lead[]
   referredLeads      Lead[]                   @relation("LeadReferrer")
   whatsappMessages   WhatsAppMessage[]
+  shopOrders         ShopOrder[]
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -806,6 +816,7 @@ model Invoice {
   membership Membership?        @relation(fields: [gymId, membershipId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
   payments   Payment[]
   ptPurchase PtPackagePurchase?
+  shopOrder  ShopOrder?
 
   @@unique([gymId, id])
   @@unique([gymId, number])
@@ -1003,9 +1014,10 @@ model FileAsset {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  gym          Gym         @relation(fields: [gymId], references: [id])
-  uploadedBy   StaffMember @relation(fields: [gymId, uploadedById], references: [gymId, id])
+  gym          Gym           @relation(fields: [gymId], references: [id])
+  uploadedBy   StaffMember   @relation(fields: [gymId, uploadedById], references: [gymId, id])
   memberPhotos Member[]
+  shopProducts ShopProduct[]
 
   @@unique([gymId, id])
   @@index([gymId, kind])
@@ -2276,4 +2288,103 @@ model WhatsAppWebhookEvent {
   gym Gym @relation(fields: [gymId], references: [id])
 
   @@index([status, receivedAt])
+}
+
+// ═══════════════════════════════ Gym shop ═══════════════════════════════
+// Products sold through the member app for pickup at the desk (docs/SHOP.md).
+
+enum ShopCategory {
+  SUPPLEMENTS
+  APPAREL
+  ACCESSORIES
+  DRINKS_SNACKS
+  OTHER
+}
+
+enum ShopOrderStatus {
+  PLACED
+  READY
+  COLLECTED
+  CANCELLED
+}
+
+enum ShopCancelledBy {
+  MEMBER
+  STAFF
+}
+
+model ShopProduct {
+  id          String       @id @default(cuid(2))
+  gymId       String
+  name        String
+  description String?
+  category    ShopCategory
+  priceMinor  Int
+  currency    String
+  options     String[]     @default([])
+  photoId     String?
+  inStock     Boolean      @default(true)
+  isVisible   Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  deletedAt   DateTime?    @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+
+  gym   Gym             @relation(fields: [gymId], references: [id])
+  photo FileAsset?      @relation(fields: [gymId, photoId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  items ShopOrderItem[]
+
+  @@unique([gymId, id])
+  @@index([gymId, deletedAt, isVisible])
+}
+
+model ShopOrder {
+  id           String           @id @default(cuid(2))
+  gymId        String
+  number       Int
+  memberId     String
+  status       ShopOrderStatus  @default(PLACED)
+  note         String?
+  totalMinor   Int
+  currency     String
+  placedAt     DateTime         @default(now()) @db.Timestamptz(3)
+  readyAt      DateTime?        @db.Timestamptz(3)
+  collectedAt  DateTime?        @db.Timestamptz(3)
+  cancelledAt  DateTime?        @db.Timestamptz(3)
+  cancelledBy  ShopCancelledBy?
+  cancelReason String?
+  invoiceId    String?
+  handledById  String?
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+
+  gym       Gym             @relation(fields: [gymId], references: [id])
+  member    Member          @relation(fields: [gymId, memberId], references: [gymId, id])
+  invoice   Invoice?        @relation(fields: [gymId, invoiceId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  handledBy StaffMember?    @relation(fields: [gymId, handledById], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  items     ShopOrderItem[]
+
+  @@unique([gymId, id])
+  @@unique([gymId, number])
+  @@unique([gymId, invoiceId])
+  @@index([gymId, status, placedAt])
+  @@index([gymId, memberId, placedAt])
+}
+
+model ShopOrderItem {
+  id             String  @id @default(cuid(2))
+  gymId          String
+  orderId        String
+  productId      String?
+  name           String
+  option         String?
+  unitPriceMinor Int
+  quantity       Int
+  lineTotalMinor Int
+
+  gym     Gym          @relation(fields: [gymId], references: [id])
+  order   ShopOrder    @relation(fields: [gymId, orderId], references: [gymId, id], onDelete: Cascade)
+  product ShopProduct? @relation(fields: [gymId, productId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gymId, orderId])
 }

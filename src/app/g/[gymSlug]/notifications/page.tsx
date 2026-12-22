@@ -1,6 +1,6 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
-import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Info, Megaphone, MessageCircle, UserX, Users, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Info, Megaphone, MessageCircle, ShoppingBag, UserX, Users, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -40,6 +40,8 @@ const ICON: Record<NotificationType, LucideIcon> = {
   LEAD_FOLLOW_UP_DUE: Megaphone,
   META_RECONNECT: Megaphone,
   WHATSAPP_ATTENTION: MessageCircle,
+  SHOP_ORDER_READY: ShoppingBag,
+  SHOP_ORDER_CANCELLED: ShoppingBag,
   // Member-only kinds (never sent to staff), mapped for completeness.
   CLASS_REMINDER: CalendarClock,
   WAITLIST_PROMOTED: Users,

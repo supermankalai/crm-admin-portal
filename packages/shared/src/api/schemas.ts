@@ -621,6 +621,8 @@ export const notificationTypeSchema = z.enum([
   "PT_PACKAGE_EXPIRING",
   "LIVE_CLASS_STARTING",
   "LIVE_PT_STARTING",
+  "SHOP_ORDER_READY",
+  "SHOP_ORDER_CANCELLED",
 ]);
 
 export const notificationIdParamsSchema = z.object({ notificationId: z.string().min(1).max(64) });

@@ -42,6 +42,7 @@ export default async function AdminPlansPage() {
                   featureLiveSessions: p.featureLiveSessions,
                   featureBiometricDevices: p.featureBiometricDevices,
                   featureMarketing: p.featureMarketing,
+                  featureShop: p.featureShop,
                   isActive: p.isActive,
                 }}
               />

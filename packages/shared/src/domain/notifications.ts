@@ -31,7 +31,9 @@ export type NotificationKind =
   | "LEAD_NEW"
   | "LEAD_FOLLOW_UP_DUE"
   | "META_RECONNECT"
-  | "WHATSAPP_ATTENTION";
+  | "WHATSAPP_ATTENTION"
+  | "SHOP_ORDER_READY"
+  | "SHOP_ORDER_CANCELLED";
 
 /** Marketing alerts to staff about leads (switched by "leads"). */
 export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT", "WHATSAPP_ATTENTION"];
@@ -156,7 +158,7 @@ export const PREFERENCE_LABELS: Record<PreferenceKey, { label: string; descripti
   classReminders: { label: "Class reminders", description: "Before a class you booked", for: "member" },
   waitlist: { label: "Waitlist", description: "When a spot opens and you're booked in", for: "member" },
   membership: { label: "Membership", description: "When your membership is about to end", for: "member" },
-  payments: { label: "Payments", description: "When a payment is due or overdue", for: "member" },
+  payments: { label: "Payments & shop", description: "When a payment is due or overdue, and shop order updates", for: "member" },
   announcements: { label: "Announcements", description: "News from your gym", for: "both" },
   staffAlerts: { label: "Gym alerts", description: "Expiring memberships, overdue payments, full classes", for: "staff" },
   training: { label: "Personal training", description: "Your trainer, PT sessions and reminders, package credits", for: "both" },
@@ -179,6 +181,8 @@ export function preferenceFor(kind: NotificationKind, recipient: Recipient): Pre
       return "waitlist";
     case "PAYMENT_DUE":
     case "PAYMENT_OVERDUE":
+    case "SHOP_ORDER_READY":
+    case "SHOP_ORDER_CANCELLED":
       return "payments";
     default:
       return "membership";
@@ -222,6 +226,10 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
           return "Your online class is about to start. Tap to join.";
         case "LIVE_PT_STARTING":
           return "Your online training session is about to start. Tap to join.";
+        case "SHOP_ORDER_READY":
+          return "Your shop order is ready. Collect it at the front desk.";
+        case "SHOP_ORDER_CANCELLED":
+          return "Your shop order was cancelled. Open the app for details.";
         default:
           return "You have a new notification.";
       }
@@ -285,4 +293,14 @@ export function livePtStartingText(otherPerson: string, time: string, trainer: b
   return trainer
     ? { title: "Your online PT session starts soon", body: `With ${otherPerson} at ${time}. Open the call to join.` }
     : { title: "Your online training session starts soon", body: `With ${otherPerson} at ${time}. Join from the app.` };
+}
+
+// ── Gym shop ──
+
+export function shopOrderReadyText(number: number) {
+  return { title: `Order #${number} is ready`, body: "Collect it at the front desk." };
+}
+
+export function shopOrderCancelledText(number: number, reason: string | null) {
+  return { title: `Order #${number} was cancelled`, body: reason || "The gym cancelled your order." };
 }

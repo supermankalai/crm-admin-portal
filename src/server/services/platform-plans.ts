@@ -24,6 +24,7 @@ export function listPublicPlans() {
         featureLiveSessions: true,
         featureBiometricDevices: true,
         featureMarketing: true,
+        featureShop: true,
       },
     })
   );

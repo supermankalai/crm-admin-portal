@@ -20,6 +20,8 @@ const ICON: Partial<Record<InboxItem["type"], keyof typeof Ionicons.glyphMap>> =
   LIVE_PT_STARTING: "videocam-outline",
   DEVICE_OFFLINE: "finger-print-outline",
   DEVICE_REVIEW: "finger-print-outline",
+  SHOP_ORDER_READY: "bag-check-outline",
+  SHOP_ORDER_CANCELLED: "bag-remove-outline",
 };
 
 /** Your notifications in this gym. Tapping one marks it read and opens what it's about. */
