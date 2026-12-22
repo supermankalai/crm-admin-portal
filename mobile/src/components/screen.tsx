@@ -9,7 +9,23 @@ import { GymHeader } from "./gym-header";
  * Standard tab screen: gym header, offline / read-only banners, then scrollable content with
  * pull-to-refresh. Offline, the last known data stays on screen with a clear banner.
  */
-export function Screen({ title, children, onRefresh, scroll = true }: { title: string; children: ReactNode; onRefresh?: () => Promise<unknown>; scroll?: boolean }) {
+export function Screen({
+  title,
+  children,
+  onRefresh,
+  scroll = true,
+  header,
+  padded = true,
+}: {
+  title: string;
+  children: ReactNode;
+  onRefresh?: () => Promise<unknown>;
+  scroll?: boolean;
+  /** Replaces the standard gym header (the member Home has its own top bar). */
+  header?: ReactNode;
+  /** Without scrolling: false when the content brings its own padding. */
+  padded?: boolean;
+}) {
   const online = useOnline();
   const { gym, offline } = useSession();
   const [refreshing, setRefreshing] = useState(false);
@@ -38,12 +54,12 @@ export function Screen({ title, children, onRefresh, scroll = true }: { title: s
       {children}
     </ScrollView>
   ) : (
-    <View className="flex-1 p-4">{children}</View>
+    <View className={padded ? "flex-1 p-4" : "flex-1"}>{children}</View>
   );
 
   return (
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
-      <GymHeader title={title} />
+      {header ?? <GymHeader title={title} />}
       {!online || offline ? (
         <Banner tone="warning" icon="cloud-offline-outline">
           You&apos;re offline. Showing the last saved data — bookings and payments need a connection.

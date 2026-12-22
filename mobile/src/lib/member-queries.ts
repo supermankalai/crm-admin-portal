@@ -1,3 +1,4 @@
+import type { ResponseOf } from "@fitcrm/shared/api/contract";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/hooks/use-session";
 import { gymKey } from "./query";
@@ -140,3 +141,28 @@ export function useCancelShopOrder() {
     onSettled: () => qc.invalidateQueries({ queryKey: gymKey(slug, "shop") }),
   });
 }
+
+// ── Home screen ──
+
+export function useHomeBanners() {
+  const slug = useGymSlug();
+  // Signed image links last 5 minutes: refetch after 4 so a cached screen never shows a dead link.
+  return useQuery({ queryKey: gymKey(slug, "home-banners"), queryFn: () => api.call("memberHomeBanners"), staleTime: 4 * 60_000 });
+}
+
+export function useHomeSummary() {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "home-summary"), queryFn: () => api.call("memberHomeSummary") });
+}
+
+/** The latest 50 check-ins, for the visits chart (enough for 8 weeks of near-daily visits). */
+export function useRecentVisits() {
+  const slug = useGymSlug();
+  return useQuery({
+    queryKey: gymKey(slug, "recent-visits"),
+    queryFn: () => api.call("memberAttendance", { query: { limit: 50 } }),
+    meta: { sensitive: true },
+  });
+}
+
+export type HomeBanner = ResponseOf<"memberHomeBanners">["banners"][number];

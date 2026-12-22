@@ -6,6 +6,7 @@ import { Card, ListRow, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { useUnreadCount } from "@/lib/inbox-queries";
 import { can } from "@/lib/staff";
+import { tabsFor } from "@/nav/tabs";
 import { api, leaveGym, signOut, updateGyms } from "@/lib/session";
 
 export default function MoreScreen() {
@@ -59,6 +60,9 @@ export default function MoreScreen() {
           <ListRow icon="person-circle-outline" title="My details" subtitle="Contact details and emergency contact" onPress={() => router.push("/more/profile")} />
           <ListRow icon="card-outline" title="My membership" subtitle="Plan, dates, freeze and credits" onPress={() => router.push("/card/membership")} />
           <ListRow icon="footsteps-outline" title="Attendance" subtitle="Your check-in history" onPress={() => router.push("/more/attendance")} />
+          {!tabsFor(gym.role, gym).includes("progress") ? (
+            <ListRow icon="trending-up-outline" title="Progress" subtitle="Weight, measurements and photos" onPress={() => router.push("/progress")} />
+          ) : null}
           <ListRow icon="wallet-outline" title="Payments & invoices" onPress={() => router.push("/more/payments")} />
           {gym.shop ? <ListRow icon="bag-handle-outline" title="Gym shop" subtitle="Order here, collect and pay at the desk" onPress={() => router.push("/more/shop")} /> : null}
           {gym.shop || gym.shopOrders ? <ListRow icon="receipt-outline" title="My orders" onPress={() => router.push("/more/shop/orders")} /> : null}

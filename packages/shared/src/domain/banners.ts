@@ -66,7 +66,7 @@ export function countsTowardCap(b: Dated & { deletedAt: Date | null }, todayLoca
 
 export type BannerColors = { background: string; text: string; mutedText: string; buttonBackground: string; buttonText: string };
 
-const DARK_TEXT = "#111827";
+const DARK_TEXT = "#16130f";
 const LIGHT_TEXT = "#ffffff";
 const DEFAULT_BRAND = "#ea580c";
 
@@ -91,9 +91,9 @@ export function bannerColors(theme: BannerTheme, brandColor: string): BannerColo
   const brand = /^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor.toLowerCase() : DEFAULT_BRAND;
   switch (theme) {
     case "DARK":
-      return { background: DARK_TEXT, text: LIGHT_TEXT, mutedText: "#d1d5db", buttonBackground: brand, buttonText: readableOn(brand) };
+      return { background: DARK_TEXT, text: LIGHT_TEXT, mutedText: "#d6d3d1", buttonBackground: brand, buttonText: readableOn(brand) };
     case "SUNNY":
-      return { background: "#facc15", text: DARK_TEXT, mutedText: "#374151", buttonBackground: DARK_TEXT, buttonText: LIGHT_TEXT };
+      return { background: "#fde68a", text: DARK_TEXT, mutedText: "#44403c", buttonBackground: DARK_TEXT, buttonText: LIGHT_TEXT };
     default: {
       const text = readableOn(brand);
       return { background: brand, text, mutedText: text, buttonBackground: text, buttonText: brand };
