@@ -264,6 +264,15 @@ Each gym connects **its own** WhatsApp Business number; messages go out from tha
 - **Webhooks need a published app.** In development mode Meta sends no real webhooks, so the jobs worker also polls template approvals and the number's health. Delivery and read ticks, and STOP replies, only arrive once the app is published.
 - **Testing with your own test account:** in the Meta app, *WhatsApp → API Setup* gives a test number and lets you add up to 5 recipient phones. Connect it from the WhatsApp tab, switch on *Welcome*, then add a member whose phone is one of the recipients, with the WhatsApp tick on. Run `npm run jobs:run` (or wait for the worker) to send it.
 
+## 4d-3. Gym shop
+
+Plan flag *Gym shop*. See [docs/SHOP.md](docs/SHOP.md).
+- **Members order in the app, collect and pay at the desk.** No online payment. The cart is checked and priced by the server; up to 5 open orders per member.
+- **Statuses:** Order placed → Ready to collect → Collected, or Cancelled. Members can cancel until it's ready; staff can cancel with a reason. *Ready* and staff cancellations alert the member.
+- **Collected** records an invoice ("Shop order #1001", tax-inclusive) and the full payment (cash, UPI / bank transfer or card) in one transaction, so shop sales show in payments and reports.
+- **Web (`/g/<slug>/shop`):** Orders (placed, ready, collected, cancelled, search by number or name) and Products (photo, price, flavours or sizes, *In stock* and *Visible* switches, archive). Front desk handles orders; owners and managers manage products.
+- **Staff app:** More → *Shop orders* and *Products*, with the same actions and a camera or library photo picker.
+
 ## 4e. Classes, staff and schedules
 
 **Classes (`/g/<slug>/classes`).**
