@@ -78,11 +78,11 @@ describe("alert settings", () => {
   it("shows only this role's categories and saves a switch", async () => {
     mockApi({
       "/me/notification-preferences:GET": {
-        preferences: { classReminders: true, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true },
+        preferences: { classReminders: true, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true, leads: true },
         available: ["classReminders", "waitlist", "membership", "payments", "announcements", "training"],
       },
       "/me/notification-preferences:PUT": {
-        preferences: { classReminders: false, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true },
+        preferences: { classReminders: false, waitlist: true, membership: true, payments: true, announcements: true, staffAlerts: true, training: true, leads: true },
         available: ["classReminders", "waitlist", "membership", "payments", "announcements", "training"],
       },
     });

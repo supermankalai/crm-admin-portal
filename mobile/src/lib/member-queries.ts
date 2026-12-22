@@ -93,3 +93,50 @@ export function useInvoice(invoiceId: string) {
   const slug = useGymSlug();
   return useQuery({ queryKey: gymKey(slug, "invoice", invoiceId), queryFn: () => api.call("memberInvoice", { params: { invoiceId } }), meta: { sensitive: true } });
 }
+
+// ── Gym shop ──
+
+export function useShopCatalog() {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "shop", "products"), queryFn: () => api.call("memberShopCatalog") });
+}
+
+/** Server prices and availability for the cart. Keeps the last answer while a changed cart is re-checked. */
+export function useCartCheck(lines: { productId: string; option: string | null; quantity: number }[]) {
+  const slug = useGymSlug();
+  return useQuery({
+    queryKey: gymKey(slug, "shop", "cart", { lines }),
+    queryFn: () => api.call("memberShopCheckCart", { body: { lines } }),
+    enabled: lines.length > 0,
+    placeholderData: (previous) => previous,
+    staleTime: 0,
+  });
+}
+
+export function usePlaceShopOrder() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { lines: { productId: string; option: string | null; quantity: number }[]; note: string }) => api.call("memberShopPlaceOrder", { body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: gymKey(slug, "shop") }),
+  });
+}
+
+export function useShopOrders() {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "shop", "orders"), queryFn: () => api.call("memberShopOrders", { query: { page: 1 } }), meta: { sensitive: true } });
+}
+
+export function useShopOrder(orderId: string) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "shop", "order", orderId), queryFn: () => api.call("memberShopOrder", { params: { orderId } }), meta: { sensitive: true } });
+}
+
+export function useCancelShopOrder() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => api.call("memberShopCancelOrder", { params: { orderId } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: gymKey(slug, "shop") }),
+  });
+}

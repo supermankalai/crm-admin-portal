@@ -13,6 +13,10 @@ export default function MoreLayout() {
       <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
       <Stack.Screen name="notification-settings" options={{ title: "Alerts on this phone" }} />
       <Stack.Screen name="announcements" options={{ title: "Announcements" }} />
+      <Stack.Screen name="shop/index" options={{ title: "Gym shop" }} />
+      <Stack.Screen name="shop/cart" options={{ title: "Your cart" }} />
+      <Stack.Screen name="shop/orders/index" options={{ title: "My orders" }} />
+      <Stack.Screen name="shop/orders/[orderId]" options={{ title: "Order" }} />
       <Stack.Screen name="profile" options={{ title: "My details" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete my account", presentation: "modal" }} />
     </Stack>
