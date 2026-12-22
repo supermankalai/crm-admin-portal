@@ -34,19 +34,22 @@ export function mapRefundGuard(error: unknown): never {
   throw error;
 }
 
-export type PayAtSale = { payNow: "full" | "partial" | "none"; amountMinor: number | null; method: "CASH" | "CARD" | "TRANSFER"; reference: string | null };
+/** ONLINE only from online plan payments (the member paid in the app); staff forms offer the desk methods. */
+export type PayAtSale = { payNow: "full" | "partial" | "none"; amountMinor: number | null; method: "CASH" | "CARD" | "TRANSFER" | "ONLINE"; reference: string | null };
 
 /**
  * Take payment on a just-issued invoice (a sale): the full amount, part of it, or nothing yet.
- * Runs inside the sale's transaction. Returns the amount paid.
+ * Runs inside the sale's transaction. Returns the amount paid. `recordedById` is null only for online
+ * payments (the member paid in the app); `isTest` marks payments made with Razorpay test keys.
  */
 export async function payAtSale(
   tx: Tx,
   ctx: TenantContext,
-  staffId: string,
+  recordedById: string | null,
   invoice: { id: string; memberId: string; totalMinor: number; dueDate: DateString },
   pay: PayAtSale,
-  meta: RequestMeta
+  meta: RequestMeta,
+  isTest = false
 ): Promise<number> {
   if (pay.payNow === "none") return 0;
   const amount = pay.payNow === "full" ? invoice.totalMinor : pay.amountMinor!;
@@ -61,7 +64,8 @@ export async function payAtSale(
       method: pay.method,
       reference: pay.reference,
       receivedAt: new Date(),
-      recordedById: staffId,
+      recordedById,
+      isTest,
     },
     select: { id: true },
   });

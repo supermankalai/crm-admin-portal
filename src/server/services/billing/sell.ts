@@ -12,7 +12,10 @@ import type { SellMembershipInput } from "@/lib/validation/payments";
 import { assertWithinLimit } from "@/server/plan/limits";
 import { todayFor, visibilityWhere } from "../members/shared";
 import { endTrialsBefore, onMembershipSold } from "../marketing/tracking";
-import { nextInvoiceNumber, payAtSale } from "./shared";
+import { nextInvoiceNumber, payAtSale, type PayAtSale } from "./shared";
+import type { Tx } from "@/server/db/context";
+import type { DateString } from "@/domain/dates";
+import type { PlanType } from "@/generated/prisma/client";
 
 /** Default start for a new sale: today, or the day after the member's current membership ends. */
 export async function suggestedStartDate(ctx: TenantContext, memberId: string) {
@@ -47,69 +50,111 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
     if (member.prospect) await assertWithinLimit(ctx, tx, "members");
     const plan = await tx.membershipPlan.findFirst({ where: { id: input.planId, deletedAt: null } });
     if (!plan || !plan.isActive) throw new ValidationError("Choose a plan that is on sale.", { planId: ["Choose a plan that is on sale."] });
+    return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, pay: { ...input, recordedById: staffId } }, meta);
+  });
+}
 
-    const sale = priceMembershipSale(plan, ctx.gym.taxRateBps, input.startDate, today);
+type SalePlan = { id: string; name: string; type: PlanType; priceMinor: number; durationDays: number; classCredits: number | null };
 
-    // A free trial ends when the paid membership starts (it never blocks the sale).
-    if (plan.type !== "TRIAL") await endTrialsBefore(tx, member.id, sale.startDate);
-    // No overlapping access periods: renewals start after the current membership ends.
-    const existing = await tx.membership.findMany({
-      where: { memberId: member.id, status: { in: ["ACTIVE", "FROZEN"] }, endDate: { gte: fromDateString(sale.startDate) } },
-      include: { freezes: { select: { startDate: true, endDate: true } } },
-    });
-    const overlapping = existing.find((m) => {
-      const rec = { ...m, startDate: toDateString(m.startDate), endDate: toDateString(m.endDate), freezes: m.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })) };
-      return membershipStateOn(rec, today) !== "cancelled" && rec.startDate <= sale.endDate && rec.endDate >= sale.startDate;
-    });
-    if (overlapping) {
-      const next = addDays(toDateString(overlapping.endDate), 1);
+export type SaleArgs = {
+  memberId: string;
+  plan: SalePlan;
+  startDate: DateString;
+  today: DateString;
+  /** A price fixed earlier (online purchases keep the price shown when the member tapped Pay). */
+  priced?: { subtotalMinor: number; taxMinor: number; totalMinor: number };
+  pay: PayAtSale & { recordedById: string | null };
+  /** Created by a payment made with Razorpay test keys. */
+  isTest?: boolean;
+  /** Start after the member's latest membership instead of refusing an overlap (the member has paid). */
+  shiftOverlap?: boolean;
+};
+
+/**
+ * The sale itself, inside the caller's transaction: membership + invoice + payment, trial ending,
+ * marketing tracking and the audit row. Shared by the desk sale and online plan payments.
+ */
+export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: SaleArgs, meta: RequestMeta) {
+  const { plan, today } = args;
+  let sale = priceMembershipSale(plan, ctx.gym.taxRateBps, args.startDate, today);
+  if (args.priced) sale = { ...sale, ...args.priced };
+
+  // A free trial ends when the paid membership starts (it never blocks the sale).
+  if (plan.type !== "TRIAL") await endTrialsBefore(tx, args.memberId, sale.startDate);
+  // No overlapping access periods: renewals start after the current membership ends.
+  const overlapping = await overlappingMemberships(tx, args.memberId, sale.startDate, sale.endDate, today);
+  if (overlapping.length) {
+    const next = addDays(overlapping.map((m) => m.endDate).sort().at(-1)!, 1);
+    if (!args.shiftOverlap) {
       throw new ValidationError(`This overlaps the member's current membership. Start it on ${next} instead.`, { startDate: [`Start on ${next} or later`] });
     }
+    const shifted = priceMembershipSale(plan, ctx.gym.taxRateBps, next, today);
+    sale = { ...sale, startDate: shifted.startDate, endDate: shifted.endDate };
+    // Memberships starting after the shifted one would overlap it too; start after the very last.
+    const later = await overlappingMemberships(tx, args.memberId, sale.startDate, "9999-12-31", today);
+    if (later.length) {
+      const last = addDays(later.map((m) => m.endDate).sort().at(-1)!, 1);
+      const again = priceMembershipSale(plan, ctx.gym.taxRateBps, last, today);
+      sale = { ...sale, startDate: again.startDate, endDate: again.endDate };
+    }
+  }
 
-    const membershipId = createId();
-    await tx.membership.create({
-      data: {
-        id: membershipId,
-        gymId: ctx.gym.id,
-        memberId: member.id,
-        planId: plan.id,
-        startDate: fromDateString(sale.startDate),
-        endDate: fromDateString(sale.endDate),
-        priceMinor: plan.priceMinor,
-        classCreditsRemaining: sale.classCredits,
-      },
-      select: { id: true },
-    });
-
-    const invoiceNumber = await nextInvoiceNumber(tx, ctx);
-    const invoice = await tx.invoice.create({
-      data: {
-        gymId: ctx.gym.id,
-        number: invoiceNumber,
-        description: `${plan.name} membership`,
-        memberId: member.id,
-        membershipId,
-        currency: ctx.gym.currency,
-        subtotalMinor: sale.subtotalMinor,
-        taxMinor: sale.taxMinor,
-        totalMinor: sale.totalMinor,
-        issuedAt: new Date(),
-        dueDate: fromDateString(sale.dueDate),
-      },
-      select: { id: true },
-    });
-
-    await onMembershipSold(tx, ctx, { memberId: member.id, membershipId, invoiceId: invoice.id, totalMinor: sale.totalMinor, planType: plan.type, planName: plan.name });
-
-    const paidMinor = await payAtSale(tx, ctx, staffId, { id: invoice.id, memberId: member.id, totalMinor: sale.totalMinor, dueDate: sale.dueDate }, input, meta);
-
-    await recordAudit(tx, ctx, {
-      action: "membership.sell",
-      entityType: "Membership",
-      entityId: membershipId,
-      changes: { plan: plan.name, startDate: sale.startDate, endDate: sale.endDate, invoiceNumber, totalMinor: sale.totalMinor, paidMinor },
-    }, meta);
-
-    return { membershipId, invoiceId: invoice.id, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, startDate: sale.startDate, endDate: sale.endDate };
+  const membershipId = createId();
+  await tx.membership.create({
+    data: {
+      id: membershipId,
+      gymId: ctx.gym.id,
+      memberId: args.memberId,
+      planId: plan.id,
+      startDate: fromDateString(sale.startDate),
+      endDate: fromDateString(sale.endDate),
+      priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor,
+      classCreditsRemaining: sale.classCredits,
+      isTest: !!args.isTest,
+    },
+    select: { id: true },
   });
+
+  const invoiceNumber = await nextInvoiceNumber(tx, ctx);
+  const invoice = await tx.invoice.create({
+    data: {
+      gymId: ctx.gym.id,
+      number: invoiceNumber,
+      description: `${plan.name} membership`,
+      memberId: args.memberId,
+      membershipId,
+      currency: ctx.gym.currency,
+      subtotalMinor: sale.subtotalMinor,
+      taxMinor: sale.taxMinor,
+      totalMinor: sale.totalMinor,
+      issuedAt: new Date(),
+      dueDate: fromDateString(sale.dueDate),
+      isTest: !!args.isTest,
+    },
+    select: { id: true },
+  });
+
+  await onMembershipSold(tx, ctx, { memberId: args.memberId, membershipId, invoiceId: invoice.id, totalMinor: sale.totalMinor, planType: plan.type, planName: plan.name });
+
+  const paidMinor = await payAtSale(tx, ctx, args.pay.recordedById, { id: invoice.id, memberId: args.memberId, totalMinor: sale.totalMinor, dueDate: sale.dueDate }, args.pay, meta, !!args.isTest);
+
+  await recordAudit(tx, ctx, {
+    action: "membership.sell",
+    entityType: "Membership",
+    entityId: membershipId,
+    changes: { plan: plan.name, startDate: sale.startDate, endDate: sale.endDate, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, ...(args.pay.method === "ONLINE" ? { via: "online" } : {}) },
+  }, meta);
+
+  return { membershipId, invoiceId: invoice.id, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, startDate: sale.startDate, endDate: sale.endDate };
+}
+
+/** The member's ACTIVE/FROZEN memberships (not cancelled by now) overlapping [start, end]. */
+async function overlappingMemberships(tx: Tx, memberId: string, start: DateString, end: DateString, today: DateString) {
+  const existing = await tx.membership.findMany({
+    where: { memberId, status: { in: ["ACTIVE", "FROZEN"] }, endDate: { gte: fromDateString(start) } },
+    include: { freezes: { select: { startDate: true, endDate: true } } },
+  });
+  return existing
+    .map((m) => ({ ...m, startDate: toDateString(m.startDate), endDate: toDateString(m.endDate), freezes: m.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })) }))
+    .filter((rec) => membershipStateOn(rec, today) !== "cancelled" && rec.startDate <= end && rec.endDate >= start);
 }
