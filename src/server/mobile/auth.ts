@@ -394,6 +394,7 @@ export async function currentGymOf(ctx: TenantContext | MemberContext): Promise<
     access: { writable: ctx.access.writable, reason: ctx.access.reason, isTrial: ctx.access.isTrial, endsAt: ctx.access.endsAt?.toISOString() ?? null },
     liveSessions: liveSessionsAvailable(ctx),
     shop: isMember ? await memberShopVisible(ctx as MemberContext) : Boolean(ctx.plan?.features.shop),
+    shopOrders: Boolean(ctx.plan?.features.shop),
   };
 }
 

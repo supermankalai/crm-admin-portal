@@ -71,8 +71,10 @@ afterAll(async () => {
 
 describe("shop over the mobile API", () => {
   it("hides the shop from members until a product is visible", async () => {
-    const gym = await callApi<{ shop?: boolean }>(gymRoute.GET, { token: tokens.alice });
+    const gym = await callApi<{ shop?: boolean; shopOrders?: boolean }>(gymRoute.GET, { token: tokens.alice });
     expect(gym.body.shop).toBe(false);
+    // Orders stay reachable even when nothing is on show (e.g. the owner hid the last product).
+    expect(gym.body.shopOrders).toBe(true);
     const staffGym = await callApi<{ shop?: boolean }>(gymRoute.GET, { token: tokens.owner });
     expect(staffGym.body.shop).toBe(true);
   });

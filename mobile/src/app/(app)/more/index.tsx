@@ -60,12 +60,8 @@ export default function MoreScreen() {
           <ListRow icon="card-outline" title="My membership" subtitle="Plan, dates, freeze and credits" onPress={() => router.push("/card/membership")} />
           <ListRow icon="footsteps-outline" title="Attendance" subtitle="Your check-in history" onPress={() => router.push("/more/attendance")} />
           <ListRow icon="wallet-outline" title="Payments & invoices" onPress={() => router.push("/more/payments")} />
-          {gym.shop ? (
-            <>
-              <ListRow icon="bag-handle-outline" title="Gym shop" subtitle="Order here, collect and pay at the desk" onPress={() => router.push("/more/shop")} />
-              <ListRow icon="receipt-outline" title="My orders" onPress={() => router.push("/more/shop/orders")} />
-            </>
-          ) : null}
+          {gym.shop ? <ListRow icon="bag-handle-outline" title="Gym shop" subtitle="Order here, collect and pay at the desk" onPress={() => router.push("/more/shop")} /> : null}
+          {gym.shop || gym.shopOrders ? <ListRow icon="receipt-outline" title="My orders" onPress={() => router.push("/more/shop/orders")} /> : null}
         </Card>
       ) : null}
 

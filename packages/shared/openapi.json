@@ -2574,6 +2574,9 @@
                             },
                             "shop": {
                               "type": "boolean"
+                            },
+                            "shopOrders": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -3036,6 +3039,9 @@
                           "type": "boolean"
                         },
                         "shop": {
+                          "type": "boolean"
+                        },
+                        "shopOrders": {
                           "type": "boolean"
                         }
                       },
@@ -9254,6 +9260,9 @@
                       "type": "boolean"
                     },
                     "shop": {
+                      "type": "boolean"
+                    },
+                    "shopOrders": {
                       "type": "boolean"
                     }
                   },

@@ -6,7 +6,7 @@ import CartScreen from "@/app/(app)/more/shop/cart";
 import ShopScreen from "@/app/(app)/more/shop/index";
 import OrderScreen from "@/app/(app)/more/shop/orders/[orderId]";
 import { __resetCartForTests } from "@/lib/cart";
-import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
+import { __resetSessionForTests, __setSessionForTests, signOutLocal } from "@/lib/session";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -22,7 +22,7 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("expo-image", () => ({ Image: () => null }));
 
-const gym = (shop?: boolean) => ({ shop, slug: "gym-a", name: "Gym A", brandColor: "#ea580c", logoUrl: null, timezone: "Asia/Kolkata", currency: "INR", role: "MEMBER" as const, permissions: [], access: { writable: true, reason: null, isTrial: false, endsAt: null } });
+const gym = (shop?: boolean, shopOrders?: boolean) => ({ shop, shopOrders, slug: "gym-a", name: "Gym A", brandColor: "#ea580c", logoUrl: null, timezone: "Asia/Kolkata", currency: "INR", role: "MEMBER" as const, permissions: [], access: { writable: true, reason: null, isTrial: false, endsAt: null } });
 
 const whey = { id: "p1", name: "Whey Protein", description: null, category: "SUPPLEMENTS", priceMinor: 249900, currency: "INR", options: ["Chocolate", "Vanilla"], inStock: true, photoUrl: null };
 const bar = { id: "p2", name: "Protein bar", description: null, category: "DRINKS_SNACKS", priceMinor: 9900, currency: "INR", options: [], inStock: true, photoUrl: null };
@@ -74,6 +74,30 @@ describe("member More menu", () => {
     await show(<MoreScreen />);
     expect(await screen.findByText("Alex")).toBeTruthy();
     expect(screen.queryByText("Gym shop")).toBeNull();
+  });
+
+  it("keeps My orders when the gym has the shop but nothing on show", async () => {
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Alex" }, gym: gym(false, true) });
+    routes["GET /me"] = { body: { user: { id: "u", name: "Alex", email: null, phone: null, isSuperAdmin: false }, gyms: [] } };
+    routes["GET /notifications"] = { body: { items: [], nextCursor: null, unread: 0 } };
+    await show(<MoreScreen />);
+    expect(await screen.findByText("Alex")).toBeTruthy();
+    expect(screen.getByText("My orders")).toBeTruthy();
+    expect(screen.queryByText("Gym shop")).toBeNull();
+  });
+});
+
+describe("signing out", () => {
+  it("empties the cart on this phone", async () => {
+    await AsyncStorage.setItem("cart:gym-a", JSON.stringify([{ productId: "p2", option: null, quantity: 1 }]));
+    // beforeEach's session reset drops every sign-out hook; load the cart module again so it registers, as at app start.
+    let signOut: typeof signOutLocal = signOutLocal;
+    jest.isolateModules(() => {
+      require("@/lib/cart");
+      signOut = require("@/lib/session").signOutLocal;
+    });
+    await signOut("logout");
+    expect(await AsyncStorage.getItem("cart:gym-a")).toBeNull();
   });
 });
 

@@ -131,6 +131,8 @@ export const currentGymSchema = z.object({
   liveSessions: z.boolean().optional(),
   /** Gym shop: in the plan (members: and at least one product on show). Absent from older servers. */
   shop: z.boolean().optional(),
+  /** Members: the plan has the shop, so "My orders" stays reachable even with nothing on show. */
+  shopOrders: z.boolean().optional(),
 });
 
 export const selectGymResponseSchema = z.object({

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SHOP_LIMITS } from "@fitcrm/shared/domain/shop";
 import { useSession } from "@/hooks/use-session";
+import { session } from "@/lib/session";
 
 /**
  * The member's shop cart: on the phone (AsyncStorage key cart:<gymSlug>) until the order is
@@ -97,6 +98,18 @@ export function useCart() {
 
   return { lines, add, setQty, remove, clear, count: lines.reduce((n, l) => n + l.quantity, 0), loaded: store.loaded };
 }
+
+/** Sign-out wipes every gym's cart on this phone, so the next person doesn't inherit it. */
+async function clearAllCarts() {
+  for (const s of stores.values()) {
+    s.lines = EMPTY;
+    s.loaded = true;
+    emit(s);
+  }
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith("cart:"));
+  if (keys.length) await AsyncStorage.multiRemove(keys);
+}
+session.onReset(clearAllCarts);
 
 export function __resetCartForTests() {
   stores.clear();
