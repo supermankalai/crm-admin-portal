@@ -21,6 +21,12 @@ export function memberShopEnabled(ctx: MemberContext): boolean {
   return Boolean(ctx.plan?.features.shop);
 }
 
+/** Show the shop in the member app: in the plan and at least one product on show. */
+export async function memberShopVisible(ctx: MemberContext): Promise<boolean> {
+  if (!memberShopEnabled(ctx)) return false;
+  return (await inMember(ctx, (tx) => tx.shopProduct.count({ where: { deletedAt: null, isVisible: true }, take: 1 }))) > 0;
+}
+
 function assertMemberShop(ctx: MemberContext) {
   if (!memberShopEnabled(ctx)) throw new FeatureNotInPlanError("The gym shop isn't available at this gym.");
 }

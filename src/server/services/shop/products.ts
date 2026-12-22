@@ -106,6 +106,9 @@ export async function setProductPhoto(ctx: TenantContext, productId: string, byt
   assertManage(ctx);
   if (!ctx.staffId) throw new ForbiddenError();
   const staffId = ctx.staffId;
+  // Not this gym's product: "not found" before anything about the file.
+  const exists = await inTenant(ctx, (tx) => tx.shopProduct.count({ where: { id: productId, deletedAt: null } }));
+  if (!exists) throw new NotFoundError("Product not found.");
   const image = inspectImage(bytes);
   const key = storageKey(ctx.gym.id, "product-photo", image.ext);
   const storage = getStorage();

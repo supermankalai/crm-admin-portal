@@ -14,6 +14,7 @@ import { logger } from "@/server/logger";
 import { enforce, hashIdentifier, RATE_LIMITS, RateLimitError, reset } from "@/server/security/rate-limit";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { liveSessionsAvailable } from "@/server/services/live/join";
+import { memberShopVisible } from "@/server/services/shop/member-orders";
 import { getSmsProvider, maskPhone } from "@/server/sms";
 import { resolveMemberContext, type MemberContext } from "@/server/tenant/member";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -379,7 +380,7 @@ export function toMobileUser(u: { id: string; name: string; email: string | null
   return { id: u.id, name: u.name, email: u.email ?? "", isSuperAdmin: u.isSuperAdmin };
 }
 
-export function currentGymOf(ctx: TenantContext | MemberContext): CurrentGym {
+export async function currentGymOf(ctx: TenantContext | MemberContext): Promise<CurrentGym> {
   const isMember = "kind" in ctx && ctx.kind === "member";
   return {
     slug: ctx.gym.slug,
@@ -392,6 +393,7 @@ export function currentGymOf(ctx: TenantContext | MemberContext): CurrentGym {
     permissions: isMember ? [] : [...(ctx as TenantContext).permissions],
     access: { writable: ctx.access.writable, reason: ctx.access.reason, isTrial: ctx.access.isTrial, endsAt: ctx.access.endsAt?.toISOString() ?? null },
     liveSessions: liveSessionsAvailable(ctx),
+    shop: isMember ? await memberShopVisible(ctx as MemberContext) : Boolean(ctx.plan?.features.shop),
   };
 }
 
@@ -405,13 +407,13 @@ export async function scopeToGym(user: MobileUser, sessionId: string, sessionVer
   if (staff) {
     if (!staff.plan?.features.mobileApp) throw new FeatureNotInPlanError(`${staff.gym.name}'s plan doesn't include the staff mobile app. Use the web portal, or ask the owner to upgrade.`);
     const access = await signAccessToken({ sub: user.id, sid: sessionId, sv: sessionVersion, gid: staff.gym.id, k: "staff" });
-    return { accessToken: access.token, accessTokenExpiresAt: access.expiresAt.toISOString(), gym: currentGymOf(staff) };
+    return { accessToken: access.token, accessTokenExpiresAt: access.expiresAt.toISOString(), gym: await currentGymOf(staff) };
   }
   const member = await resolveMemberContext(user, { slug: gymSlug });
   if (member) {
     if (!member.plan?.features.memberApp) throw new FeatureNotInPlanError(`${member.gym.name}'s plan doesn't include the member app yet.`);
     const access = await signAccessToken({ sub: user.id, sid: sessionId, sv: sessionVersion, gid: member.gym.id, k: "member" });
-    return { accessToken: access.token, accessTokenExpiresAt: access.expiresAt.toISOString(), gym: currentGymOf(member) };
+    return { accessToken: access.token, accessTokenExpiresAt: access.expiresAt.toISOString(), gym: await currentGymOf(member) };
   }
   throw new NotFoundError("Gym not found.");
 }

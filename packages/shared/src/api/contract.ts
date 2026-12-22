@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
+import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
 import * as s from "./schemas";
 
 /**
@@ -95,6 +96,26 @@ export const api = {
   memberUpdateProfile: { method: "PATCH", path: "/member/profile", auth: "member", tag: "Member", summary: "Update your contact details and emergency contact (same rules as the web)", body: memberContactSelfSchema, response: s.memberProfileResponseSchema },
   memberRequestDeletion: { method: "POST", path: "/member/deletion-request", auth: "member", tag: "Member", summary: "Ask the gym to delete your app account and personal data", body: s.deletionRequestSchema, response: s.deletionRequestResponseSchema, status: 201 },
   memberTrainingSessions: { method: "GET", path: "/member/training-sessions", auth: "member", tag: "Member", summary: "Your upcoming personal training sessions", response: s.memberTrainingSessionsResponseSchema },
+
+  // ── Gym shop (member) ── pickup at the desk; prices always from the server
+  memberShopCatalog: { method: "GET", path: "/member/shop/products", auth: "member", tag: "Shop", summary: "Products on show in the gym shop (out of stock included)", response: s.shopCatalogResponseSchema },
+  memberShopCheckCart: { method: "POST", path: "/member/shop/cart/check", auth: "member", tag: "Shop", summary: "Check a cart: current prices, and why a line can't be ordered", body: shopCartSchema, response: s.shopCartCheckResponseSchema },
+  memberShopPlaceOrder: { method: "POST", path: "/member/shop/orders", auth: "member", tag: "Shop", summary: "Place an order to collect and pay for at the front desk (max 5 open orders)", body: placeShopOrderSchema, response: s.shopOrderSchema, status: 201 },
+  memberShopOrders: { method: "GET", path: "/member/shop/orders", auth: "member", tag: "Shop", summary: "Your shop orders, newest first (20 a page)", query: s.shopPageQuerySchema, response: s.shopOrdersResponseSchema },
+  memberShopOrder: { method: "GET", path: "/member/shop/orders/{orderId}", auth: "member", tag: "Shop", summary: "One of your shop orders", params: s.shopOrderIdParamsSchema, response: s.shopOrderSchema },
+  memberShopCancelOrder: { method: "POST", path: "/member/shop/orders/{orderId}/cancel", auth: "member", tag: "Shop", summary: "Cancel your order while it is still placed", params: s.shopOrderIdParamsSchema, response: s.shopOrderSchema },
+
+  // ── Gym shop (staff) ── orders: owners, managers, front desk; products: owners and managers
+  staffShopOrders: { method: "GET", path: "/staff/shop/orders", auth: "staff", tag: "Shop", summary: "Shop orders with counts per status; search by order number or member name", query: s.staffShopOrdersQuerySchema, response: s.staffShopOrdersResponseSchema },
+  staffShopReady: { method: "POST", path: "/staff/shop/orders/{orderId}/ready", auth: "staff", tag: "Shop", summary: "Mark an order ready to collect (the member is notified)", params: s.shopOrderIdParamsSchema, response: s.shopOrderSchema },
+  staffShopCollect: { method: "POST", path: "/staff/shop/orders/{orderId}/collect", auth: "staff", tag: "Shop", summary: "Mark an order collected: records an invoice and the payment", params: s.shopOrderIdParamsSchema, body: collectShopOrderSchema.omit({ orderId: true }), response: s.shopOrderSchema },
+  staffShopCancel: { method: "POST", path: "/staff/shop/orders/{orderId}/cancel", auth: "staff", tag: "Shop", summary: "Cancel a placed or ready order, with an optional reason for the member", params: s.shopOrderIdParamsSchema, body: cancelShopOrderSchema.omit({ orderId: true }), response: s.shopOrderSchema },
+  staffShopProducts: { method: "GET", path: "/staff/shop/products", auth: "staff", tag: "Shop", summary: "The gym's products (not archived)", response: s.staffShopProductsResponseSchema },
+  staffShopSaveProduct: { method: "POST", path: "/staff/shop/products", auth: "staff", tag: "Shop", summary: "Add a product", body: shopProductSchema, response: s.shopProductSavedResponseSchema, status: 201 },
+  staffShopUpdateProduct: { method: "PUT", path: "/staff/shop/products/{productId}", auth: "staff", tag: "Shop", summary: "Edit a product", params: s.productIdParamsSchema, body: shopProductSchema, response: s.shopProductSavedResponseSchema },
+  staffShopProductFlags: { method: "PATCH", path: "/staff/shop/products/{productId}", auth: "staff", tag: "Shop", summary: "Switch in stock / visible to members", params: s.productIdParamsSchema, body: shopProductFlagsSchema.omit({ productId: true }), response: s.okSchema },
+  staffShopArchiveProduct: { method: "DELETE", path: "/staff/shop/products/{productId}", auth: "staff", tag: "Shop", summary: "Archive a product (past orders keep their copy)", params: s.productIdParamsSchema, response: s.okSchema },
+  staffShopProductPhoto: { method: "POST", path: "/staff/shop/products/{productId}/photo", auth: "staff", tag: "Shop", summary: "Replace a product's photo (JPEG, PNG or WebP, max 2 MB)", params: s.productIdParamsSchema, upload: { field: "photo", maxBytes: 2 * 1024 * 1024 }, response: s.shopPhotoSavedResponseSchema, status: 201 },
 
   // ── Staff ── (request bodies are the same Zod schemas the web forms use)
   staffDashboard: { method: "GET", path: "/staff/dashboard", auth: "staff", tag: "Staff", summary: "Today's figures (money only for roles that may see it)", response: s.staffDashboardResponseSchema },

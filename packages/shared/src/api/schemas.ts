@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
+import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
 
 /**
  * Request and response shapes of the mobile API (/api/mobile/v1). Shared by the server (which
@@ -128,6 +129,8 @@ export const currentGymSchema = z.object({
   access: accessStateSchema,
   /** Online classes and PT sessions can be booked (the plan includes them and the server is set up). Absent from older servers. */
   liveSessions: z.boolean().optional(),
+  /** Gym shop: in the plan (members: and at least one product on show). Absent from older servers. */
+  shop: z.boolean().optional(),
 });
 
 export const selectGymResponseSchema = z.object({
@@ -713,4 +716,71 @@ export const liveJoinResponseSchema = z.object({
     endsAt: isoDateTime,
     deliveryMode: z.enum(["IN_PERSON", "ONLINE", "HYBRID"]),
   }),
+});
+
+// ── Gym shop ──
+
+export const productIdParamsSchema = z.object({ productId: z.string().min(1).max(64) });
+export const shopOrderIdParamsSchema = z.object({ orderId: z.string().min(1).max(64) });
+
+export const shopProductItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  category: z.enum(SHOP_CATEGORIES),
+  priceMinor: z.number().int(),
+  currency: z.string(),
+  options: z.array(z.string()),
+  inStock: z.boolean(),
+  /** Signed 5-minute link, or null for a product without a photo. */
+  photoUrl: z.string().nullable(),
+});
+export const shopCatalogResponseSchema = z.object({ products: z.array(shopProductItemSchema) });
+
+export const staffShopProductItemSchema = shopProductItemSchema.extend({ isVisible: z.boolean(), sortOrder: z.number().int() });
+export const staffShopProductsResponseSchema = z.object({ products: z.array(staffShopProductItemSchema) });
+export const shopProductSavedResponseSchema = z.object({ id: z.string() });
+export const shopPhotoSavedResponseSchema = z.object({ photoId: z.string() });
+
+export const shopLineProblemSchema = z.enum(["gone", "hidden", "out_of_stock", "option_needed", "option_invalid"]);
+export const shopCartCheckResponseSchema = z.object({
+  lines: z.array(
+    z.object({
+      productId: z.string(),
+      option: z.string().nullable(),
+      quantity: z.number().int(),
+      name: z.string().nullable(),
+      unitPriceMinor: z.number().int().nullable(),
+      problem: shopLineProblemSchema.nullable(),
+    }),
+  ),
+  /** Sum of the lines without a problem. */
+  totalMinor: z.number().int(),
+});
+
+export const shopOrderSchema = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  status: z.enum(SHOP_ORDER_STATUSES),
+  note: z.string().nullable(),
+  totalMinor: z.number().int(),
+  currency: z.string(),
+  placedAt: isoDateTime,
+  readyAt: isoDateTime.nullable(),
+  collectedAt: isoDateTime.nullable(),
+  cancelledAt: isoDateTime.nullable(),
+  cancelledBy: z.enum(["MEMBER", "STAFF"]).nullable(),
+  cancelReason: z.string().nullable(),
+  member: z.object({ id: z.string(), name: z.string() }),
+  items: z.array(z.object({ name: z.string(), option: z.string().nullable(), unitPriceMinor: z.number().int(), quantity: z.number().int(), lineTotalMinor: z.number().int() })),
+});
+export const shopOrdersResponseSchema = z.object({ orders: z.array(shopOrderSchema) });
+export const shopPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+export const staffShopOrdersQuerySchema = shopPageQuerySchema.extend({
+  status: z.enum(SHOP_ORDER_STATUSES).optional(),
+  q: z.string().trim().max(60).optional(),
+});
+export const staffShopOrdersResponseSchema = z.object({
+  orders: z.array(shopOrderSchema),
+  counts: z.object({ PLACED: z.number().int(), READY: z.number().int(), COLLECTED: z.number().int(), CANCELLED: z.number().int() }),
 });
