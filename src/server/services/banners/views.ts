@@ -35,7 +35,7 @@ export const BANNER_SELECT = {
   action: true, productId: true, announcementId: true, buttonText: true, startsOn: true, endsOn: true, sortOrder: true, isActive: true,
 } as const;
 
-type BannerRow = {
+export type BannerRow = {
   id: string; kind: BannerKind; theme: BannerTheme | null; label: string | null; title: string | null; subtitle: string | null;
   altText: string | null; imageFileId: string | null; action: BannerAction; productId: string | null; announcementId: string | null;
   buttonText: string | null; startsOn: Date | null; endsOn: Date | null; sortOrder: number; isActive: boolean;
@@ -49,10 +49,10 @@ export type BannerTargets = {
 };
 
 /** Loads the products and announcements these banners point at, keeping only what members may see. */
-export async function loadBannerTargets(tx: Tx, ctx: TenantContext, rows: Pick<BannerRow, "productId" | "announcementId">[]): Promise<BannerTargets> {
+export async function loadBannerTargets(tx: Tx, shopOn: boolean, rows: Pick<BannerRow, "productId" | "announcementId">[]): Promise<BannerTargets> {
   const productIds = [...new Set(rows.map((r) => r.productId).filter((v): v is string => Boolean(v)))];
   const announcementIds = [...new Set(rows.map((r) => r.announcementId).filter((v): v is string => Boolean(v)))];
-  const products = productIds.length && shopAvailable(ctx)
+  const products = productIds.length && shopOn
     ? await tx.shopProduct.findMany({
         where: { id: { in: productIds }, deletedAt: null, isVisible: true },
         select: { id: true, name: true, priceMinor: true, currency: true, photoId: true, inStock: true, options: true },
@@ -88,7 +88,7 @@ export async function listBanners(ctx: TenantContext): Promise<BannerView[]> {
   const shopOn = shopAvailable(ctx);
   return inTenant(ctx, async (tx) => {
     const rows: BannerRow[] = await tx.homeBanner.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: BANNER_SELECT });
-    const targets = await loadBannerTargets(tx, ctx, rows);
+    const targets = await loadBannerTargets(tx, shopOn, rows);
     return rows.map((r) => {
       const startsOn = r.startsOn ? toDateString(r.startsOn) : null;
       const endsOn = r.endsOn ? toDateString(r.endsOn) : null;

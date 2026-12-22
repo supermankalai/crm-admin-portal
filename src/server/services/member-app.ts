@@ -12,7 +12,7 @@ import { before, decodeCursor, page } from "@/server/mobile/cursor";
  * (member-scoped RLS): the database itself only returns their own rows and the gym's catalog.
  */
 
-const today = (ctx: MemberContext): DateString => localDate(new Date(), ctx.gym.timezone);
+export const today = (ctx: MemberContext): DateString => localDate(new Date(), ctx.gym.timezone);
 
 // ─────────────────────────────── Memberships ───────────────────────────────
 
@@ -27,7 +27,7 @@ type MembershipRow = {
   freezes: { startDate: Date; endDate: Date }[];
 };
 
-function asRecord(m: MembershipRow): MembershipRecord {
+export function asRecord(m: MembershipRow): MembershipRecord {
   return {
     id: m.id,
     status: m.status,
@@ -38,7 +38,7 @@ function asRecord(m: MembershipRow): MembershipRecord {
   };
 }
 
-function view(m: MembershipRow, day: DateString) {
+export function view(m: MembershipRow, day: DateString) {
   const r = asRecord(m);
   const freeze = r.freezes.find((f) => f.startDate <= day && f.endDate >= day) ?? r.freezes.find((f) => f.startDate > day) ?? null;
   return {
@@ -55,7 +55,7 @@ function view(m: MembershipRow, day: DateString) {
   };
 }
 
-async function loadMemberships(ctx: MemberContext) {
+export async function loadMemberships(ctx: MemberContext) {
   return inMember(ctx, async (tx) => ({
     member: await tx.member.findUniqueOrThrow({ where: { id: ctx.memberId }, select: { firstName: true, lastName: true, memberNumber: true } }),
     memberships: (await tx.membership.findMany({
