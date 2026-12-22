@@ -41,6 +41,7 @@ const GYM_SELECT = {
           featureBiometricDevices: true,
           featureMarketing: true,
           featureShop: true,
+          featureOnlinePayments: true,
         },
       },
     },
@@ -79,6 +80,7 @@ type GymRow = {
       featureBiometricDevices: boolean;
       featureMarketing: boolean;
       featureShop: boolean;
+      featureOnlinePayments: boolean;
     };
   } | null;
 };
@@ -116,6 +118,7 @@ function buildContext(
             biometricDevices: plan.featureBiometricDevices,
             marketing: plan.featureMarketing,
             shop: plan.featureShop,
+            onlinePayments: plan.featureOnlinePayments,
           },
         }
       : null,

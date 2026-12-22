@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatInvoiceNumber } from "@/domain/billing";
 import { formatDate, formatDateTime } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/validation/payments";
+import { ALL_PAYMENT_METHOD_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/validation/payments";
 import { INVOICE_FILTERS, listInvoices, listPayments, type InvoiceFilter } from "@/server/services/billing/queries";
 import { hasPermission, requireGymAccess, type TenantContext } from "@/server/tenant";
 
@@ -149,7 +149,7 @@ async function PaymentsView({ ctx, sp, money, tz, base }: { ctx: TenantContext; 
                     )}
                   </TableCell>
                   <TableCell className="text-xs">
-                    {PAYMENT_METHOD_LABELS[p.method]}
+                    {ALL_PAYMENT_METHOD_LABELS[p.method]}
                     {p.reference && <span className="block text-muted-foreground">{p.reference}</span>}
                   </TableCell>
                   <TableCell className="tabular-nums">

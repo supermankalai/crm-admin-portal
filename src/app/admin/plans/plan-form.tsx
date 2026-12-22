@@ -66,6 +66,7 @@ export function PlanForm({ plan, gymCount }: { plan: PlanUpdateInput; gymCount: 
             ["featureBiometricDevices", "Fingerprint & face attendance"],
             ["featureMarketing", "Marketing & leads"],
             ["featureShop", "Gym shop"],
+            ["featureOnlinePayments", "Online payments"],
             ["isActive", "Offered to new gyms"],
           ] as const
         ).map(([field, label]) => (

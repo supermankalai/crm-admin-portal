@@ -19,6 +19,12 @@ const amount = z
 export const PAYMENT_METHODS = ["CASH", "CARD", "TRANSFER"] as const;
 export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI" };
 
+/** Every method a payment can have, for display: desk methods plus payments members made in the app. */
+export const ALL_PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number] | "ONLINE", string> = { ...PAYMENT_METHOD_LABELS, ONLINE: "Online (Razorpay)" };
+
+/** Who recorded a payment: the staff member, or the member themselves for online payments. */
+export const ONLINE_RECORDED_BY = "Member (online)";
+
 const reference = z
   .string()
   .trim()

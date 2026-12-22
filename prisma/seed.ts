@@ -27,6 +27,7 @@ async function main() {
   const { seedWhatsApp } = await import("./seed/whatsapp");
   const { seedShop } = await import("./seed/shop");
   const { seedBanners } = await import("./seed/banners");
+  const { seedOnlinePay } = await import("./seed/online-pay");
 
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required to seed");
@@ -107,6 +108,9 @@ async function main() {
     console.log("Gym shop…");
     await seedShop(db);
     await seedBanners(db);
+
+    console.log("Online plan payments…");
+    await seedOnlinePay(db);
 
     console.log("Fixtures for the Maestro end-to-end tests…");
     await seedMaestroFixtures(db);

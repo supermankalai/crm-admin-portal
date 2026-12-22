@@ -43,6 +43,7 @@ export default async function AdminPlansPage() {
                   featureBiometricDevices: p.featureBiometricDevices,
                   featureMarketing: p.featureMarketing,
                   featureShop: p.featureShop,
+                  featureOnlinePayments: p.featureOnlinePayments,
                   isActive: p.isActive,
                 }}
               />

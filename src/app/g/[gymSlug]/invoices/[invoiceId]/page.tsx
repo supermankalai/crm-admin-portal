@@ -11,7 +11,7 @@ import { canVoid, formatInvoiceNumber } from "@/domain/billing";
 import { formatDate, formatDateTime, toDateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
 import { formatMoney } from "@/domain/money";
-import { PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
+import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
 import { NotFoundError } from "@/server/errors";
 import { getInvoice } from "@/server/services/billing/queries";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
@@ -147,7 +147,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
                   <li key={p.id} className="rounded-md border p-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span>
-                        <span className="font-medium tabular-nums">{money(p.amountMinor)}</span> · {PAYMENT_METHOD_LABELS[p.method]}
+                        <span className="font-medium tabular-nums">{money(p.amountMinor)}</span> · {ALL_PAYMENT_METHOD_LABELS[p.method]}
                         {p.reference && <span className="text-muted-foreground"> · {p.reference}</span>}
                       </span>
                       <span className="flex items-center gap-2 text-xs text-muted-foreground">

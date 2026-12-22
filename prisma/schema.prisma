@@ -88,6 +88,15 @@ enum PaymentMethod {
   CASH
   CARD
   TRANSFER
+  /// Paid by the member in the app through the gym's own Razorpay account.
+  ONLINE
+}
+
+enum OnlinePurchaseStatus {
+  CREATED
+  PAID
+  FAILED
+  EXPIRED
 }
 
 enum PaymentStatus {
@@ -163,6 +172,8 @@ enum NotificationType {
   WHATSAPP_ATTENTION
   SHOP_ORDER_READY
   SHOP_ORDER_CANCELLED
+  ONLINE_PAYMENT_RECEIVED
+  ONLINE_PAYMENT_ATTENTION
 }
 
 enum FileKind {
@@ -269,6 +280,7 @@ model PlatformPlan {
   featureMarketing        Boolean  @default(false)
   /// Gym shop: products in the member app, pickup orders at the desk (docs/SHOP.md).
   featureShop             Boolean  @default(false)
+  featureOnlinePayments   Boolean  @default(false)
   sortOrder               Int      @default(0)
   isActive                Boolean  @default(true)
   createdAt               DateTime @default(now()) @db.Timestamptz(3)
@@ -370,6 +382,8 @@ model Gym {
   shopProducts        ShopProduct[]
   shopOrders          ShopOrder[]
   homeBanners         HomeBanner[]
+  onlinePaySettings   OnlinePaymentSettings?
+  onlinePurchases     OnlinePlanPurchase[]
   shopOrderItems      ShopOrderItem[]
 }
 
@@ -672,13 +686,16 @@ model MembershipPlan {
   cancellationNoticeDays Int       @default(0)
   cancellationFeeMinor   Int       @default(0)
   isActive               Boolean   @default(true)
+  /// Members can buy this plan in the app (online payments).
+  sellOnline             Boolean   @default(false)
   deletedAt              DateTime? @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
 
-  gym         Gym          @relation(fields: [gymId], references: [id])
-  memberships Membership[]
-  leads       Lead[]
+  gym             Gym                  @relation(fields: [gymId], references: [id])
+  memberships     Membership[]
+  leads           Lead[]
+  onlinePurchases OnlinePlanPurchase[]
 
   @@unique([gymId, id])
   @@unique([gymId, nameKey])
@@ -743,6 +760,7 @@ model Member {
   referredLeads      Lead[]                   @relation("LeadReferrer")
   whatsappMessages   WhatsAppMessage[]
   shopOrders         ShopOrder[]
+  onlinePurchases    OnlinePlanPurchase[]
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -780,6 +798,8 @@ model Membership {
   endDate               DateTime         @db.Date
   priceMinor            Int
   classCreditsRemaining Int?
+  /// Created by an online payment made with Razorpay test keys.
+  isTest                Boolean          @default(false)
   cancelledAt           DateTime?        @db.Timestamptz(3)
   cancelReason          String?
   createdAt             DateTime         @default(now()) @db.Timestamptz(3)
@@ -829,6 +849,7 @@ model Invoice {
   issuedAt        DateTime      @db.Timestamptz(3)
   dueDate         DateTime      @db.Date
   paidAt          DateTime?     @db.Timestamptz(3)
+  isTest          Boolean       @default(false)
   deletedAt       DateTime?     @db.Timestamptz(3)
   createdAt       DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
@@ -857,7 +878,9 @@ model Payment {
   status       PaymentStatus @default(COMPLETED)
   reference    String?
   receivedAt   DateTime      @db.Timestamptz(3)
-  recordedById String
+  /// Null only for ONLINE payments (the member paid in the app; CHECK constraint).
+  recordedById String?
+  isTest       Boolean       @default(false)
   deletedAt    DateTime?     @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
@@ -865,7 +888,7 @@ model Payment {
   gym        Gym         @relation(fields: [gymId], references: [id])
   member     Member      @relation(fields: [gymId, memberId], references: [gymId, id])
   invoice    Invoice?    @relation(fields: [gymId, invoiceId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
-  recordedBy StaffMember @relation(fields: [gymId, recordedById], references: [gymId, id])
+  recordedBy StaffMember? @relation(fields: [gymId, recordedById], references: [gymId, id])
   refunds    Refund[]
 
   @@unique([gymId, id])
@@ -2447,4 +2470,66 @@ model HomeBanner {
   createdBy StaffMember  @relation(fields: [gymId, createdById], references: [gymId, id])
 
   @@index([gymId, sortOrder])
+}
+
+// ─────────────────────────── Online plan payments ───────────────────────────
+// docs/superpowers/specs/2026-12-23-online-plan-payments-design.md
+
+/// The gym's own Razorpay keys (secrets encrypted) and the "Members can pay online" switch.
+/// prev* hold replaced keys until open orders made with them are settled. keyId "" = disconnected
+/// while old orders are still open (the jobs worker removes the row afterwards).
+model OnlinePaymentSettings {
+  id                   String    @id @default(cuid(2))
+  gymId                String    @unique
+  enabled              Boolean   @default(false)
+  keyId                String
+  keySecretEnc         String
+  webhookSecretEnc     String
+  testMode             Boolean
+  prevKeyId            String?
+  prevKeySecretEnc     String?
+  prevWebhookSecretEnc String?
+  prevRetireAt         DateTime? @db.Timestamptz(3)
+  lastWebhookAt        DateTime? @db.Timestamptz(3)
+  updatedById          String?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+}
+
+/// A member buying a plan online: price snapshot, the Razorpay order, and what it became.
+model OnlinePlanPurchase {
+  id              String               @id @default(cuid(2))
+  gymId           String
+  memberId        String
+  planId          String
+  planName        String
+  subtotalMinor   Int
+  taxMinor        Int
+  totalMinor      Int
+  currency        String
+  startDate       DateTime             @db.Date
+  keyId           String
+  orderId         String
+  paymentId       String?
+  status          OnlinePurchaseStatus @default(CREATED)
+  testMode        Boolean
+  applyError      String?
+  failureReason   String?
+  membershipId    String?
+  invoiceId       String?
+  paymentRecordId String?
+  paidAt          DateTime?            @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+
+  gym    Gym            @relation(fields: [gymId], references: [id])
+  member Member         @relation(fields: [gymId, memberId], references: [gymId, id])
+  plan   MembershipPlan @relation(fields: [gymId, planId], references: [gymId, id])
+
+  @@unique([gymId, id])
+  @@unique([gymId, orderId])
+  @@index([gymId, memberId, status, createdAt])
+  @@index([gymId, status, createdAt])
 }

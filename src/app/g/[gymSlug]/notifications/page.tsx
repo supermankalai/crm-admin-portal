@@ -42,6 +42,8 @@ const ICON: Record<NotificationType, LucideIcon> = {
   WHATSAPP_ATTENTION: MessageCircle,
   SHOP_ORDER_READY: ShoppingBag,
   SHOP_ORDER_CANCELLED: ShoppingBag,
+  ONLINE_PAYMENT_RECEIVED: CreditCard,
+  ONLINE_PAYMENT_ATTENTION: CreditCard,
   // Member-only kinds (never sent to staff), mapped for completeness.
   CLASS_REMINDER: CalendarClock,
   WAITLIST_PROMOTED: Users,

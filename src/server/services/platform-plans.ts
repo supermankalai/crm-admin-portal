@@ -25,6 +25,7 @@ export function listPublicPlans() {
         featureBiometricDevices: true,
         featureMarketing: true,
         featureShop: true,
+        featureOnlinePayments: true,
       },
     })
   );

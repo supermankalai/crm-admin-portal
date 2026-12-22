@@ -45,6 +45,7 @@ export const PERMISSIONS = [
   "shop.manage", // gym shop: add, edit, hide and archive products
   "banners.manage", // member app home banners: add, edit, schedule, switch off
   "shop.orders", // gym shop: see orders, mark ready, mark collected (records the payment), cancel
+  "payments.online.manage", // Razorpay keys and the "Members can pay online" switch (owners only)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

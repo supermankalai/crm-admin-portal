@@ -632,6 +632,8 @@ export const notificationTypeSchema = z.enum([
   "LIVE_PT_STARTING",
   "SHOP_ORDER_READY",
   "SHOP_ORDER_CANCELLED",
+  "ONLINE_PAYMENT_RECEIVED",
+  "ONLINE_PAYMENT_ATTENTION",
 ]);
 
 export const notificationIdParamsSchema = z.object({ notificationId: z.string().min(1).max(64) });

@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { isOverdue, outstanding } from "@/domain/billing";
 import { addDays, dayBounds, fromDateString, isDateString, toDateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
+import { ONLINE_RECORDED_BY } from "@/lib/validation/payments";
 import { NotFoundError } from "@/server/errors";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
@@ -57,7 +58,7 @@ export async function listPayments(ctx: TenantContext, filters: PaymentFilters) 
         ...p,
         memberName: `${p.member.firstName} ${p.member.lastName}`,
         memberNumber: formatMemberNumber(p.member.memberNumber),
-        recordedBy: p.recordedBy.user.name,
+        recordedBy: p.recordedBy?.user.name ?? ONLINE_RECORDED_BY,
         refundedMinor: p.refunds.reduce((s, r) => s + r.amountMinor, 0),
       })),
     };
@@ -144,7 +145,7 @@ export async function getInvoice(ctx: TenantContext, invoiceId: string) {
       gym,
       payments: invoice.payments.map((p) => {
         const refundedMinor = p.refunds.reduce((s, r) => s + r.amountMinor, 0);
-        return { ...p, refundedMinor, refundableMinor: p.status === "VOID" ? 0 : p.amountMinor - refundedMinor, recordedBy: p.recordedBy.user.name };
+        return { ...p, refundedMinor, refundableMinor: p.status === "VOID" ? 0 : p.amountMinor - refundedMinor, recordedBy: p.recordedBy?.user.name ?? ONLINE_RECORDED_BY };
       }),
     };
   });
