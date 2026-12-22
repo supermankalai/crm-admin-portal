@@ -97,6 +97,7 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
         endDate: s.endDate,
         priceMinor: s.priceMinor,
         classCreditsRemaining: s.classCreditsRemaining,
+        isTest: s.isTest,
         cancelledAt: s.cancelledAt,
         cancelReason: s.cancelReason,
         state: membershipStateOn(s, today),

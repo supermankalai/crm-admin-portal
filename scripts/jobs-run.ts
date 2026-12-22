@@ -21,6 +21,9 @@
  * - Meta lead ads (when META_* is set): retries, the hourly safety-net poll and connect-time import,
  *   sending lead stages to Meta, and the nightly ad-spend sync.
  *
+ * - Online plan payments: applies late payments, expires purchases left open a day, drops retired
+ *   Razorpay keys (docs/ONLINE_PAYMENTS.md).
+ *
  * Runs as the OWNER role, like other operational scripts. Logs counts only.
  */
 import { loadEnvConfig } from "@next/env";
@@ -39,6 +42,7 @@ async function runOnce() {
   const { runMetaJobs } = await import("@/server/services/marketing/meta/jobs");
   const { whatsappGraph } = await import("@/server/whatsapp/graph");
   const { runWhatsAppJobs } = await import("@/server/services/whatsapp/jobs");
+  const { runOnlinePayJobs } = await import("@/server/services/online-pay/jobs");
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required");
   const db = createPrismaClient(env.MIGRATION_DATABASE_URL, env.DATABASE_SCHEMA, 1);
@@ -93,7 +97,13 @@ async function runOnce() {
         console.error(JSON.stringify({ job: "whatsapp", error: error instanceof Error ? error.message : "unknown" }));
       }
     }
-    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, whatsapp, at: new Date().toISOString() }));
+    let onlinePay: object = {};
+    try {
+      onlinePay = await runOnlinePayJobs(db);
+    } catch (error) {
+      console.error(JSON.stringify({ job: "online-pay", error: error instanceof Error ? error.message : "unknown" }));
+    }
+    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, whatsapp, onlinePay, at: new Date().toISOString() }));
   } finally {
     await db.$disconnect();
   }

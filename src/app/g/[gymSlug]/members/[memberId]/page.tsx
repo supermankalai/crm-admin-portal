@@ -10,6 +10,7 @@ import { MemberAvatar } from "@/components/members/member-avatar";
 import { MembershipStateBadge, MemberStatusBadge } from "@/components/members/member-badges";
 import { Button } from "@/components/ui/button";
 import { formatInvoiceNumber } from "@/domain/billing";
+import { TestBadge } from "@/components/test-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -279,6 +280,7 @@ export default async function MemberProfilePage({
                     <TableRow key={m.id}>
                       <TableCell>
                         <span className="font-medium">{m.planName}</span>
+                        {m.isTest && <TestBadge />}
                         {m.classCreditsRemaining !== null && <span className="block text-xs text-muted-foreground">{m.classCreditsRemaining} classes left</span>}
                       </TableCell>
                       <TableCell className="text-xs">

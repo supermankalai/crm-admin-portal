@@ -8,6 +8,8 @@ import { getRequestMeta } from "@/server/security/request-meta";
 import { recordPayment, refundPayment, voidInvoice } from "@/server/services/billing/payments";
 import { searchMembersForPicker } from "@/server/services/billing/queries";
 import { sellMembership, suggestedStartDate } from "@/server/services/billing/sell";
+import { purchaseIdSchema } from "@/lib/validation/online-pay";
+import { checkPurchase } from "@/server/services/online-pay/purchases";
 
 const refresh = (slug: string, memberId?: string, invoiceId?: string) => {
   revalidatePath(`/g/${slug}/payments`);
@@ -48,3 +50,10 @@ export const searchMembersAction = gymAction({ permission: "members.view", schem
 export const suggestStartDateAction = gymAction({ permission: "payments.record", schema: z.object({ memberId: z.string().min(1).max(64) }), write: false }, (ctx, { memberId }) =>
   suggestedStartDate(ctx, memberId)
 );
+
+/** Online purchases: "Check now" asks Razorpay again; "Apply now" retries a received payment. Same work. */
+export const checkOnlinePurchaseAction = gymAction({ permission: "payments.record", schema: purchaseIdSchema, write: true }, async (ctx, input) => {
+  const status = await checkPurchase(ctx, input.purchaseId);
+  refresh(ctx.gym.slug);
+  return { status };
+});

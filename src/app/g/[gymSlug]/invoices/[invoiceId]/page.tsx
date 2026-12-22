@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
+import { TestBadge } from "@/components/test-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -66,6 +67,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
               <h1 className="font-mono text-xl font-bold">{formatInvoiceNumber(invoice.number)}</h1>
               <div className="mt-1 flex justify-end gap-1">
                 {statusBadge}
+                {invoice.isTest && <TestBadge />}
                 {refundedMinor > 0 && <Badge variant="danger">{refundedMinor >= invoice.amountPaidMinor ? "Refunded" : "Part refunded"}</Badge>}
               </div>
             </div>

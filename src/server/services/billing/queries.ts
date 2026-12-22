@@ -11,7 +11,7 @@ import { todayFor } from "../members/shared";
 
 export const BILLING_PAGE_SIZE = 25;
 
-export type PaymentFilters = { from?: string; to?: string; method?: "CASH" | "CARD" | "TRANSFER"; page?: number };
+export type PaymentFilters = { from?: string; to?: string; method?: "CASH" | "CARD" | "TRANSFER" | "ONLINE"; page?: number };
 
 /** Payments in a gym-local date range, with totals (gross, refunds, net) for the whole range. */
 export async function listPayments(ctx: TenantContext, filters: PaymentFilters) {
@@ -41,6 +41,7 @@ export async function listPayments(ctx: TenantContext, filters: PaymentFilters) 
         status: true,
         reference: true,
         receivedAt: true,
+        isTest: true,
         member: { select: { id: true, firstName: true, lastName: true, memberNumber: true } },
         invoice: { select: { id: true, number: true, description: true } },
         recordedBy: { select: { user: { select: { name: true } } } },
