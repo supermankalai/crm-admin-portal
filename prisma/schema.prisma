@@ -2381,6 +2381,8 @@ model ShopOrderItem {
   unitPriceMinor Int
   quantity       Int
   lineTotalMinor Int
+  /// Line order as the member placed it.
+  position       Int     @default(0)
 
   gym     Gym          @relation(fields: [gymId], references: [id])
   order   ShopOrder    @relation(fields: [gymId, orderId], references: [gymId, id], onDelete: Cascade)
