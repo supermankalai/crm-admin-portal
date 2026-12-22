@@ -89,6 +89,8 @@ function sampleBody(name: keyof typeof api): unknown {
     case "memberShopCheckCart":
     case "memberShopPlaceOrder":
       return { lines: [{ productId: A.productId, option: null, quantity: 1 }] };
+    case "memberStartPurchase":
+      return { planId: A.membershipPlanId };
     case "staffShopSaveProduct":
     case "staffShopUpdateProduct":
       return { name: "Bar", category: "OTHER", priceMinor: 100, options: [], inStock: true, isVisible: true };
@@ -193,6 +195,12 @@ beforeAll(async () => {
   A.orderId = (
     await db.shopOrder.create({
       data: { gymId: w.gymA.id, number: 1001, memberId: w.memberA.id, totalMinor: 100, currency: "INR", items: { create: [{ productId: A.productId, name: "A bar", unitPriceMinor: 100, quantity: 1, lineTotalMinor: 100 }] } },
+    })
+  ).id;
+  // A purchase without settings: the status check finds it and stops there (no Razorpay call).
+  A.purchaseId = (
+    await db.onlinePlanPurchase.create({
+      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: A.membershipPlanId, planName: "Monthly", subtotalMinor: 100, taxMinor: 0, totalMinor: 100, currency: "INR", startDate: fromDateString(today()), keyId: "rzp_test_matrix1", orderId: "order_matrix1", testMode: true, status: "EXPIRED" },
     })
   ).id;
   A.notificationId = (await db.notification.create({ data: { gymId: w.gymA.id, recipientUserId: userA, type: "SYSTEM", title: "for A", body: "x", dedupeKey: createId(), pushedAt: new Date() } })).id;

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
+import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
 import * as s from "./schemas";
 
@@ -101,6 +102,10 @@ export const api = {
   memberHomeBanners: { method: "GET", path: "/member/home/banners", auth: "member", tag: "Home", summary: "Promo banners live today, in the gym's order", response: s.memberHomeBannersResponseSchema },
   memberHomeSummary: { method: "GET", path: "/member/home/summary", auth: "member", tag: "Home", summary: "Plan, days left, visits this month and the next booked class", response: s.memberHomeSummaryResponseSchema },
   // ── Gym shop (member) ── pickup at the desk; prices always from the server
+  memberOnlinePlans: { method: "GET", path: "/member/online-pay/plans", auth: "member", tag: "Payments", summary: "Plans you can buy or renew online, with prices and start days", response: s.onlinePlansResponseSchema },
+  memberStartPurchase: { method: "POST", path: "/member/online-pay/purchases", auth: "member", tag: "Payments", summary: "Start paying for a plan: returns a 30-minute link to the payment page", body: startPurchaseSchema, response: s.startPurchaseResponseSchema, status: 201 },
+  memberPurchase: { method: "GET", path: "/member/online-pay/purchases/{purchaseId}", auth: "member", tag: "Payments", summary: "One of your online payments (checks with Razorpay while it's open)", params: s.purchaseIdParamsSchema, response: s.purchaseStatusSchema },
+
   memberShopCatalog: { method: "GET", path: "/member/shop/products", auth: "member", tag: "Shop", summary: "Products on show in the gym shop (out of stock included)", response: s.shopCatalogResponseSchema },
   memberShopCheckCart: { method: "POST", path: "/member/shop/cart/check", auth: "member", tag: "Shop", summary: "Check a cart: current prices, and why a line can't be ordered", body: shopCartSchema, response: s.shopCartCheckResponseSchema },
   memberShopPlaceOrder: { method: "POST", path: "/member/shop/orders", auth: "member", tag: "Shop", summary: "Place an order to collect and pay for at the front desk (max 5 open orders)", body: placeShopOrderSchema, response: s.shopOrderSchema, status: 201 },

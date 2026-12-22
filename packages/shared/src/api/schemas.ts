@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
+import { PURCHASE_STATUSES } from "../domain/online-pay";
 import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
 
 /**
@@ -825,4 +826,35 @@ export const memberHomeSummaryResponseSchema = z.object({
   daysLeft: z.number().int().nullable(),
   visitsThisMonth: z.number().int(),
   nextClass: z.object({ name: z.string(), startsAt: isoDateTime }).nullable(),
+});
+
+// ─────────────────────────────── Online plan payments ───────────────────────────────
+
+export const onlinePlanItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  durationDays: z.number().int(),
+  /** Price with tax, in minor units. */
+  totalMinor: z.number().int(),
+  currency: z.string(),
+  /** The day the plan would start: the day after the current plan ends, or today. */
+  startDate: dateOnly,
+  /** The member's current plan (listed first). */
+  current: z.boolean(),
+});
+export const onlinePlansResponseSchema = z.object({
+  /** False when the gym doesn't sell online (switch off, not connected, plan feature off, read-only). */
+  available: z.boolean(),
+  testMode: z.boolean(),
+  plans: z.array(onlinePlanItemSchema),
+});
+export const startPurchaseResponseSchema = z.object({ purchaseId: z.string(), payUrl: z.string().url() });
+export const purchaseIdParamsSchema = z.object({ purchaseId: z.string().min(1).max(64) });
+export const purchaseStatusSchema = z.object({
+  status: z.enum(PURCHASE_STATUSES),
+  planName: z.string(),
+  startDate: dateOnly,
+  totalMinor: z.number().int(),
+  /** "Paid. Your … plan starts …", "Payment not finished", or null while waiting. */
+  message: z.string().nullable(),
 });
