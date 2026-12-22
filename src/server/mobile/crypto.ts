@@ -6,7 +6,7 @@ import { getEnv } from "@/server/env";
  * Keys for the mobile API, derived from MOBILE_SECRET with HKDF so each purpose has its own
  * key: a leak or misuse in one place can't forge another kind of token.
  */
-export type KeyPurpose = "access-token" | "otp" | "member-qr" | "file-url";
+export type KeyPurpose = "access-token" | "otp" | "member-qr" | "file-url" | "pay-link";
 
 const cache = new Map<KeyPurpose, Buffer>();
 
