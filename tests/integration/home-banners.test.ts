@@ -74,6 +74,14 @@ describe("managing banners", () => {
     await expect(saveBanner(ownerB, designed("Theirs"), meta, id)).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("editing a banner never switches it on or off (only the switch does)", async () => {
+    const { id } = await saveBanner(ownerA, designed("Paused offer"), meta);
+    await setBannerActive(ownerA, id, false, meta);
+    // A form opened before the switch still says isActive: true.
+    await saveBanner(ownerA, designed("Paused offer, new title", { isActive: true }), meta, id);
+    expect((await listBanners(ownerA))[0]).toMatchObject({ title: "Paused offer, new title", isActive: false, status: "off" });
+  });
+
   it("the 6th active banner is refused, a scheduled one counts, an ended one doesn't", async () => {
     for (let i = 0; i < 4; i++) await saveBanner(ownerA, designed(`On ${i}`), meta);
     await saveBanner(ownerA, designed("Ended", { startsOn: day(-10), endsOn: day(-1) }), meta);

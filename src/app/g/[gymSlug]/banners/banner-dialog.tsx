@@ -105,7 +105,18 @@ export function BannerDialog({
   return (
     <>
       {banner ? (
-        <Button variant="ghost" size="sm" onClick={() => setOpen(true)} aria-label={`Edit ${banner.name}`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            // Start from the saved banner every time, not from an earlier, cancelled edit.
+            setV(banner);
+            setErrors({});
+            setPicked(null);
+            setOpen(true);
+          }}
+          aria-label={`Edit ${banner.name}`}
+        >
           <Pencil aria-hidden /> Edit
         </Button>
       ) : (

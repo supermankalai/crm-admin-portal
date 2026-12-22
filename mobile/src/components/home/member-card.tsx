@@ -6,7 +6,7 @@ import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dayLabel, time } from "@/lib/format";
-import { useHomeSummary, useMemberCard } from "@/lib/member-queries";
+import { useHomeSummary, useMembership } from "@/lib/member-queries";
 
 function SmallButton({ label, icon, onPress, primary }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; primary?: boolean }) {
   const { brand, onBrand } = useBrand();
@@ -32,7 +32,8 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
   const { gym } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const summary = useHomeSummary();
-  const card = useMemberCard();
+  // Name and number from the membership query: cached for offline, no 30-second polling (that's for the live card).
+  const card = useMembership();
   const s = summary.data;
 
   return (

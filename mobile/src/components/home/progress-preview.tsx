@@ -5,6 +5,7 @@ import { ProgressChart } from "@/components/progress-chart";
 import { Button, Card, Skeleton } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
+import { errorMessage } from "@/lib/errors";
 import { useMemberProgress } from "@/lib/fitness-queries";
 import { localDay } from "@/lib/format";
 import { weeklyVisits } from "@/lib/home";
@@ -32,7 +33,9 @@ export function ProgressPreview() {
     [progress.data],
   );
   const weekly = useMemo(() => weeklyVisits(visits.data?.items ?? [], localDay(new Date().toISOString(), tz), tz), [visits.data, tz]);
-  const loading = metric === "weight" ? progress.isPending : visits.isPending;
+  const shown = metric === "weight" ? progress : visits;
+  const loading = shown.isPending;
+  const failed = !shown.data && shown.isError;
 
   return (
     <View className="gap-2">
@@ -60,6 +63,10 @@ export function ProgressPreview() {
         </View>
         {loading ? (
           <Skeleton className="h-40 w-full" />
+        ) : failed ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Couldn't load your progress. Try again" onPress={() => shown.refetch()} className="min-h-11 justify-center">
+            <Text className="text-base text-red-700 dark:text-red-400">{errorMessage(shown.error)} Tap to try again.</Text>
+          </Pressable>
         ) : metric === "weight" ? (
           weights.length ? (
             <ProgressChart points={weights} unit="kg" label="Weight" />

@@ -86,15 +86,16 @@ export async function saveBanner(ctx: TenantContext, raw: HomeBannerInput, meta:
     buttonText: input.action === "NONE" ? null : (input.buttonText ?? defaultButtonText(input.action)),
     startsOn: input.startsOn ? fromDateString(input.startsOn) : null,
     endsOn: input.endsOn ? fromDateString(input.endsOn) : null,
-    isActive: input.isActive,
   };
   const { id, oldKey } = await inTenant(ctx, async (tx) => {
     let oldKey: string | null = null;
     let id = bannerId;
-    const existing = id ? await tx.homeBanner.findFirst({ where: { id, deletedAt: null }, select: { image: { select: { id: true, storageKey: true } } } }) : null;
+    const existing = id ? await tx.homeBanner.findFirst({ where: { id, deletedAt: null }, select: { isActive: true, image: { select: { id: true, storageKey: true } } } }) : null;
     if (id && !existing) throw new NotFoundError("Banner not found.");
     await assertTarget(tx, ctx, input);
-    if (countsNow(ctx, input.isActive, input.endsOn)) await assertUnderCap(tx, ctx, id ?? null);
+    // Only the on/off switch changes isActive once a banner exists: a form opened earlier can't undo it.
+    const isActive = existing ? existing.isActive : input.isActive;
+    if (countsNow(ctx, isActive, input.endsOn)) await assertUnderCap(tx, ctx, id ?? null);
     if (id) {
       // A designed banner has no picture: drop the old one when switching kinds.
       const dropImage = designed && existing?.image;
@@ -105,7 +106,7 @@ export async function saveBanner(ctx: TenantContext, raw: HomeBannerInput, meta:
       }
     } else {
       const last = await tx.homeBanner.aggregate({ where: { deletedAt: null }, _max: { sortOrder: true } });
-      id = (await tx.homeBanner.create({ data: { ...data, gymId: ctx.gym.id, createdById: staffId, sortOrder: (last._max.sortOrder ?? -1) + 1 }, select: { id: true } })).id;
+      id = (await tx.homeBanner.create({ data: { ...data, isActive, gymId: ctx.gym.id, createdById: staffId, sortOrder: (last._max.sortOrder ?? -1) + 1 }, select: { id: true } })).id;
     }
     await recordAudit(tx, ctx, { action: "home_banner.save", entityType: "HomeBanner", entityId: id, changes: { fields: Object.keys(data), created: !bannerId } }, meta);
     return { id, oldKey };

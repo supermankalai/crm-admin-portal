@@ -49,7 +49,7 @@ function baseRoutes() {
   routes = {
     "GET /member/home/summary": { body: { planName: "Quarterly", state: "active", daysLeft: 18, visitsThisMonth: 14, nextClass: { name: "Morning Yoga", startsAt: "2026-12-23T01:30:00.000Z" } } },
     "GET /member/home/banners": { body: { banners: [] } },
-    "GET /member/card": { body: { member: { name: "Priya Raman", memberNumber: "M-0042" }, membership: null } },
+    "GET /member/membership": { body: { member: { name: "Priya Raman", memberNumber: "M-0042" }, current: null, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } },
     "GET /announcements": { body: { items: [{ id: "a1", title: "Pongal hours", body: "Open 6 to 12 on Pongal.", audience: "MEMBERS", publishedAt: "2026-12-20T04:00:00.000Z" }] } },
     "GET /notifications": { body: { items: [], nextCursor: null, unread: 2 } },
     "GET /member/progress": { body: { entries: [], photos: [] } },
@@ -153,6 +153,27 @@ describe("member home", () => {
     expect(await screen.findByLabelText(/Weight chart/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Visits"));
     expect(screen.getByLabelText("Visits").props.accessibilityState).toMatchObject({ selected: true });
+  });
+});
+
+describe("home without polling or made-up numbers", () => {
+  it("shows the name from the cached membership, not the live card", async () => {
+    await show();
+    expect(await screen.findByText("Priya Raman")).toBeTruthy();
+    expect(screen.getByText("M-0042")).toBeTruthy();
+    const calls = (global.fetch as jest.Mock).mock.calls.map((c) => String(c[0]));
+    expect(calls.some((u) => u.includes("/member/card"))).toBe(false);
+  });
+
+  it("a failing progress request shows an error line, not zeros or Log your weight", async () => {
+    routes["GET /member/progress"] = { status: 500, body: { error: { code: "server_error", message: "Something went wrong" } } };
+    routes["GET /member/attendance"] = { status: 500, body: { error: { code: "server_error", message: "Something went wrong" } } };
+    await show();
+    expect(await screen.findByLabelText("Couldn't load your progress. Try again")).toBeTruthy();
+    expect(screen.queryByText("Log your weight")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Visits"));
+    expect(screen.getByLabelText("Couldn't load your progress. Try again")).toBeTruthy();
+    expect(screen.queryByLabelText(/Visits per week chart/)).toBeNull();
   });
 });
 
