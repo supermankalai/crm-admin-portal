@@ -59,3 +59,16 @@ export function minorToMajorInput(amountMinor: number, fractionDigits = 2): stri
   const fraction = amountMinor % 10 ** fractionDigits;
   return fraction ? `${whole}.${String(fraction).padStart(fractionDigits, "0")}` : String(whole);
 }
+
+/**
+ * Split a tax-inclusive total into subtotal and tax (rate in basis points). Used where the price
+ * shown is the price paid, e.g. shop orders: 1000 at 18% → 847 + 153.
+ */
+export function inclusiveTotals(totalMinor: number, taxRateBps: number) {
+  assertMinorUnits(totalMinor, "total");
+  if (!Number.isInteger(taxRateBps) || taxRateBps < 0 || taxRateBps > 10_000) {
+    throw new RangeError("taxRateBps must be an integer between 0 and 10000");
+  }
+  const subtotalMinor = Math.round((totalMinor * 10_000) / (10_000 + taxRateBps));
+  return { subtotalMinor, taxMinor: totalMinor - subtotalMinor, totalMinor };
+}
