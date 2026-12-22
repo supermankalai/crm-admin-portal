@@ -29,3 +29,8 @@ export function localDay(iso: string, timeZone: string) {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
+
+/** Money without ".00" on whole amounts ("₹9,000"), as on price tags. */
+export function wholeMoney(minor: number, currency: string) {
+  return formatMoney(minor, currency).replace(/\.00$/, "");
+}

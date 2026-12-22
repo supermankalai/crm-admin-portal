@@ -166,3 +166,26 @@ export function useRecentVisits() {
 }
 
 export type HomeBanner = ResponseOf<"memberHomeBanners">["banners"][number];
+
+// ─────────────────────────────── Online plan payments ───────────────────────────────
+
+/** Plans the member can buy online (prices change with tax and start days, so never cached on disk). */
+export function useOnlinePlans(enabled = true) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "online-plans"), queryFn: () => api.call("memberOnlinePlans"), meta: { sensitive: true }, enabled, staleTime: 0 });
+}
+
+export function useStartPurchase() {
+  return useMutation({ mutationFn: (planId: string) => api.call("memberStartPurchase", { body: { planId } }) });
+}
+
+export function fetchPurchase(purchaseId: string): Promise<ResponseOf<"memberPurchase">> {
+  return api.call("memberPurchase", { params: { purchaseId } });
+}
+
+/** After a paid purchase: the membership, card and home summary change. */
+export function useRefreshAfterPurchase() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return () => Promise.all(["membership", "card", "home-summary", "online-plans"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
+}
