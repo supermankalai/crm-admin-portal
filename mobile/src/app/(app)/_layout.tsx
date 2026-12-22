@@ -17,8 +17,8 @@ export default function AppTabs() {
   const { gym } = useSession();
   const { brand } = useBrand();
   const router = useRouter();
-  const visible = tabsFor(gym?.role);
-  const allowed = routesFor(gym?.role);
+  const visible = tabsFor(gym?.role, gym);
+  const allowed = routesFor(gym?.role, gym);
   const unread = useUnreadCount();
   const slug = gym?.slug;
 
