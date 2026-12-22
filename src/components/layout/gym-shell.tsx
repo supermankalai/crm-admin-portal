@@ -20,6 +20,7 @@ import {
   Menu,
   Plus,
   Settings,
+  ShoppingBag,
   Tags,
   UserCog,
   Users,
@@ -59,6 +60,7 @@ const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   workouts: Dumbbell,
   pt: HeartPulse,
   marketing: Target,
+  shop: ShoppingBag,
 };
 
 export type ShellProps = {
