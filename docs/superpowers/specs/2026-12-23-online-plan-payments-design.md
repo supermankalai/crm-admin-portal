@@ -142,7 +142,7 @@ resulting `membershipId`/`invoiceId`/`paymentRecordId`, `createdAt`, `paidAt`, `
 1. **Create** (member API): checks feature, switch, writable gym, plan ticked and active; computes
    price with `priceMembershipSale` and the start date; refuses if the member already has a
    `CREATED` purchase younger than 30 minutes for any plan (returns that one instead, so double
-   taps don't make two orders); creates a Razorpay Order with the gym's keys (amount = total, our
+   taps don't make two orders; a different plan makes a new purchase, see 7 below); creates a Razorpay Order with the gym's keys (amount = total, our
    purchase id as `receipt`, notes: gym id, member id, plan id); saves the row; returns purchase id
    + signed page link.
 2. **Complete** (from the page's signed reply **or** the webhook, whichever first): verify
@@ -193,9 +193,52 @@ for method ONLINE (CHECK constraint).
 - Keys and switch: owner only; "Sell online": plan editors.
 - Test keys allowed and clearly marked Test.
 - Standard Checkout in an in-app browser rather than the native SDK.
-- One open purchase per member at a time (30 min), 24 h expiry, payment after expiry still honoured.
+- An open purchase is reused for 30 min for the same plan and price (see 7 below), 24 h expiry, payment after expiry still honoured.
 - A plan paid online after the desk sold an overlapping one starts after it rather than failing.
 - Trial plans can't be sold online.
+
+### Settled after the builder check (my calls)
+
+1. **Keys replaced or disconnected with orders still open.** Each purchase stores the Razorpay
+   key id it was created with. Replacing keys keeps the previous key set (encrypted) until every
+   purchase made with it is settled or 24 h old, and signatures are checked with the purchase's own
+   key set. Disconnect stops new purchases at once, and the old keys are kept the same way.
+   Payments already taken are never lost to a key change.
+2. **Webhook not set up, or app closed mid-payment.** The server does not depend on either reply
+   alone. When the app asks for a purchase's status, when the expiry job runs, and when staff press
+   **Check now**, the server asks Razorpay for the order's payments with the purchase's keys and
+   completes the purchase if one is captured or authorized. The webhook is strongly recommended,
+   with a warning on the settings page until the first one arrives, but not required.
+3. **Who can buy, and changes between Pay and completion.** Any member who can sign in to the
+   app, prospects (trial visitors) included. The plan-limit check runs at Create, before any money
+   is taken. At completion money received always wins: the price snapshot is used even if the plan
+   was changed, turned off or unticked, or the gym became read-only. A frozen member's new plan
+   starts after the current one, the same rule as overlap. If the member was archived or deleted,
+   or completion fails for any other reason, the purchase goes to "received but not applied" (alert
+   plus **Apply now**).
+4. **Currency and amounts.** Online payment is for INR gyms only; the settings page explains this
+   if the gym uses another currency. A plan whose total is under ₹1 can't be ticked "Sell online".
+5. **Where staff see purchases.** A new **Online purchases** tab on the Payments page lists purchases
+   that are open, failed, expired or received but not applied, with **Check now** and **Apply now**.
+   It needs `payments.record`, like recording a payment at the desk. Staff alerts link there.
+6. **Expiry and alerts.** Expiry is a job in the existing job runner (`scripts/jobs-run.ts`), and
+   staff alerts go in the existing staff notifications inbox.
+7. **Changing plans after tapping Pay.** Reuse an open purchase only for the same plan and the same
+   price. Choosing a different plan creates a new purchase. If the member somehow pays both, both
+   are applied (the second starts after the first) and staff get an alert, so the gym can refund one
+   in Razorpay.
+8. **Test keys on a live gym.** Allowed, as the way for the owner to try it. While test keys are
+   saved, the settings page and the member's renew sheet both say **Test mode: no real money is
+   taken**, and every membership, invoice and payment it creates carries a Test badge, so staff can
+   delete them. The owner is trusted to switch to live keys before telling members.
+9. **Member leaves for a UPI app and never comes back.** The app checks for about 20 s (which also
+   asks Razorpay, per 2), then says "We'll let you know when it's confirmed". The member's payment
+   receipt notification arrives when the purchase completes, and the membership screen refreshes
+   whenever the app is opened.
+
+Note for planning: `Payment.recordedById` is required today, and `sellMembership` requires a
+staff context. Completion needs a version of the sale that runs without staff (a shared core
+pulled out of `sellMembership`/`payAtSale`), not a straight reuse.
 
 ## Left to the builder
 
