@@ -37,7 +37,7 @@
       "autoIncrement": true,
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://app.fitcrm.example"
+        "EXPO_PUBLIC_API_URL": "https://gympilot.aatralx.com"
       },
       "android": {
         "buildType": "app-bundle"
