@@ -273,6 +273,13 @@ Plan flag *Gym shop*. See [docs/SHOP.md](docs/SHOP.md).
 - **Web (`/g/<slug>/shop`):** Orders (placed, ready, collected, cancelled, search by number or name) and Products (photo, price, flavours or sizes, *In stock* and *Visible* switches, archive). Front desk handles orders; owners and managers manage products.
 - **Staff app:** More → *Shop orders* and *Products*, with the same actions and a camera or library photo picker.
 
+## 4d-4. Member home screen
+
+See [docs/HOME_SCREEN.md](docs/HOME_SCREEN.md).
+- **Home is the member app's first tab:** plan and days left, visits this month, next class, *Check-in card* and *Renew plan*, then promo banners, the latest announcements and a Weight / Visits chart.
+- **Home banners (`/g/<slug>/banners`, owners and managers):** designed (title, line, colour) or your own image, tapping opens a product (with *Add to cart*), the shop, classes or an announcement. Up to 5 on at once, optional start and end dates, move up and down. Hidden automatically when the product or announcement goes away.
+- **Tabs:** the fourth member tab is *Shop* when the gym's shop is on show, otherwise *Progress*.
+
 ## 4e. Classes, staff and schedules
 
 **Classes (`/g/<slug>/classes`).**
