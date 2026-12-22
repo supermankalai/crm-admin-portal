@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { deviceActiveSchema, deviceIdSchema, deviceSchema, linkPinSchema, unlinkPinSchema } from "@/lib/validation/biometric";
 import { brandingSchema, gymProfileSchema, locationSchema, memberAppSettingsSchema, openingHoursSchema } from "@/lib/validation/settings";
+import { onlinePaySwitchSchema, razorpayKeysSchema } from "@/lib/validation/online-pay";
 import { gymAction, type ActionResult } from "@/server/actions/gym-action";
+import { disconnectRazorpay, saveRazorpayKeys, setOnlinePayEnabled } from "@/server/services/online-pay/settings";
 import { getRequestMeta } from "@/server/security/request-meta";
 import { approveRemovals, linkPin, refreshDeviceUsers, saveDevice, setDeviceActive, unlinkPin } from "@/server/services/biometric/devices";
 import { removeGymLogo, saveLocation, saveOpeningHours, setGymLogo, updateBranding, updateGymProfile, updateMemberAppSettings } from "@/server/services/settings";
@@ -98,4 +100,24 @@ export const unlinkPinAction = gymAction({ permission: "settings.manage", schema
   const r = await unlinkPin(ctx, input, await getRequestMeta());
   refreshDevices(ctx.gym.slug);
   return r;
+});
+
+// ── Online payments (owners): Razorpay keys and the "Members can pay online" switch ──
+
+export const saveRazorpayKeysAction = gymAction({ permission: "payments.online.manage", schema: razorpayKeysSchema, write: true }, async (ctx, input) => {
+  await saveRazorpayKeys(ctx, input, await getRequestMeta());
+  revalidatePath(`/g/${ctx.gym.slug}/settings`);
+  return { saved: true };
+});
+
+export const disconnectRazorpayAction = gymAction({ permission: "payments.online.manage", schema: z.object({}), write: true }, async (ctx) => {
+  await disconnectRazorpay(ctx, await getRequestMeta());
+  revalidatePath(`/g/${ctx.gym.slug}/settings`);
+  return { disconnected: true };
+});
+
+export const setOnlinePayEnabledAction = gymAction({ permission: "payments.online.manage", schema: onlinePaySwitchSchema, write: true }, async (ctx, { enabled }) => {
+  await setOnlinePayEnabled(ctx, enabled, await getRequestMeta());
+  revalidatePath(`/g/${ctx.gym.slug}/settings`);
+  return { enabled };
 });

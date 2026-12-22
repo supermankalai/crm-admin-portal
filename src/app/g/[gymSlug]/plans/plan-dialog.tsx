@@ -29,9 +29,10 @@ const NEW_PLAN: MembershipPlanFormValues = {
   cancellationNoticeDays: 0,
   cancellationFee: "0",
   isActive: true,
+  sellOnline: false,
 };
 
-export function PlanDialog({ gymSlug, currency, plan }: { gymSlug: string; currency: string; plan?: MembershipPlanFormValues & { planId: string } }) {
+export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlug: string; currency: string; plan?: MembershipPlanFormValues & { planId: string }; online?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -155,6 +156,17 @@ export function PlanDialog({ gymSlug, currency, plan }: { gymSlug: string; curre
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4" {...form.register("isActive")} /> Available for new sales
             </label>
+            {online && (
+              <div className="grid gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("sellOnline")} aria-describedby={id("sellOnline-hint")} /> Sell online
+                </label>
+                <p id={id("sellOnline-hint")} className="text-xs text-muted-foreground">
+                  Members can buy this plan in the app and pay with Razorpay.
+                </p>
+                {msg("sellOnline")}
+              </div>
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>

@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatMoney, minorToMajorInput } from "@/domain/money";
 import { listMembershipPlans } from "@/server/services/membership-plans";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
+import { onlinePayAvailable } from "@/server/services/online-pay/settings";
 import { ArchivePlanButton } from "./archive-plan-button";
 import { PlanDialog } from "./plan-dialog";
 
@@ -21,6 +22,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
   if (!hasPermission(ctx, "plans.view")) return <AccessDenied what="membership plans" />;
   const plans = await listMembershipPlans(ctx);
   const canManage = hasPermission(ctx, "plans.manage") && ctx.access.writable && !ctx.supportSessionId;
+  const online = onlinePayAvailable(ctx);
   const money = (v: number) => formatMoney(v, ctx.gym.currency);
 
   return (
@@ -28,11 +30,13 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
       <PageHeader
         title="Membership plans"
         description="What you sell: pricing, duration, freeze and cancellation rules."
-        actions={canManage && <PlanDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency} />}
+        actions={canManage && <PlanDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency}
+                          online={online} />}
       />
       <Card className="gap-0 py-0">
         {plans.length === 0 ? (
-          <EmptyState icon={<Tags />} title="No membership plans yet" description="Create your first plan, for example a monthly membership." action={canManage && <PlanDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency} />} />
+          <EmptyState icon={<Tags />} title="No membership plans yet" description="Create your first plan, for example a monthly membership." action={canManage && <PlanDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency}
+                          online={online} />} />
         ) : (
           <Table>
             <TableHeader>
@@ -53,6 +57,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{p.name}</span>
                       {!p.isActive && <Badge variant="secondary">Not on sale</Badge>}
+                      {online && p.sellOnline && <Badge variant="info">Online</Badge>}
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {TYPE_LABELS[p.type]}
@@ -76,6 +81,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                         <PlanDialog
                           gymSlug={ctx.gym.slug}
                           currency={ctx.gym.currency}
+                          online={online}
                           plan={{
                             planId: p.id,
                             name: p.name,
@@ -89,6 +95,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                             cancellationNoticeDays: p.cancellationNoticeDays,
                             cancellationFee: minorToMajorInput(p.cancellationFeeMinor),
                             isActive: p.isActive,
+                            sellOnline: p.sellOnline,
                           }}
                         />
                         <ArchivePlanButton gymSlug={ctx.gym.slug} planId={p.id} name={p.name} activeMemberships={p.activeMemberships} />

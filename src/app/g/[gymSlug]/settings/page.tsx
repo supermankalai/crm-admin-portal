@@ -13,6 +13,9 @@ import { biometricAvailable, listDevices } from "@/server/services/biometric/dev
 import { getSettings } from "@/server/services/settings";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { DevicesTab } from "./devices-tab";
+import { OnlinePaymentsTab } from "./online-payments-tab";
+import { getOnlinePaySettings } from "@/server/services/online-pay/settings";
+import { formatDateTime } from "@/domain/dates";
 import { BrandingForm, GymProfileForm, LocationDialog, LogoControl, MemberAppSettingsForm, OpeningHoursForm } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -23,6 +26,7 @@ const TABS = [
   { key: "branding", label: "Branding" },
   { key: "member-app", label: "Member app" },
   { key: "devices", label: "Devices" },
+  { key: "online-payments", label: "Online payments" },
 ] as const;
 
 export default async function SettingsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ tab?: string }> }) {
@@ -30,7 +34,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
   if (!hasPermission(ctx, "settings.manage")) return <AccessDenied what="gym settings" />;
   const requested = (await searchParams).tab;
   // Attendance devices only on plans that include them.
-  const tabs = TABS.filter((t) => t.key !== "devices" || biometricAvailable(ctx));
+  const tabs = TABS.filter((t) => (t.key !== "devices" || biometricAvailable(ctx)) && (t.key !== "online-payments" || hasPermission(ctx, "payments.online.manage")));
   const tab = tabs.find((t) => t.key === requested)?.key ?? "general";
   const settings = await getSettings(ctx);
   const base = `${gymBase(ctx.gym.slug)}/settings`;
@@ -132,6 +136,10 @@ export default async function SettingsPage({ params, searchParams }: { params: P
               />
             </CardContent>
           </Card>
+        )}
+
+        {tab === "online-payments" && (
+          <OnlinePaymentsTab gymSlug={ctx.gym.slug} readOnly={readOnly} s={await getOnlinePaySettings(ctx)} formatTime={(d) => formatDateTime(d, ctx.gym.timezone)} />
         )}
 
         {tab === "devices" && <DevicesTab gymSlug={ctx.gym.slug} timeZone={ctx.gym.timezone} readOnly={readOnly} data={await listDevices(ctx)} />}

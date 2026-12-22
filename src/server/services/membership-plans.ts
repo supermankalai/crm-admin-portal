@@ -6,6 +6,7 @@ import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MembershipPlanInput } from "@/lib/validation/plans";
+import { SELL_ONLINE_PROBLEM_TEXT, sellOnlineProblem } from "@/domain/online-pay";
 
 const NAME_TAKEN = "A plan with this name already exists.";
 
@@ -26,6 +27,20 @@ export async function listMembershipPlans(ctx: TenantContext, { includeArchived 
     const activeByPlan = new Map(usage.map((u) => [u.planId, u._count._all]));
     return plans.map((p) => ({ ...p, activeMemberships: activeByPlan.get(p.id) ?? 0 }));
   });
+}
+
+/**
+ * Whether the plan is ticked "Sell online" after this save. Left out (older callers), the plan keeps
+ * its tick. Inactive plans are never sold online, so they're saved unticked; any other reason a
+ * ticked plan can't be sold online is refused.
+ */
+function sellOnlineFor(ctx: TenantContext, input: MembershipPlanInput, current: boolean): boolean {
+  const wanted = input.sellOnline ?? current;
+  if (!wanted || !input.isActive) return false;
+  const problem = sellOnlineProblem({ type: input.type, isActive: input.isActive, priceMinor: input.price }, ctx.gym.taxRateBps, ctx.gym.currency);
+  if (!problem) return true;
+  if (input.sellOnline === undefined) return false;
+  throw new ValidationError(SELL_ONLINE_PROBLEM_TEXT[problem], { sellOnline: [SELL_ONLINE_PROBLEM_TEXT[problem]] });
 }
 
 function planData(input: MembershipPlanInput) {
@@ -53,8 +68,9 @@ export async function createMembershipPlan(ctx: TenantContext, input: Membership
   assertCan(ctx, "plans.manage");
   try {
     return await inTenant(ctx, async (tx) => {
-      const plan = await tx.membershipPlan.create({ data: { gymId: ctx.gym.id, ...planData(input) }, select: { id: true } });
-      await recordAudit(tx, ctx, { action: "plan.create", entityType: "MembershipPlan", entityId: plan.id, changes: planData(input) }, meta);
+      const data = { ...planData(input), sellOnline: sellOnlineFor(ctx, input, false) };
+      const plan = await tx.membershipPlan.create({ data: { gymId: ctx.gym.id, ...data }, select: { id: true } });
+      await recordAudit(tx, ctx, { action: "plan.create", entityType: "MembershipPlan", entityId: plan.id, changes: data }, meta);
       return plan;
     });
   } catch (error) {
@@ -72,7 +88,7 @@ export async function updateMembershipPlan(ctx: TenantContext, planId: string, i
     return await inTenant(ctx, async (tx) => {
       const before = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } } });
       if (!before) throw new NotFoundError("Plan not found.");
-      const data = planData(input);
+      const data = { ...planData(input), sellOnline: sellOnlineFor(ctx, input, before.sellOnline) };
       await tx.membershipPlan.update({ where: { id: planId }, data, select: { id: true } });
       const changes = Object.fromEntries(
         (Object.keys(data) as (keyof typeof data)[]).filter((k) => before[k] !== data[k]).map((k) => [k, { from: before[k], to: data[k] }])
@@ -91,7 +107,7 @@ export async function archiveMembershipPlan(ctx: TenantContext, planId: string, 
   return inTenant(ctx, async (tx) => {
     const plan = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } }, select: { id: true, name: true } });
     if (!plan) throw new NotFoundError("Plan not found.");
-    await tx.membershipPlan.update({ where: { id: planId }, data: { deletedAt: new Date(), isActive: false }, select: { id: true } });
+    await tx.membershipPlan.update({ where: { id: planId }, data: { deletedAt: new Date(), isActive: false, sellOnline: false }, select: { id: true } });
     await recordAudit(tx, ctx, { action: "plan.archive", entityType: "MembershipPlan", entityId: planId, changes: { name: plan.name } }, meta);
   });
 }
