@@ -37,6 +37,8 @@ export const membershipPlanSchema = z
     cancellationNoticeDays: z.coerce.number().int().min(0).max(90),
     cancellationFee: money("a fee"),
     isActive: z.boolean(),
+    /** Members can buy this plan in the app (online payments). */
+    sellOnline: z.boolean().default(false),
   })
   .superRefine((p, ctx) => {
     if (p.type === "CLASS_PACK" && p.classCredits === null) {
@@ -52,7 +54,8 @@ export const membershipPlanSchema = z
     maxFreezeDays: p.allowFreeze ? p.maxFreezeDays : 0,
   }));
 
-export type MembershipPlanInput = z.output<typeof membershipPlanSchema>;
+/** `sellOnline` left out (older callers, staff app) keeps the plan's current setting. */
+export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline"> & { sellOnline?: boolean };
 export type MembershipPlanFormValues = z.input<typeof membershipPlanSchema>;
 
 export const planIdSchema = z.object({ planId: z.string().min(1).max(64) });

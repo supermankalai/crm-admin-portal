@@ -1,4 +1,5 @@
 import type { GymRole } from "./permissions";
+import { formatStartDay } from "./online-pay";
 
 /**
  * Which alerts exist, who receives them, and how they are worded. Generation is idempotent:
@@ -33,7 +34,9 @@ export type NotificationKind =
   | "META_RECONNECT"
   | "WHATSAPP_ATTENTION"
   | "SHOP_ORDER_READY"
-  | "SHOP_ORDER_CANCELLED";
+  | "SHOP_ORDER_CANCELLED"
+  | "ONLINE_PAYMENT_RECEIVED"
+  | "ONLINE_PAYMENT_ATTENTION";
 
 /** Marketing alerts to staff about leads (switched by "leads"). */
 export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT", "WHATSAPP_ATTENTION"];
@@ -183,6 +186,7 @@ export function preferenceFor(kind: NotificationKind, recipient: Recipient): Pre
     case "PAYMENT_OVERDUE":
     case "SHOP_ORDER_READY":
     case "SHOP_ORDER_CANCELLED":
+    case "ONLINE_PAYMENT_RECEIVED":
       return "payments";
     default:
       return "membership";
@@ -230,6 +234,8 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
           return "Your shop order is ready. Collect it at the front desk.";
         case "SHOP_ORDER_CANCELLED":
           return "Your shop order was cancelled. Open the app for details.";
+        case "ONLINE_PAYMENT_RECEIVED":
+          return "Your payment was received. Open the app for details.";
         default:
           return "You have a new notification.";
       }
@@ -253,6 +259,8 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
         return "Facebook and Instagram leads are paused. Reconnect in GymPilot.";
       case "DELETION_REQUEST":
         return "A member asked to delete their account.";
+      case "ONLINE_PAYMENT_ATTENTION":
+        return "There's an update on an online payment.";
       case "PT_ASSIGNED":
         return "You have a new PT client.";
       case "PT_ENDED":
@@ -303,4 +311,25 @@ export function shopOrderReadyText(number: number) {
 
 export function shopOrderCancelledText(number: number, reason: string | null) {
   return { title: `Order #${number} was cancelled`, body: reason || "The gym cancelled your order." };
+}
+
+// ── Online plan payments ──
+
+export function onlinePaymentReceivedText(planName: string, start: string) {
+  return { title: "Payment received", body: `Your ${planName} plan starts ${formatStartDay(start)}.` };
+}
+
+export type OnlinePayAttention = "renewed" | "not_applied" | "paid_twice" | "late";
+
+export function onlinePayAttentionText(reason: OnlinePayAttention, v: { member: string; plan: string; total: string }) {
+  switch (reason) {
+    case "renewed":
+      return { title: `${v.member} renewed online`, body: `${v.plan}, ${v.total}` };
+    case "not_applied":
+      return { title: "Online payment not applied", body: `${v.member} paid ${v.total}. Open Online purchases to apply it.` };
+    case "paid_twice":
+      return { title: "Paid twice online", body: `${v.member} paid for two plans. Refund one in Razorpay if needed.` };
+    case "late":
+      return { title: "Late online payment", body: `${v.member}'s payment arrived after the order expired. It was applied.` };
+  }
 }
