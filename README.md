@@ -280,6 +280,15 @@ See [docs/HOME_SCREEN.md](docs/HOME_SCREEN.md).
 - **Home banners (`/g/<slug>/banners`, owners and managers):** designed (title, line, colour) or your own image, tapping opens a product (with *Add to cart*), the shop, classes or an announcement. Up to 5 on at once, optional start and end dates, move up and down. Hidden automatically when the product or announcement goes away.
 - **Tabs:** the fourth member tab is *Shop* when the gym's shop is on show, otherwise *Progress*.
 
+## 4d-5. Online plan payments
+
+Plan flag *Online payments*, INR gyms. See [docs/ONLINE_PAYMENTS.md](docs/ONLINE_PAYMENTS.md).
+- **Each gym's own Razorpay account.** The owner pastes the API keys and webhook secret in *Settings → Online payments*, ticks **Sell online** on plans, and switches it on. GymPilot never holds the money.
+- **Members pay in the app:** *Renew plan* lists the plans with prices and start days, then opens the gym's payment page (UPI, cards, netbanking). The membership, invoice and payment are recorded exactly once, from the checkout reply, Razorpay's webhook, or a status check.
+- **Staff:** *Payments → Online purchases* (open, needs attention, all) with *Check now* and *Apply now*. Money received but not applied raises an alert and is never expired.
+- **Test keys** (`rzp_test_…`) work end to end. Everything they create carries a *Test* badge.
+- **Jobs worker:** applies late payments, expires purchases left open for a day, and clears retired keys.
+
 ## 4e. Classes, staff and schedules
 
 **Classes (`/g/<slug>/classes`).**
