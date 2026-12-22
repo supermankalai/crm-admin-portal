@@ -35,6 +35,12 @@ export default async function PayPage({ params, searchParams }: { params: Promis
           </p>
         </section>
       )}
+      {page.kind === "received" && (
+        <section className="grid gap-2">
+          <h1 className="text-2xl font-bold">Payment received</h1>
+          <p className="text-muted-foreground">We&apos;ll let you know when your {page.planName} plan is active. You can go back to the app.</p>
+        </section>
+      )}
       {page.kind === "pay" && (
         <>
           <header className="grid gap-1">

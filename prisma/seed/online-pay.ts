@@ -27,7 +27,7 @@ export async function seedOnlinePay(db: PrismaClient) {
     const start = addDays(new Date().toISOString().slice(0, 10), 1);
     await db.onlinePlanPurchase.create({
       data: {
-        id: id(), gymId, memberId: member.id, planId: plan.id, planName: plan.name, subtotalMinor: plan.priceMinor, taxMinor: 0, totalMinor: plan.priceMinor,
+        id: id(), gymId, memberId: member.id, planId: plan.id, planName: plan.name, durationDays: plan.durationDays, classCredits: plan.classCredits, subtotalMinor: plan.priceMinor, taxMinor: 0, totalMinor: plan.priceMinor,
         currency: "INR", startDate: new Date(`${start}T00:00:00Z`), keyId, orderId: `order_seed${g + 1}`, testMode: true, createdAt: at(-2, 10),
       },
     });

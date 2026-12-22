@@ -95,7 +95,8 @@ export async function startPurchase(member: MemberContext, input: StartPurchaseI
   const keys = await inTenant(ctx, async (tx) => keysFor(ctx.gym.id, await tx.onlinePaymentSettings.findUnique({ where: { gymId: ctx.gym.id } }), offer.keyId!));
   if (!keys) throw new ValidationError("Online payment isn't available right now. Renew at the front desk.");
   const today = todayFor(ctx);
-  const priced = priceMembershipSale(await planPrice(ctx, plan.id), ctx.gym.taxRateBps, plan.startDate, today);
+  const planNow = await planPrice(ctx, plan.id);
+  const priced = priceMembershipSale(planNow, ctx.gym.taxRateBps, plan.startDate, today);
   const purchaseId = createId();
   let order: { id: string };
   try {
@@ -107,7 +108,7 @@ export async function startPurchase(member: MemberContext, input: StartPurchaseI
   await inTenant(ctx, async (tx) => {
     await tx.onlinePlanPurchase.create({
       data: {
-        id: purchaseId, gymId: ctx.gym.id, memberId: member.memberId, planId: plan.id, planName: plan.name,
+        id: purchaseId, gymId: ctx.gym.id, memberId: member.memberId, planId: plan.id, planName: plan.name, durationDays: planNow.durationDays, classCredits: planNow.classCredits,
         subtotalMinor: priced.subtotalMinor, taxMinor: priced.taxMinor, totalMinor: priced.totalMinor, currency: ctx.gym.currency,
         startDate: fromDateString(plan.startDate), keyId: keys.keyId, orderId: order.id, testMode: offer.testMode,
       },

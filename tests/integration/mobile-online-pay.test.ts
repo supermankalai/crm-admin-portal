@@ -4,6 +4,8 @@ import * as selectGymRoute from "@/app/api/mobile/v1/auth/select-gym/route";
 import * as plansRoute from "@/app/api/mobile/v1/member/online-pay/plans/route";
 import * as purchaseRoute from "@/app/api/mobile/v1/member/online-pay/purchases/[purchaseId]/route";
 import * as purchasesRoute from "@/app/api/mobile/v1/member/online-pay/purchases/route";
+import * as invoiceRoute from "@/app/api/mobile/v1/member/invoices/[invoiceId]/route";
+import * as paymentsRoute from "@/app/api/mobile/v1/member/payments/route";
 import { hashPassword } from "@/server/auth/password";
 import { appDb } from "@/server/db/client";
 import { setRazorpayFactory } from "@/server/razorpay/client";
@@ -99,6 +101,16 @@ describe("online plan payments over the mobile API", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(expect.objectContaining({ status: "PAID", planName: "6 Months", totalMinor: 900000 }));
     expect(res.body.message).toMatch(/^Paid\. Your 6 Months plan starts /);
+  });
+
+  it("shows the online payment in the member's payments and on the invoice", async () => {
+    const payments = await callApi<{ items: { method: string; amountMinor: number; invoice: { id: string } | null }[] }>(paymentsRoute.GET, { token: tokens.alice });
+    expect(payments.status).toBe(200);
+    const online = payments.body.items.find((p) => p.method === "ONLINE");
+    expect(online).toEqual(expect.objectContaining({ amountMinor: 900000 }));
+    const invoice = await callApi<{ payments: { method: string }[] }>(invoiceRoute.GET, { token: tokens.alice, params: { invoiceId: online!.invoice!.id } });
+    expect(invoice.status).toBe(200);
+    expect(invoice.body.payments.map((p) => p.method)).toEqual(["ONLINE"]);
   });
 
   it("other member's purchase is 404", async () => {

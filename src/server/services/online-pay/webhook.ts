@@ -68,6 +68,7 @@ export async function handleRazorpayWebhook(gymId: string, rawBody: string, sign
 export type PayPage =
   | { kind: "expired" }
   | { kind: "paid"; planName: string; startDay: string }
+  | { kind: "received"; planName: string }
   | { kind: "pay"; purchaseId: string; gymName: string; brandColor: string; planName: string; startDay: string; amountMinor: number; currency: string; keyId: string; orderId: string; memberName: string; testMode: boolean };
 
 /** What the payment page shows, for a valid link only. Never includes a secret. */
@@ -83,6 +84,8 @@ export async function loadPayPage(purchaseId: string, params: URLSearchParams): 
       const m = p.membershipId ? await tx.membership.findUnique({ where: { id: p.membershipId }, select: { startDate: true } }) : null;
       return { kind: "paid" as const, planName: p.planName, startDay: formatStartDay(toDateString(m?.startDate ?? p.startDate)) };
     }
+    // Money already received (being applied, or waiting for staff): never offer to pay again.
+    if (p.applyError || p.paymentId) return { kind: "received" as const, planName: p.planName };
     const member = await tx.member.findFirst({ where: { id: p.memberId }, select: { firstName: true, lastName: true } });
     return {
       kind: "pay" as const,
@@ -100,6 +103,8 @@ export async function loadPayPage(purchaseId: string, params: URLSearchParams): 
     };
   });
 }
+
+const RECEIVED_MESSAGE = "Payment received. We'll let you know when your plan is active.";
 
 export type CheckoutReply = { g?: string; m?: string; e?: string; s?: string; razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string };
 
@@ -123,7 +128,14 @@ export async function confirmCheckout(purchaseId: string, reply: CheckoutReply):
   let payment = (await api.orderPayments(p.orderId)).find((x) => x.id === paymentId);
   if (!payment) throw new ValidationError("We couldn't confirm this payment yet. We'll let you know when it's confirmed.");
   if (payment.status === "authorized") payment = await api.capture(payment.id, payment.amount, payment.currency);
-  const done = await completePurchase(link.gymId, { orderId: p.orderId, payment, verifiedBy: "checkout" });
+  let done: Awaited<ReturnType<typeof completePurchase>>;
+  try {
+    done = await completePurchase(link.gymId, { orderId: p.orderId, payment, verifiedBy: "checkout" });
+  } catch (error) {
+    // The money is received; the detail stays with staff (Online purchases) and the logs.
+    if (error instanceof NotAppliedError) return { status: "RECEIVED", message: RECEIVED_MESSAGE };
+    throw error;
+  }
   if (!done) throw new NotFoundError("Payment not found.");
   return { status: "PAID", message: paidMessage(p.planName, done.startDate) };
 }

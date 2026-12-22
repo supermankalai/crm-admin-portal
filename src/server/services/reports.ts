@@ -66,7 +66,7 @@ export async function revenueReport(ctx: TenantContext, range: DateRange) {
       start,
       end
     );
-    const byMethodRows = await tx.$queryRawUnsafe<{ method: "CASH" | "CARD" | "TRANSFER"; received: bigint; n: number }[]>(
+    const byMethodRows = await tx.$queryRawUnsafe<{ method: "CASH" | "CARD" | "TRANSFER" | "ONLINE"; received: bigint; n: number }[]>(
       `SELECT method, sum("amountMinor")::bigint AS received, count(*)::int AS n
          FROM "Payment" WHERE ${PAID} AND "receivedAt" >= $1 AND "receivedAt" < $2 GROUP BY 1`,
       start,

@@ -8,7 +8,7 @@ import { errorMessage } from "@/lib/errors";
 import { date, dateTime, money } from "@/lib/format";
 import { useInvoices, usePayments } from "@/lib/member-queries";
 
-const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI" } as const;
+const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI", ONLINE: "Online" } as const;
 const INVOICE_STATUS = {
   PAID: { label: "Paid", tone: "green" },
   OPEN: { label: "Due", tone: "amber" },

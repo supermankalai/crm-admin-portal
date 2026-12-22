@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatMoney } from "@/domain/money";
 import { featureMessage } from "@/domain/plan-limits";
 import { activeHourSpan, busiestSlot, hourLabel, REPORT_KINDS, REPORT_LABELS, resolveRange, type DateRange, type ReportKind } from "@/domain/reports";
-import { PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
+import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
 import { cn } from "@/lib/utils";
 import { hasFeature, planLimitsOf } from "@/server/plan/limits";
 import { todayFor } from "@/server/services/members/shared";
@@ -161,7 +161,7 @@ async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange })
               )}
               {r.byMethod.map((m) => (
                 <TableRow key={m.method}>
-                  <TableCell>{PAYMENT_METHOD_LABELS[m.method]}</TableCell>
+                  <TableCell>{ALL_PAYMENT_METHOD_LABELS[m.method]}</TableCell>
                   <TableCell className="text-right tabular-nums">{m.payments.toLocaleString("en-IN")}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(m.receivedMinor)}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(m.refundsMinor)}</TableCell>

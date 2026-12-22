@@ -227,7 +227,7 @@ type PaymentRow = {
   receivedAt: Date;
   amountMinor: number;
   currency: string;
-  method: "CASH" | "CARD" | "TRANSFER";
+  method: "CASH" | "CARD" | "TRANSFER" | "ONLINE";
   status: "COMPLETED" | "PARTIALLY_REFUNDED" | "REFUNDED" | "VOID";
   refunds: { amountMinor: number }[];
   invoice: { id: string; number: number } | null;

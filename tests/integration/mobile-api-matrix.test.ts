@@ -200,7 +200,7 @@ beforeAll(async () => {
   // A purchase without settings: the status check finds it and stops there (no Razorpay call).
   A.purchaseId = (
     await db.onlinePlanPurchase.create({
-      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: A.membershipPlanId, planName: "Monthly", subtotalMinor: 100, taxMinor: 0, totalMinor: 100, currency: "INR", startDate: fromDateString(today()), keyId: "rzp_test_matrix1", orderId: "order_matrix1", testMode: true, status: "EXPIRED" },
+      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: A.membershipPlanId, planName: "Monthly", durationDays: 30, subtotalMinor: 100, taxMinor: 0, totalMinor: 100, currency: "INR", startDate: fromDateString(today()), keyId: "rzp_test_matrix1", orderId: "order_matrix1", testMode: true, status: "EXPIRED" },
     })
   ).id;
   A.notificationId = (await db.notification.create({ data: { gymId: w.gymA.id, recipientUserId: userA, type: "SYSTEM", title: "for A", body: "x", dedupeKey: createId(), pushedAt: new Date() } })).id;

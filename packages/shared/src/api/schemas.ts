@@ -308,7 +308,7 @@ export const paymentItemSchema = z.object({
   amountMinor: z.number().int(),
   refundedMinor: z.number().int(),
   currency: z.string(),
-  method: z.enum(["CASH", "CARD", "TRANSFER"]),
+  method: z.enum(["CASH", "CARD", "TRANSFER", "ONLINE"]),
   status: z.enum(["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "VOID"]),
   invoice: z.object({ id: z.string(), number: z.string() }).nullable(),
 });

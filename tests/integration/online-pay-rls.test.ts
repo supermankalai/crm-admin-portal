@@ -18,7 +18,7 @@ beforeAll(async () => {
   await db.user.create({ data: { id: alice, email: "alice.app@test.example", name: "Alice", passwordHash: "$argon2id$placeholder" } });
   await db.memberAccount.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, userId: alice } });
   await db.onlinePlanPurchase.create({
-    data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "6 Months", subtotalMinor: 900000, taxMinor: 0, totalMinor: 900000, currency: "INR", startDate: new Date("2027-01-15"), keyId: "rzp_test_abc123", orderId: "order_1", testMode: true },
+    data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "6 Months", durationDays: 180, subtotalMinor: 900000, taxMinor: 0, totalMinor: 900000, currency: "INR", startDate: new Date("2027-01-15"), keyId: "rzp_test_abc123", orderId: "order_1", testMode: true },
   });
 });
 

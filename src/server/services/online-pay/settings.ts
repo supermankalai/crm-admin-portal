@@ -48,6 +48,17 @@ export async function sellablePlanCount(tx: Tx, ctx: TenantContext): Promise<num
 }
 
 /** The newest unpaid purchase made with these keys that may still be paid, if any. */
+/**
+ * One previous key set is kept. Replacing or disconnecting again while both the current and the
+ * previous keys have orders that may still be paid would drop keys those payments need, so it's
+ * refused until the previous keys are retired.
+ */
+async function assertPrevNotNeeded(tx: Tx, s: { prevKeyId: string | null; prevRetireAt: Date | null }, now: Date, timeZone: string) {
+  if (!s.prevKeyId || !(await newestOpenOrder(tx, s.prevKeyId, now))) return;
+  const when = s.prevRetireAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(s.prevRetireAt) : "tomorrow";
+  throw new ValidationError(`Payments started with your previous keys may still arrive. Try again after ${when}, once they've been checked.`);
+}
+
 async function newestOpenOrder(tx: Tx, keyId: string, now: Date): Promise<Date | null> {
   if (!keyId) return null;
   const p = await tx.onlinePlanPurchase.findFirst({
@@ -112,6 +123,7 @@ export async function saveRazorpayKeys(ctx: TenantContext, input: RazorpayKeysIn
     } else {
       // Keys with orders that may still be paid are kept aside, so those payments still verify.
       const open = s.keyId && s.keyId !== input.keyId ? await newestOpenOrder(tx, s.keyId, now) : null;
+      if (open && s.prevKeyId !== s.keyId) await assertPrevNotNeeded(tx, s, now, ctx.gym.timezone);
       const aside = open ? { prevKeyId: s.keyId, prevKeySecretEnc: s.keySecretEnc, prevWebhookSecretEnc: s.webhookSecretEnc, prevRetireAt: retireAt(open, now) } : {};
       await tx.onlinePaymentSettings.update({ where: { gymId: ctx.gym.id }, data: { ...fresh, ...aside }, select: { id: true } });
     }
@@ -128,6 +140,7 @@ export async function disconnectRazorpay(ctx: TenantContext, meta: RequestMeta) 
     if (!s) return;
     const openCurrent = await newestOpenOrder(tx, s.keyId, now);
     const openPrev = s.prevKeyId && (!s.prevRetireAt || s.prevRetireAt > now) ? await newestOpenOrder(tx, s.prevKeyId, now) : null;
+    if (openCurrent && s.prevKeyId && s.prevKeyId !== s.keyId) await assertPrevNotNeeded(tx, s, now, ctx.gym.timezone);
     if (!openCurrent && !openPrev) {
       await tx.onlinePaymentSettings.delete({ where: { gymId: ctx.gym.id } });
     } else {

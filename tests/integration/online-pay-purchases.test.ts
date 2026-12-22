@@ -199,6 +199,16 @@ describe("completing", () => {
     expect((await getOwnerDb().invoice.findUniqueOrThrow({ where: { id: row.invoiceId! } })).totalMinor).toBe(900000);
   });
 
+  it("plan edited after Pay: the member gets the length they paid for", async () => {
+    const { purchaseId } = await startPurchase(alice, { planId: sixMonths }, meta);
+    await getOwnerDb().membershipPlan.update({ where: { id: sixMonths }, data: { durationDays: 90 } });
+    await complete(purchaseId);
+    const row = await purchaseRow(purchaseId);
+    const m = await getOwnerDb().membership.findUniqueOrThrow({ where: { id: row.membershipId! } });
+    expect(toDateString(m.endDate)).toBe(addDays(toDateString(m.startDate), 179));
+    await getOwnerDb().membershipPlan.update({ where: { id: sixMonths }, data: { durationDays: 180 } });
+  });
+
   it("completes with previous keys after replace", async () => {
     const { purchaseId } = await startPurchase(alice, { planId: sixMonths }, meta);
     const s = await getOwnerDb().onlinePaymentSettings.findUniqueOrThrow({ where: { gymId: w.gymA.id } });
@@ -227,7 +237,7 @@ describe("reconciling with Razorpay", () => {
     expect((await purchaseRow(purchaseId)).status).toBe("PAID");
   });
 
-  it("only failed payments mark it failed; a later captured one still applies, with a late alert", async () => {
+  it("only failed payments mark it failed; a later captured one still applies, as an ordinary renewal", async () => {
     const { purchaseId } = await startPurchase(alice, { planId: sixMonths }, meta);
     const orderId = await orderOf(purchaseId);
     rzp.pay(orderId, { status: "failed", error_description: "Payment was declined" });
@@ -237,7 +247,9 @@ describe("reconciling with Razorpay", () => {
     rzp.pay(orderId);
     await reconcilePurchase(w.gymA.id, purchaseId);
     expect((await purchaseRow(purchaseId)).status).toBe("PAID");
-    expect(await getOwnerDb().notification.count({ where: { title: "Late online payment" } })).toBeGreaterThan(0);
+    // A retry after a failed attempt is an ordinary renewal, not a late payment (the order never expired).
+    expect(await getOwnerDb().notification.count({ where: { title: "Late online payment" } })).toBe(0);
+    expect(await getOwnerDb().notification.count({ where: { title: { endsWith: "renewed online" } } })).toBeGreaterThan(0);
   });
 
   it("paid twice: both applied back to back, staff told", async () => {

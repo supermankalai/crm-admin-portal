@@ -8,7 +8,7 @@ import { date, dateTime, money } from "@/lib/format";
 import { useInvoice } from "@/lib/member-queries";
 
 const STATUS = { PAID: { label: "Paid", tone: "green" }, OPEN: { label: "Due", tone: "amber" }, OVERDUE: { label: "Overdue", tone: "red" }, VOID: { label: "Void", tone: "zinc" } } as const;
-const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI" } as const;
+const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI", ONLINE: "Online" } as const;
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

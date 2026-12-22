@@ -76,7 +76,7 @@ export async function completePurchase(gymId: string, input: { orderId: string; 
         ctx,
         {
           memberId: member.id,
-          plan: { ...plan, name: p.planName },
+          plan: { ...plan, name: p.planName, durationDays: p.durationDays, classCredits: p.classCredits },
           startDate: snapshotStart < today ? today : snapshotStart,
           today,
           priced: { subtotalMinor: p.subtotalMinor, taxMinor: p.taxMinor, totalMinor: p.totalMinor },
@@ -95,7 +95,7 @@ export async function completePurchase(gymId: string, input: { orderId: string; 
       });
       const memberName = `${member.firstName} ${member.lastName}`.trim();
       await notifyMemberPaid(tx, p, sale.startDate);
-      await notifyStaff(tx, p, p.status === "EXPIRED" || p.status === "FAILED" ? "late" : paidTwice ? "paid_twice" : "renewed", memberName);
+      await notifyStaff(tx, p, p.status === "EXPIRED" ? "late" : paidTwice ? "paid_twice" : "renewed", memberName);
       return { purchaseId: p.id, status: "PAID" as const, membershipId: sale.membershipId, startDate: sale.startDate };
     });
   } catch (error) {
@@ -126,7 +126,9 @@ export async function reconcilePurchase(gymId: string, purchaseId: string): Prom
     return { p, keys: p ? keysFor(gymId, s, p.keyId) : null };
   });
   if (!p) return null;
-  if (p.status === "PAID" || !keys) return p.status;
+  if (p.status === "PAID") return p.status;
+  // Never report "still open" without asking Razorpay: the jobs worker would expire it.
+  if (!keys) throw new AppError("The Razorpay keys this payment was made with have been removed, so it can't be checked. Look it up in your Razorpay dashboard.", "online_pay_keys_missing", 409);
   const api = razorpay(keys);
   const payments = await api.orderPayments(p.orderId);
   let done = payments.find((x) => x.status === "captured");

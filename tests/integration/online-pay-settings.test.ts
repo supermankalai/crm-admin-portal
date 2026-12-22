@@ -85,13 +85,25 @@ describe("Razorpay keys", () => {
     const planId = (await getOwnerDb().membershipPlan.create({ data: { gymId: w.gymA.id, name: "Open order plan", type: "MONTHLY", priceMinor: 100000, durationDays: 30 } })).id;
     const created = new Date();
     await getOwnerDb().onlinePlanPurchase.create({
-      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "x", subtotalMinor: 100000, taxMinor: 0, totalMinor: 100000, currency: "INR", startDate: new Date("2027-01-15"), keyId: KEYS.keyId, orderId: "order_open", testMode: true, createdAt: created },
+      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "x", durationDays: 30, subtotalMinor: 100000, taxMinor: 0, totalMinor: 100000, currency: "INR", startDate: new Date("2027-01-15"), keyId: KEYS.keyId, orderId: "order_open", testMode: true, createdAt: created },
     });
     await saveRazorpayKeys(ownerA, { keyId: "rzp_live_def456", keySecret: "secret-two-9z9z", webhookSecret: "hook-secret-two" }, meta);
     const r = (await row())!;
     expect(r).toMatchObject({ keyId: "rzp_live_def456", testMode: false, prevKeyId: KEYS.keyId });
     expect(r.prevKeySecretEnc).toBeTruthy();
     expect(r.prevRetireAt!.getTime()).toBeGreaterThanOrEqual(created.getTime() + 24 * 3_600_000 - 1000);
+  });
+
+  it("refuses a second change while both the current and the previous keys have open orders", async () => {
+    const planId = (await getOwnerDb().membershipPlan.findFirstOrThrow({ where: { gymId: w.gymA.id, name: "Open order plan" } })).id;
+    await getOwnerDb().onlinePlanPurchase.create({
+      data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "x", durationDays: 30, subtotalMinor: 100000, taxMinor: 0, totalMinor: 100000, currency: "INR", startDate: new Date("2027-01-15"), keyId: "rzp_live_def456", orderId: "order_open2", testMode: false },
+    });
+    const third = { keyId: "rzp_live_ghi789", keySecret: "secret-three-3c3c", webhookSecret: "hook-secret-three" };
+    await expect(saveRazorpayKeys(ownerA, third, meta)).rejects.toBeInstanceOf(ValidationError);
+    await expect(disconnectRazorpay(ownerA, meta)).rejects.toBeInstanceOf(ValidationError);
+    expect(await row()).toMatchObject({ keyId: "rzp_live_def456", prevKeyId: KEYS.keyId });
+    await getOwnerDb().onlinePlanPurchase.delete({ where: { gymId_orderId: { gymId: w.gymA.id, orderId: "order_open2" } } });
   });
 
   it("disconnecting with an open order keeps the keys aside and switches off", async () => {

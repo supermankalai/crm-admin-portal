@@ -158,6 +158,15 @@ describe("payment page and its signed reply", () => {
     expect(await getOwnerDb().membership.count()).toBe(0);
   });
 
+  it("money received but not applied: the member gets a plain message, and the page doesn't offer Pay again", async () => {
+    const p = await purchase();
+    const pay = rzp.pay(p.orderId, { amount: 1 }); // wrong amount: can't be applied
+    const sig = hex("key-secret-a", `${p.orderId}|${pay.id}`);
+    const r = await confirmCheckout(p.id, { ...linkParams(p.id), razorpay_order_id: p.orderId, razorpay_payment_id: pay.id, razorpay_signature: sig });
+    expect(r).toEqual({ status: "RECEIVED", message: "Payment received. We'll let you know when your plan is active." });
+    expect(await loadPayPage(p.id, new URLSearchParams(linkParams(p.id)))).toEqual({ kind: "received", planName: "6 Months" });
+  });
+
   it("a signed reply completes the purchase", async () => {
     const p = await purchase();
     const pay = rzp.pay(p.orderId);

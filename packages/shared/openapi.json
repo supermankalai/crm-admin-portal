@@ -12972,7 +12972,8 @@
                             "enum": [
                               "CASH",
                               "CARD",
-                              "TRANSFER"
+                              "TRANSFER",
+                              "ONLINE"
                             ]
                           },
                           "status": {
@@ -14037,7 +14038,8 @@
                             "enum": [
                               "CASH",
                               "CARD",
-                              "TRANSFER"
+                              "TRANSFER",
+                              "ONLINE"
                             ]
                           },
                           "status": {

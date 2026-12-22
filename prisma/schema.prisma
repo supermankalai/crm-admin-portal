@@ -885,9 +885,9 @@ model Payment {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
 
-  gym        Gym         @relation(fields: [gymId], references: [id])
-  member     Member      @relation(fields: [gymId, memberId], references: [gymId, id])
-  invoice    Invoice?    @relation(fields: [gymId, invoiceId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  gym        Gym          @relation(fields: [gymId], references: [id])
+  member     Member       @relation(fields: [gymId, memberId], references: [gymId, id])
+  invoice    Invoice?     @relation(fields: [gymId, invoiceId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
   recordedBy StaffMember? @relation(fields: [gymId, recordedById], references: [gymId, id])
   refunds    Refund[]
 
@@ -2505,6 +2505,9 @@ model OnlinePlanPurchase {
   memberId        String
   planId          String
   planName        String
+  /// The plan's length and class credits when the member tapped Pay (like the price).
+  durationDays    Int
+  classCredits    Int?
   subtotalMinor   Int
   taxMinor        Int
   totalMinor      Int

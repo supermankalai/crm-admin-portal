@@ -32,7 +32,7 @@ const prevKeys = (retireAt: Date) => {
 async function purchase(ageMs: number, keyId = "rzp_test_new123") {
   const orderId = `order_job${++n}`;
   const p = await getOwnerDb().onlinePlanPurchase.create({
-    data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "6 Months", subtotalMinor: 900000, taxMinor: 0, totalMinor: 900000, currency: "INR", startDate: new Date(`${localDate(new Date(), "UTC")}T00:00:00Z`), keyId, orderId, testMode: true, createdAt: new Date(Date.now() - ageMs) },
+    data: { gymId: w.gymA.id, memberId: w.memberA.id, planId, planName: "6 Months", durationDays: 180, subtotalMinor: 900000, taxMinor: 0, totalMinor: 900000, currency: "INR", startDate: new Date(`${localDate(new Date(), "UTC")}T00:00:00Z`), keyId, orderId, testMode: true, createdAt: new Date(Date.now() - ageMs) },
   });
   return p;
 }
@@ -90,11 +90,27 @@ describe("runOnlinePayJobs", () => {
     expect(await statusOf(stale.id)).toBe("PAID");
   });
 
+  it("applies a payment that succeeded after a failed attempt", async () => {
+    const retried = await purchase(30 * 60_000);
+    await getOwnerDb().onlinePlanPurchase.update({ where: { id: retried.id }, data: { status: "FAILED", failureReason: "Card declined" } });
+    rzp.pay(retried.orderId, { amount: 900000, status: "failed" });
+    rzp.pay(retried.orderId, { amount: 900000 });
+    await runOnlinePayJobs(getOwnerDb(), new Date());
+    expect(await statusOf(retried.id)).toBe("PAID");
+  });
+
   it("never expires a purchase whose money was received but not applied", async () => {
     const stuck = await purchase(25 * HOUR);
     await getOwnerDb().onlinePlanPurchase.update({ where: { id: stuck.id }, data: { applyError: "Plan was archived" } });
     await runOnlinePayJobs(getOwnerDb(), new Date());
     expect(await statusOf(stuck.id)).toBe("CREATED");
+  });
+
+  it("never expires a purchase whose keys are gone (it can't be checked)", async () => {
+    const orphan = await purchase(25 * HOUR, "rzp_test_gone123");
+    const result = await runOnlinePayJobs(getOwnerDb(), new Date());
+    expect(await statusOf(orphan.id)).toBe("CREATED");
+    expect(result.errors).toBeGreaterThan(0);
   });
 
   it("keeps retired keys while an open purchase uses them, then clears them", async () => {

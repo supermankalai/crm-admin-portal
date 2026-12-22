@@ -10,6 +10,7 @@ import { onlinePayContext } from "./context";
  * Online payments' part of the jobs worker (scripts/jobs-run.ts). Per gym with settings:
  * - asks Razorpay about purchases left open 10 minutes to a day (the member closed the app, the
  *   webhook didn't arrive) and applies money received;
+ * - re-checks purchases marked failed in the last two days (the member may have retried and paid);
  * - expires purchases open longer than a day, after one last check. A purchase whose money was
  *   received but couldn't be applied (applyError) is never expired: staff apply it;
  * - drops a previous key set after its retire time once no open purchase uses it;
@@ -19,6 +20,8 @@ import { onlinePayContext } from "./context";
 
 const RECONCILE_AFTER_MS = 10 * 60_000;
 const EXPIRE_AFTER_MS = ONLINE_PAY_LIMITS.expireHours * 3_600_000;
+/** A failed attempt can be followed by a successful retry on the same order: keep checking this long. */
+const RECHECK_FAILED_MS = 2 * EXPIRE_AFTER_MS;
 
 export type OnlinePayJobsResult = { checked: number; paid: number; expired: number; keysCleared: number; removed: number; errors: number };
 
@@ -41,8 +44,11 @@ async function runForGym(gymId: string, now: Date, result: OnlinePayJobsResult) 
   if (!ctx) return;
   const open = await inTenant(ctx, (tx) =>
     tx.onlinePlanPurchase.findMany({
-      where: { status: "CREATED", createdAt: { lt: new Date(now.getTime() - RECONCILE_AFTER_MS) } },
-      select: { id: true, createdAt: true, applyError: true },
+      where: {
+        createdAt: { lt: new Date(now.getTime() - RECONCILE_AFTER_MS) },
+        OR: [{ status: "CREATED" }, { status: "FAILED", createdAt: { gt: new Date(now.getTime() - RECHECK_FAILED_MS) } }],
+      },
+      select: { id: true, status: true, createdAt: true, applyError: true },
       orderBy: { createdAt: "asc" },
     })
   );
@@ -58,7 +64,7 @@ async function runForGym(gymId: string, now: Date, result: OnlinePayJobsResult) 
       continue;
     }
     if (status === "PAID") result.paid++;
-    else if (status === "CREATED" && !p.applyError && p.createdAt.getTime() < now.getTime() - EXPIRE_AFTER_MS) {
+    else if (p.status === "CREATED" && status === "CREATED" && !p.applyError && p.createdAt.getTime() < now.getTime() - EXPIRE_AFTER_MS) {
       const done = await inTenant(ctx, (tx) => tx.onlinePlanPurchase.updateMany({ where: { id: p.id, status: "CREATED", applyError: null }, data: { status: "EXPIRED" } }));
       result.expired += done.count;
     }
