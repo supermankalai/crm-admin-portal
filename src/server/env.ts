@@ -56,6 +56,9 @@ const envSchema = z
     BLIND_INDEX_KEY: base64Key32,
     BLIND_INDEX_KEY_VERSION: z.coerce.number().int().positive().default(1),
     STORAGE_DIR: z.string().min(1).default("./storage"),
+    // Production: nginx sends Studio videos itself. Set to the internal location, e.g. "/_studio-files/"
+    // (deploy/nginx/fitcrm.conf). Unset: the app streams them (development).
+    STUDIO_ACCEL_PREFIX: z.string().regex(/^\/[\w-]+\/$/, "must look like /_studio-files/").optional(),
     // Email: `dev-outbox` writes messages to .dev-outbox/; `smtp` really sends them, through any
     // SMTP service. EMAIL_FROM must be an address that service allows you to send from.
     EMAIL_PROVIDER: z.enum(["dev-outbox", "smtp"]).default("dev-outbox"),
