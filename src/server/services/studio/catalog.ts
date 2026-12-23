@@ -1,4 +1,4 @@
-import type { DbClient } from "@/server/db/create-client";
+import type { OwnerClient } from "@/server/db/owner";
 import { groupFromFolder, setFromFolder, type StudioGroup, type StudioSet } from "@/domain/studio";
 
 /**
@@ -49,7 +49,7 @@ export function pickFreeClips(clips: ClipIdentity[], overrides: Record<string, s
 }
 
 /** Upsert by (set, group, name); rows missing from the manifest are hidden, never deleted. */
-export async function importStudioCatalog(db: DbClient, entries: ManifestEntry[], overrides: Record<string, string>): Promise<{ created: number; updated: number; hidden: number }> {
+export async function importStudioCatalog(db: OwnerClient, entries: ManifestEntry[], overrides: Record<string, string>): Promise<{ created: number; updated: number; hidden: number }> {
   const free = pickFreeClips(entries, overrides);
   const positions = new Map<string, number>();
   const byGroup = new Map<string, ManifestEntry[]>();
