@@ -23,6 +23,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
   const plans = await listMembershipPlans(ctx);
   const canManage = hasPermission(ctx, "plans.manage") && ctx.access.writable && !ctx.supportSessionId;
   const online = onlinePayAvailable(ctx);
+  const studio = Boolean(ctx.plan?.features.studio);
   const money = (v: number) => formatMoney(v, ctx.gym.currency);
 
   return (
@@ -58,6 +59,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                       <span className="font-medium">{p.name}</span>
                       {!p.isActive && <Badge variant="secondary">Not on sale</Badge>}
                       {online && p.sellOnline && <Badge variant="info">Online</Badge>}
+                      {studio && p.includesStudio && <Badge variant="secondary">Studio</Badge>}
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {TYPE_LABELS[p.type]}

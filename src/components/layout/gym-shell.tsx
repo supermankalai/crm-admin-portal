@@ -21,6 +21,7 @@ import {
   Plus,
   Settings,
   ShoppingBag,
+  Clapperboard,
   GalleryHorizontal,
   Tags,
   UserCog,
@@ -62,6 +63,7 @@ const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   pt: HeartPulse,
   marketing: Target,
   shop: ShoppingBag,
+  studio: Clapperboard,
   banners: GalleryHorizontal,
 };
 
