@@ -27,7 +27,7 @@ type Handler = Parameters<typeof callApi>[0];
 type RouteModule = Partial<Record<Endpoint["method"], Handler>>;
 
 const ROUTES = import.meta.glob("/src/app/api/mobile/v1/**/route.ts", { eager: true }) as Record<string, RouteModule>;
-const NOT_IN_CONTRACT = ["/files/[fileId]", "/progress-photos/[photoId]", "/openapi.json"]; // binary/document responses, tested elsewhere
+const NOT_IN_CONTRACT = ["/files/[fileId]", "/progress-photos/[photoId]", "/studio/clips/[clipId]/video", "/openapi.json"]; // binary/document responses, tested elsewhere
 const routeKey = (path: string) => `/src/app/api/mobile/v1${path.replace(/\{(\w+)\}/g, "[$1]")}/route.ts`;
 const ENDPOINTS = Object.entries(api) as [keyof typeof api, Endpoint][];
 const handler = (name: keyof typeof api) => {
@@ -191,6 +191,9 @@ beforeAll(async () => {
   A.trainingSessionId = (
     await db.trainingSession.create({ data: { gymId: w.gymA.id, trainerId: w.staff.ownerA.id, memberId: w.memberA.id, startsAt: new Date(Date.now() + 3 * 86_400_000), endsAt: new Date(Date.now() + 3 * 86_400_000 + 3_600_000) } })
   ).id;
+  // Studio on in both gyms, with one free clip in the shared catalogue.
+  await db.gymStudioSettings.createMany({ data: [{ gymId: w.gymA.id, enabled: true }, { gymId: w.gymB.id, enabled: true }] });
+  A.clipId = (await db.studioClip.create({ data: { set: "MEN", group: "CHEST", name: "Matrix Press", isFree: true, position: 0, durationMs: 6000, videoKey: "studio/videos/m.mp4", thumbKey: "studio/thumbs/m.jpg" } })).id;
   A.productId = (await db.shopProduct.create({ data: { gymId: w.gymA.id, name: "A bar", category: "OTHER", priceMinor: 100, currency: "INR" } })).id;
   A.orderId = (
     await db.shopOrder.create({
@@ -267,7 +270,8 @@ describe("cross-gym and cross-member access", () => {
       const keys = Object.keys(d.params?.shape ?? {});
       if (!keys.length && !BODY_ID_ENDPOINTS.has(name)) continue;
       const actor = d.auth === "member" ? t.memberB : t.ownerB;
-      if (d.auth === "none") continue;
+      // Studio clips are one catalogue shared by every gym: not gym A's.
+      if (d.auth === "none" || name === "memberStudioPlay") continue;
       const r = await call(name, actor, Object.fromEntries(keys.map((k) => [k, A[k]])));
       if (r.status !== 404 && r.status !== 403) wrong.push(`${name}: ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
     }
@@ -282,7 +286,8 @@ describe("cross-gym and cross-member access", () => {
       const keys = Object.keys(d.params?.shape ?? {});
       // A class is on everyone's timetable: booking it, or being told to book before joining it
       // online (403), isn't someone else's record.
-      if (d.auth === "staff" || d.auth === "none" || !keys.length || name === "memberBook" || name === "liveJoin") continue;
+      // Studio clips are one catalogue shared by every gym: not anyone's record.
+      if (d.auth === "staff" || d.auth === "none" || !keys.length || name === "memberBook" || name === "liveJoin" || name === "memberStudioPlay") continue;
       const r = await call(name, t.memberA2, Object.fromEntries(keys.map((k) => [k, A[k]])));
       if (r.status !== 404) wrong.push(`${name}: ${r.status}`);
     }

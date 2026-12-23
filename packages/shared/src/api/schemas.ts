@@ -3,6 +3,7 @@ import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
 import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
+import { STUDIO_GROUPS, STUDIO_SETS } from "../domain/studio";
 
 /**
  * Request and response shapes of the mobile API (/api/mobile/v1). Shared by the server (which
@@ -133,6 +134,8 @@ export const currentGymSchema = z.object({
   liveSessions: z.boolean().optional(),
   /** Gym shop: in the plan (members: and at least one product on show). Absent from older servers. */
   shop: z.boolean().optional(),
+  /** Members: GymPilot Studio is on at this gym and has clips. Absent from older servers. */
+  studio: z.boolean().optional(),
   /** Members: the plan has the shop, so "My orders" stays reachable even with nothing on show. */
   shopOrders: z.boolean().optional(),
   /** Members: the gym's front desk phone and address, for "Renew" on the home screen. Absent from older servers. */
@@ -849,6 +852,32 @@ export const onlinePlansResponseSchema = z.object({
   plans: z.array(onlinePlanItemSchema),
 });
 export const startPurchaseResponseSchema = z.object({ purchaseId: z.string(), payUrl: z.string().url() });
+// ── GymPilot Studio ──
+export const studioClipSchema = z.object({
+  id: z.string(),
+  set: z.enum(STUDIO_SETS),
+  group: z.enum(STUDIO_GROUPS),
+  name: z.string(),
+  durationMs: z.number().int(),
+  /** The group's free clip (playable without Studio). */
+  free: z.boolean(),
+  /** Needs a plan that includes Studio. */
+  locked: z.boolean(),
+  /** Path on the API host; not secret. */
+  thumbUrl: z.string(),
+});
+export const studioCatalogSchema = z.object({
+  unlocked: z.boolean(),
+  /** The last day Studio stays unlocked (latest end among the memberships that unlock it). */
+  until: dateOnly.nullable(),
+  planName: z.string().nullable(),
+  gymName: z.string(),
+  clips: z.array(studioClipSchema),
+});
+export const studioClipParamsSchema = z.object({ clipId: z.string().min(1).max(64) });
+/** A 5-minute play link (path on the API host). */
+export const studioPlaySchema = z.object({ url: z.string() });
+
 export const purchaseIdParamsSchema = z.object({ purchaseId: z.string().min(1).max(64) });
 export const purchaseStatusSchema = z.object({
   status: z.enum(PURCHASE_STATUSES),
