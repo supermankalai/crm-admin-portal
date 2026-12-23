@@ -33,6 +33,7 @@ export const planUpdateSchema = z.object({
   featureMarketing: z.boolean(),
   featureShop: z.boolean(),
   featureOnlinePayments: z.boolean(),
+  featureStudio: z.boolean(),
   isActive: z.boolean(),
 });
 export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;

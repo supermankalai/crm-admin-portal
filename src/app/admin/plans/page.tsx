@@ -44,6 +44,7 @@ export default async function AdminPlansPage() {
                   featureMarketing: p.featureMarketing,
                   featureShop: p.featureShop,
                   featureOnlinePayments: p.featureOnlinePayments,
+                  featureStudio: p.featureStudio,
                   isActive: p.isActive,
                 }}
               />

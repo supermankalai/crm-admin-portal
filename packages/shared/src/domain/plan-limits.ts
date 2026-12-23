@@ -1,7 +1,7 @@
 /** Platform plan limits and feature flags. Enforced on the server (and limits again in the DB). */
 
 export type LimitKind = "members" | "staff" | "locations";
-export type FeatureKey = "reports" | "csvExport" | "classBookings" | "mobileApp" | "memberApp" | "liveSessions" | "biometricDevices" | "marketing" | "shop" | "onlinePayments";
+export type FeatureKey = "reports" | "csvExport" | "classBookings" | "mobileApp" | "memberApp" | "liveSessions" | "biometricDevices" | "marketing" | "shop" | "onlinePayments" | "studio";
 
 export type PlanLimits = {
   name: string;
@@ -28,6 +28,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   marketing: "Marketing & leads",
   shop: "Gym shop",
   onlinePayments: "Online payments",
+  studio: "GymPilot Studio",
 };
 
 export function limitFor(plan: PlanLimits, kind: LimitKind): number {

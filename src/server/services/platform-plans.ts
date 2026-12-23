@@ -26,6 +26,7 @@ export function listPublicPlans() {
         featureMarketing: true,
         featureShop: true,
         featureOnlinePayments: true,
+        featureStudio: true,
       },
     })
   );

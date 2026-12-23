@@ -281,6 +281,7 @@ model PlatformPlan {
   /// Gym shop: products in the member app, pickup orders at the desk (docs/SHOP.md).
   featureShop             Boolean  @default(false)
   featureOnlinePayments   Boolean  @default(false)
+  featureStudio           Boolean  @default(false)
   sortOrder               Int      @default(0)
   isActive                Boolean  @default(true)
   createdAt               DateTime @default(now()) @db.Timestamptz(3)
@@ -384,6 +385,8 @@ model Gym {
   homeBanners         HomeBanner[]
   onlinePaySettings   OnlinePaymentSettings?
   onlinePurchases     OnlinePlanPurchase[]
+  studioSettings      GymStudioSettings?
+  studioPlays         StudioPlay[]
   shopOrderItems      ShopOrderItem[]
 }
 
@@ -688,6 +691,8 @@ model MembershipPlan {
   isActive               Boolean   @default(true)
   /// Members can buy this plan in the app (online payments).
   sellOnline             Boolean   @default(false)
+  /// GymPilot Studio: members on this plan (running or upcoming) play every clip. Read live.
+  includesStudio         Boolean   @default(false)
   deletedAt              DateTime? @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
@@ -761,6 +766,7 @@ model Member {
   whatsappMessages   WhatsAppMessage[]
   shopOrders         ShopOrder[]
   onlinePurchases    OnlinePlanPurchase[]
+  studioPlays        StudioPlay[]
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -2535,4 +2541,76 @@ model OnlinePlanPurchase {
   @@unique([gymId, orderId])
   @@index([gymId, memberId, status, createdAt])
   @@index([gymId, status, createdAt])
+}
+
+// ─────────────────────────── GymPilot Studio ───────────────────────────
+// docs/superpowers/specs/2026-12-23-studio-design.md
+
+enum StudioSet {
+  MEN
+  WOMEN
+}
+
+enum StudioGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  ABS
+  HIPS
+  CALVES
+  TRAPEZIUS
+  CARDIO
+  MIX
+}
+
+/// One exercise clip in the shared catalogue (all gyms). Written only by the import script.
+model StudioClip {
+  id         String      @id @default(cuid(2))
+  set        StudioSet
+  group      StudioGroup
+  name       String
+  isFree     Boolean     @default(false)
+  position   Int
+  durationMs Int
+  videoKey   String
+  thumbKey   String
+  isHidden   Boolean     @default(false)
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @db.Timestamptz(3)
+
+  plays StudioPlay[]
+
+  @@unique([set, group, name])
+  @@index([set, group, position])
+}
+
+/// The gym's "Show Studio to members" switch.
+model GymStudioSettings {
+  id          String   @id @default(cuid(2))
+  gymId       String   @unique
+  enabled     Boolean  @default(false)
+  updatedById String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+}
+
+/// A member starting a clip (for the owner's numbers).
+model StudioPlay {
+  id       String   @id @default(cuid(2))
+  gymId    String
+  memberId String
+  clipId   String
+  playedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  gym    Gym        @relation(fields: [gymId], references: [id])
+  member Member     @relation(fields: [gymId, memberId], references: [gymId, id])
+  clip   StudioClip @relation(fields: [clipId], references: [id])
+
+  @@index([gymId, playedAt])
+  @@index([gymId, memberId])
 }

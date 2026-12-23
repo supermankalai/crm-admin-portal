@@ -90,3 +90,8 @@ REVOKE ALL ON "gym-admin-portal"."MetaDeletionRequest" FROM gym_app;
 -- WhatsApp (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md): webhook notices are
 -- written only by app_wa_webhook_store() and processed by the jobs worker.
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."WhatsAppWebhookEvent" FROM gym_app;
+
+-- GymPilot Studio: the shared catalogue is read-only to the app (the import script runs as owner);
+-- play records are append-only.
+REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."StudioClip" FROM gym_app;
+REVOKE UPDATE, DELETE ON "gym-admin-portal"."StudioPlay" FROM gym_app;

@@ -42,6 +42,7 @@ export const PLATFORM_PLANS = [
     featureMarketing: false,
     featureShop: false,
     featureOnlinePayments: false,
+    featureStudio: false,
     sortOrder: 1,
   },
   {
@@ -62,6 +63,7 @@ export const PLATFORM_PLANS = [
     featureMarketing: true,
     featureShop: true,
     featureOnlinePayments: true,
+    featureStudio: true,
     sortOrder: 2,
   },
   {
@@ -82,6 +84,7 @@ export const PLATFORM_PLANS = [
     featureMarketing: true,
     featureShop: true,
     featureOnlinePayments: true,
+    featureStudio: true,
     sortOrder: 3,
   },
 ] as const;
