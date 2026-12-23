@@ -26,7 +26,9 @@
     "dev:lan": "next dev -H 0.0.0.0",
     "jobs:watch": "tsx --conditions=react-server scripts/jobs-run.ts --watch",
     "live:check": "tsx --conditions=react-server scripts/live-check.ts",
-    "platform:bootstrap": "tsx --conditions=react-server scripts/bootstrap.ts"
+    "platform:bootstrap": "tsx --conditions=react-server scripts/bootstrap.ts",
+    "studio:convert": "tsx scripts/studio-convert.ts",
+    "studio:import": "tsx scripts/studio-import.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -72,6 +74,7 @@
     "@faker-js/faker": "^10.6.0",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.3",
+    "@types/ffmpeg-static": "^3.0.3",
     "@types/node": "^26.6.3",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
@@ -80,6 +83,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.3.8",
+    "ffmpeg-static": "^5.3.0",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",

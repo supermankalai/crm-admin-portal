@@ -26,3 +26,4 @@ firebase/service-account*.json
 # Local scratch: test cache and plan-execution workspaces.
 /.vitest/
 /.superpowers/
+studio-out/
