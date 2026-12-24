@@ -173,9 +173,19 @@ describe("Home Studio row", () => {
   it("shows the row when the gym has Studio", async () => {
     await show(<HomeScreen />);
     await fireEvent.press(await screen.findByLabelText(/^GymPilot Studio/));
-    expect(mockPush).toHaveBeenCalledWith("/more/studio");
+    // With the More menu underneath, so the More tab doesn't get stuck on Studio.
+    expect(mockPush).toHaveBeenCalledWith("/more/studio", { withAnchor: true });
     expect(await screen.findByText("4 exercise videos")).toBeTruthy();
     expect(screen.getByText("Free with longer plans")).toBeTruthy();
+  });
+
+  it("is a light card, not a black block (the app is light only)", async () => {
+    await show(<HomeScreen />);
+    const card = await screen.findByTestId("studio-card");
+    // NativeWind doesn't compile classes under jest, so check the classes themselves.
+    const classes = String(card.props.className ?? "");
+    expect(classes).toMatch(/\bbg-amber-50\b/);
+    expect(classes).not.toMatch(/bg-zinc-9\d\d|bg-black/);
   });
 
   it("hides the row when the gym doesn't", async () => {

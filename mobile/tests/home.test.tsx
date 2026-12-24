@@ -131,7 +131,7 @@ describe("member home", () => {
     await show();
     expect(await screen.findByLabelText("Show offer 2 of 3")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Read more"));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/more/announcements", params: { id: "a1" } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/more/announcements", params: { id: "a1" } }, { withAnchor: true });
   });
 
   it("a failing banners request still shows announcements and the card", async () => {

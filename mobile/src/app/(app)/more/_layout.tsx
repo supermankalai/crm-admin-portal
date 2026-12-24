@@ -1,5 +1,8 @@
 import { Stack } from "expo-router";
 
+/** The More tab always has its menu underneath, even when a screen in it is opened from another tab. */
+export const unstable_settings = { anchor: "index" };
+
 export default function MoreLayout() {
   return (
     <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>

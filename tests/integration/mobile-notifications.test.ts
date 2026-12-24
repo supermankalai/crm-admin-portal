@@ -347,11 +347,12 @@ describe("account deletion", () => {
     await getStorage().put(key, Buffer.from([0xff, 0xd8, 0xff, 0x00]));
     await db.progressPhoto.create({ data: { gymId: w.gymA.id, memberId: m.ben.memberId, takenOn: fromDateString(today()), storageKey: key, mimeType: "image/jpeg", sizeBytes: 4, sha256: "x" } });
     await db.progressEntry.create({ data: { gymId: w.gymA.id, memberId: m.ben.memberId, recordedOn: fromDateString(today()), measurementsEnc: "v1.x.y.z" } });
+    await db.member.update({ where: { id: m.ben.memberId }, data: { gender: "MALE" } });
 
     await expect(completeDeletionRequest(deskA, req.id, null, meta)).rejects.toThrow();
     await completeDeletionRequest(ownerA, req.id, "Done as asked", meta);
     const row = await db.member.findUniqueOrThrow({ where: { id: m.ben.memberId } });
-    expect(row).toMatchObject({ firstName: "Deleted", email: null, phoneEnc: null, addressEnc: null, emergencyContactEnc: null });
+    expect(row).toMatchObject({ firstName: "Deleted", email: null, phoneEnc: null, addressEnc: null, emergencyContactEnc: null, gender: null });
     expect(row.deletedAt).not.toBeNull();
     expect((await db.memberAccount.findFirstOrThrow({ where: { memberId: m.ben.memberId } })).status).toBe("DISABLED");
     expect(await db.progressPhoto.count({ where: { memberId: m.ben.memberId } })).toBe(0);

@@ -8,6 +8,7 @@ import { liveHref } from "@/lib/live";
 import { firstTimeHandled, gymOfResponse, liveOfResponse, onAlertTapped, registerForPush, type NotificationResponse } from "@/lib/push";
 import { selectGym, session } from "@/lib/session";
 import { ALL_TABS, routesFor, TAB_META, tabScreenExtras, tabsFor } from "@/nav/tabs";
+import { openInMore } from "@/nav/more-links";
 
 /**
  * Bottom tabs change with the role in the selected gym. Other roles' tabs are protected routes:
@@ -37,7 +38,7 @@ export default function AppTabs() {
       if (target && target !== slug && session.getState().gyms.some((g) => g.slug === target && g.appAccess.allowed)) await selectGym(target).catch(() => undefined);
       const live = liveOfResponse(response);
       if (live) router.push(liveHref(live));
-      else router.push("/more/notifications");
+      else openInMore(router, "/more/notifications");
     };
     return onAlertTapped((r) => void open(r));
   }, [router, slug]);

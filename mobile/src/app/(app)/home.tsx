@@ -17,6 +17,7 @@ import { useSession } from "@/hooks/use-session";
 import { useCart } from "@/lib/cart";
 import { useHomeBanners, useHomeSummary, type HomeBanner } from "@/lib/member-queries";
 import { gymKey } from "@/lib/query";
+import { openInMore } from "@/nav/more-links";
 
 /**
  * Member Home: your plan at a glance, the gym's offers, news and your progress. Each section
@@ -32,17 +33,18 @@ export default function HomeScreen() {
   const [choosing, setChoosing] = useState<ShopProduct | null>(null);
   const [renewing, setRenewing] = useState(false);
   const shopPath = gym?.shop ? "/shop" : "/more/shop";
+  const openShop = () => (shopPath === "/shop" ? router.push(shopPath) : openInMore(router, shopPath));
 
   const open = (b: HomeBanner) => {
-    if (b.action === "PRODUCT" || b.action === "SHOP") router.push(shopPath);
+    if (b.action === "PRODUCT" || b.action === "SHOP") openShop();
     else if (b.action === "CLASSES") router.push("/classes");
-    else if (b.action === "ANNOUNCEMENT" && b.announcementId) router.push({ pathname: "/more/announcements", params: { id: b.announcementId } });
+    else if (b.action === "ANNOUNCEMENT" && b.announcementId) openInMore(router, { pathname: "/more/announcements", params: { id: b.announcementId } });
   };
 
   const act = (b: HomeBanner) => {
     if (b.action === "PRODUCT" && b.product) {
       const p = b.product;
-      if (!p.inStock) return router.push(shopPath);
+      if (!p.inStock) return openShop();
       if (p.options.length) setChoosing({ ...p, description: null });
       else cart.add(p.id, null);
       return;
@@ -64,9 +66,9 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
-      {gym?.shop ? <ShopStrip onChoose={setChoosing} onOpenShop={() => router.push(shopPath)} /> : null}
+      {gym?.shop ? <ShopStrip onChoose={setChoosing} onOpenShop={openShop} /> : null}
 
-      {gym?.studio ? <StudioRow onOpen={() => router.push("/more/studio")} /> : null}
+      {gym?.studio ? <StudioRow onOpen={() => openInMore(router, "/more/studio")} /> : null}
 
       <AnnouncementsPreview />
       <ProgressPreview />

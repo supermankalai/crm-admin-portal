@@ -11,8 +11,8 @@ import type { TenantContext } from "@/server/tenant/types";
 /**
  * Account deletion requests from the member app, handled by owners and managers.
  *
- * Completing one: the member is anonymised (name, contact details, date of birth, health notes,
- * emergency contact and photo removed; soft-deleted), their app account is disabled, and their
+ * Completing one: the member is anonymised (name, contact details, date of birth, gender, health
+ * notes, emergency contact and photo removed; soft-deleted), their app account is disabled, and their
  * fitness data (measurements, progress photos, workouts, trainer notes), inbox and devices for
  * this gym are erased. Money records (invoices, payments) and attendance are kept — the gym needs
  * them for its accounts — but no longer carry the person's name.
@@ -82,6 +82,7 @@ export async function completeDeletionRequest(ctx: TenantContext, requestId: str
         dateOfBirthEnc: null,
         healthNotesEnc: null,
         emergencyContactEnc: null,
+        gender: null,
         photoFileId: null,
         deletedAt: new Date(),
       },

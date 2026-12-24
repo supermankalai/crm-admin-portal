@@ -8,6 +8,7 @@ import { useSession } from "@/hooks/use-session";
 import { useCart } from "@/lib/cart";
 import { firstName } from "@/lib/home";
 import { useUnreadCount } from "@/lib/inbox-queries";
+import { openInMore } from "@/nav/more-links";
 
 function IconButton({ icon, label, count, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; count: number; onPress: () => void }) {
   const { brand, onBrand } = useBrand();
@@ -46,9 +47,9 @@ export function HomeTopBar() {
           {name ? `Hi, ${name}` : "Home"}
         </Text>
       </View>
-      <IconButton icon="notifications-outline" label={unread ? `Notifications, ${unread} unread` : "Notifications"} count={unread} onPress={() => router.push("/more/notifications")} />
+      <IconButton icon="notifications-outline" label={unread ? `Notifications, ${unread} unread` : "Notifications"} count={unread} onPress={() => openInMore(router, "/more/notifications")} />
       {hasShop ? (
-        <IconButton icon="cart-outline" label={`Cart, ${cart.count} ${cart.count === 1 ? "item" : "items"}`} count={cart.count} onPress={() => router.push("/more/shop/cart")} />
+        <IconButton icon="cart-outline" label={`Cart, ${cart.count} ${cart.count === 1 ? "item" : "items"}`} count={cart.count} onPress={() => openInMore(router, "/more/shop/cart")} />
       ) : null}
     </View>
   );

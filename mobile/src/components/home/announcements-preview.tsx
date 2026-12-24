@@ -6,6 +6,7 @@ import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dayLabel } from "@/lib/format";
 import { useAnnouncements } from "@/lib/inbox-queries";
+import { openInMore } from "@/nav/more-links";
 
 export function SectionHeader({ title, action, actionLabel, onAction }: { title: string; action: string; actionLabel: string; onAction: () => void }) {
   const { brand } = useBrand();
@@ -33,7 +34,7 @@ export function AnnouncementsPreview() {
 
   return (
     <View className="gap-2">
-      <SectionHeader title="Announcements" action="See all" actionLabel="See all announcements" onAction={() => router.push("/more/announcements")} />
+      <SectionHeader title="Announcements" action="See all" actionLabel="See all announcements" onAction={() => openInMore(router, "/more/announcements")} />
       {q.isPending ? (
         <Skeleton className="h-20 w-full" />
       ) : !q.data ? (
@@ -44,7 +45,7 @@ export function AnnouncementsPreview() {
         <Text className="text-base text-zinc-500 dark:text-zinc-400">{`No news from ${gym?.name ?? "your gym"} yet.`}</Text>
       ) : (
         items.map((a) => (
-          <Pressable key={a.id} accessibilityRole="button" accessibilityHint="Opens the announcement" onPress={() => router.push({ pathname: "/more/announcements", params: { id: a.id } })}>
+          <Pressable key={a.id} accessibilityRole="button" accessibilityHint="Opens the announcement" onPress={() => openInMore(router, { pathname: "/more/announcements", params: { id: a.id } })}>
             <Card>
               <Text numberOfLines={1} className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
                 {a.title}

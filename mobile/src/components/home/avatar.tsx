@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from "react-native-svg";
@@ -7,10 +8,12 @@ import { absoluteUrl } from "@/lib/config";
 /**
  * The member's round picture: their profile photo, or, without one, a drawn avatar picked by
  * gender (male, female, or a neutral one when gender isn't set or is "Other"). The drawings are
- * bundled, so they show offline.
+ * bundled, so they show offline. The photo link is short-lived and can come back stale from the
+ * phone's cache: if it fails to load, the drawing shows until a fresh link arrives.
  */
 export function Avatar({ photoUrl, gender, size = 64 }: { photoUrl: string | null; gender: Gender | null; size?: number }) {
-  if (photoUrl) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (photoUrl && photoUrl !== failedUrl) {
     return (
       <Image
         testID="avatar-photo"
@@ -18,6 +21,7 @@ export function Avatar({ photoUrl, gender, size = 64 }: { photoUrl: string | nul
         style={{ width: size, height: size, borderRadius: size / 2 }}
         contentFit="cover"
         cachePolicy="memory"
+        onError={() => setFailedUrl(photoUrl)}
         accessibilityIgnoresInvertColors
       />
     );
