@@ -330,6 +330,31 @@ describe("member app invites", () => {
     expect((await callApi(inviteRedeemRoute.POST, { body: { token: r.body.code, password: "Dave-Pass-111", device: device() } })).body.error?.message).toMatch(/expired/);
   });
 
+  it("a member deleted and added again with the same email can link their existing login", async () => {
+    const sent = captureOutbox();
+    const db = getOwnerDb();
+    // Erin uses the app at gym A, then the gym deletes her and adds her again with the same email.
+    const erin = await db.member.create({ data: { gymId: w.gymA.id, memberNumber: 9, firstName: "Erin", lastName: "Earl", email: "erin@example.com", checkInCode: "EEEE555555" } });
+    const owner = await staffToken();
+    const first = await callApi<{ code: string; inviteId: string }>(inviteRoute.POST, { token: owner.gymToken, params: { memberId: erin.id }, body: { channel: "CODE" } });
+    const code = inviteVerificationCode(first.body.inviteId, "erin@example.com", Math.floor(Date.now() / 1000 / INVITE_VERIFY_WINDOW_SECONDS));
+    expect((await callApi(inviteRedeemRoute.POST, { body: { token: first.body.code, name: "Erin Earl", password: "Erin-Pass-111", verificationCode: code, device: device() } })).status).toBe(200);
+    await db.member.update({ where: { id: erin.id }, data: { deletedAt: new Date() } });
+    const again = await db.member.create({ data: { gymId: w.gymA.id, memberNumber: 10, firstName: "Erin", lastName: "Earl", email: "erin@example.com", checkInCode: "EEEE666666" } });
+
+    const r = await callApi(inviteRoute.POST, { token: owner.gymToken, params: { memberId: again.id }, body: { channel: "EMAIL" } });
+    expect(r.status).toBe(201);
+    const link = /\/app\/invite\/([\w-]+)/.exec(sent.at(-1)!.text)![1];
+    expect((await callApi<{ hasAccount: boolean }>(inviteLookupRoute.POST, { body: { token: link } })).body.hasAccount).toBe(true);
+    const linked = await callApi<Tokens & { error?: { message: string } }>(inviteRedeemRoute.POST, { body: { token: link, password: "Erin-Pass-111", device: device() } });
+    expect(linked.body.error?.message).toBeUndefined();
+    expect(linked.status).toBe(200);
+    expect(linked.body.gyms).toEqual([expect.objectContaining({ slug: "gym-a", role: "MEMBER" })]);
+    // The login now belongs to the new member record, and only to it.
+    const accounts = await db.memberAccount.findMany({ where: { user: { email: "erin@example.com" } } });
+    expect(accounts.map((a) => [a.memberId, a.status])).toEqual([[again.id, "ACTIVE"]]);
+  });
+
   it("a disabled member account loses access on the next request", async () => {
     await getOwnerDb().memberAccount.update({ where: { memberId: w.memberA.id }, data: { status: "DISABLED" } });
     expect((await callApi(gymRoute.GET, { token: memberToken })).status).toBe(403);
