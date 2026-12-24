@@ -141,8 +141,10 @@ describe("the seed gives every table data in both gyms", () => {
       if (n === 0) empty.push(t);
     }
     // Pulse has no pending staff or member-app invitations, uploads or registered phones (push
-    // tokens) in the seed; every other table has rows.
-    expect(empty.filter((t) => !["StaffInvitation", "FileAsset", "MemberAppInvite", "PushToken"].includes(t))).toEqual([]);
+    // tokens) in the seed, and no Studio data (the clip catalogue starts empty and Pulse is on
+    // Starter, which has no Studio; tests/integration/studio-rls.test.ts covers those tables);
+    // every other table has rows.
+    expect(empty.filter((t) => !["StaffInvitation", "FileAsset", "MemberAppInvite", "PushToken", "GymStudioSettings", "StudioPlay"].includes(t))).toEqual([]);
   });
 });
 

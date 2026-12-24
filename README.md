@@ -289,6 +289,17 @@ Plan flag *Online payments*, INR gyms. See [docs/ONLINE_PAYMENTS.md](docs/ONLINE
 - **Test keys** (`rzp_test_…`) work end to end. Everything they create carries a *Test* badge.
 - **Jobs worker:** applies late payments, expires purchases left open for a day, and clears retired keys.
 
+## 4d-6. GymPilot Studio
+
+Plan flag *GymPilot Studio*. See [docs/STUDIO.md](docs/STUDIO.md).
+- **What it is:** 677 exercise clips (Men / Women, by body part) in the member app, from one catalogue shared by every gym. Members never pay for videos.
+- **Who watches what:**
+  - Members whose running or upcoming membership is on a plan ticked **Includes Studio** play everything.
+  - Everyone else plays one free clip per group, plus **Upgrade my gym plan**, which opens the Renew sheet.
+- **Owners and managers:** the *Studio* page has the switch, plan ticks (plans of 6 months and longer are ticked the first time) and this month's numbers.
+- **Delivery:** play links last 5 minutes. In production, nginx sends the files (`X-Accel-Redirect`, `STUDIO_ACCEL_PREFIX`).
+- **Clips:** `npm run studio:convert` on a PC, then `npm run studio:import` on the server.
+
 ## 4e. Classes, staff and schedules
 
 **Classes (`/g/<slug>/classes`).**
