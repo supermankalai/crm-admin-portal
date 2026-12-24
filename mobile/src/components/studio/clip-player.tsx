@@ -4,9 +4,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { STUDIO_GROUP_LABELS } from "@fitcrm/shared/domain/studio";
 import type { StudioClip } from "@/lib/studio-queries";
 
-/** Full screen, looping, no sound. The link is good for a few minutes, plenty for a short clip. */
+/**
+ * Full screen, looping, no sound. The signed link only lasts a few minutes, so the clip is cached on
+ * the phone: later loops play from the cache instead of asking the server with a stale link.
+ */
 export function ClipPlayer({ clip, url, onClose }: { clip: StudioClip; url: string; onClose: () => void }) {
-  const player = useVideoPlayer(url, (p) => {
+  const player = useVideoPlayer({ uri: url, useCaching: true }, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Alert } from "react-native";
 import HomeScreen from "@/app/(app)/home";
 import StudioScreen from "@/app/(app)/more/studio/index";
 import { __resetCartForTests } from "@/lib/cart";
@@ -18,7 +19,8 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("expo-image", () => ({ Image: () => null }));
-jest.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
+const mockUseVideoPlayer = jest.fn((..._args: unknown[]) => ({}));
+jest.mock("expo-video", () => ({ useVideoPlayer: (...args: unknown[]) => mockUseVideoPlayer(...args), VideoView: () => null }));
 
 const gym = (over: Record<string, unknown> = {}) => ({
   shop: false, shopOrders: false, studio: true, phone: "+91 98765 43210", address: "12 MG Road, Chennai",
@@ -118,6 +120,44 @@ describe("GymPilot Studio", () => {
     expect(await screen.findByLabelText("Close video")).toBeTruthy();
     expect(screen.getAllByText("Barbell Bench Press").length).toBeGreaterThan(1);
     expect(calls).toContain("POST /member/studio/clips/c1/play");
+  });
+
+  it("caches the clip so looping never refetches the short-lived link", async () => {
+    await show();
+    await fireEvent.press(await screen.findByLabelText("Barbell Bench Press, free"));
+    await screen.findByLabelText("Close video");
+    expect(mockUseVideoPlayer).toHaveBeenCalledWith(expect.objectContaining({ uri: expect.stringContaining("/studio/clips/c1/video"), useCaching: true }), expect.any(Function));
+  });
+
+  it("says so when a video can't start", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    routes["POST /member/studio/clips/c1/play"] = { status: 500, body: { error: { code: "internal", message: "boom" } } };
+    await show();
+    await fireEvent.press(await screen.findByLabelText("Barbell Bench Press, free"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(alert).toHaveBeenCalledWith("That video didn't load", expect.any(String));
+    alert.mockRestore();
+  });
+
+  it("starts one play for a double tap", async () => {
+    // Hold the play request open so the second tap lands while the first is still starting.
+    const reply = global.fetch as (url: string, init?: RequestInit) => Promise<unknown>;
+    let release: () => void = () => undefined;
+    let plays = 0;
+    global.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (!url.endsWith("/play")) return reply(url, init);
+      plays += 1;
+      return new Promise((resolve) => {
+        release = () => resolve(reply(url, init));
+      });
+    }) as unknown as typeof fetch;
+    await show();
+    const tile = await screen.findByLabelText("Barbell Bench Press, free");
+    await fireEvent.press(tile);
+    await fireEvent.press(tile);
+    release();
+    await screen.findByLabelText("Close video");
+    expect(plays).toBe(1);
   });
 
   it("shows the locked sheet when the server says the clip is locked", async () => {

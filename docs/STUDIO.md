@@ -83,10 +83,11 @@ Other files, such as `.DS_Store`, are ignored.
    npm run studio:convert -- "C:\superkalai\exercise (whitout watermark)\exercise (whitout watermark)" studio-out
    ```
 
-2. **Copy to the server:**
+2. **Copy to the server.** Remove any earlier copy first. Otherwise `scp` nests the new folder inside the old one, and step 3 imports the old manifest:
 
    ```
-   scp -r studio-out fitcrm-server:/tmp/studio-out
+   ssh fitcrm-server "rm -rf /tmp/studio-out"
+   scp -r studio-out fitcrm-server:/tmp/
    ```
 
 3. **Import on the server.** This copies the files into storage and updates the catalogue:
