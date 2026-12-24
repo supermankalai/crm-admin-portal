@@ -1,19 +1,18 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text } from "react-native";
 import { useRouter } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnnouncementsPreview } from "@/components/home/announcements-preview";
 import { BannerCarousel } from "@/components/home/banner-carousel";
 import { MemberCard } from "@/components/home/member-card";
 import { ProgressPreview } from "@/components/home/progress-preview";
 import { RenewSheet } from "@/components/home/renew-sheet";
+import { ShopStrip } from "@/components/home/shop-strip";
 import { StudioRow } from "@/components/home/studio-row";
 import { HomeTopBar } from "@/components/home/top-bar";
 import { Screen } from "@/components/screen";
 import { OptionSheet, type ShopProduct } from "@/components/shop/shop-ui";
-import { Card, Skeleton } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
+import { Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { useCart } from "@/lib/cart";
 import { useHomeBanners, useHomeSummary, type HomeBanner } from "@/lib/member-queries";
@@ -27,7 +26,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { gym } = useSession();
-  const { brand } = useBrand();
   const cart = useCart();
   const banners = useHomeBanners();
   const summary = useHomeSummary();
@@ -66,20 +64,7 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
-      {gym?.shop ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Gym shop. Order here, collect and pay at the desk" onPress={() => router.push(shopPath)}>
-          <Card className="flex-row items-center gap-3">
-            <View style={{ backgroundColor: `${brand}22` }} className="h-11 w-11 items-center justify-center rounded-full">
-              <Ionicons name="bag-handle-outline" size={22} color={brand} />
-            </View>
-            <View className="flex-1">
-              <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">Gym shop</Text>
-              <Text className="text-sm text-zinc-600 dark:text-zinc-400">Order here, collect and pay at the desk</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#a1a1aa" />
-          </Card>
-        </Pressable>
-      ) : null}
+      {gym?.shop ? <ShopStrip onChoose={setChoosing} onOpenShop={() => router.push(shopPath)} /> : null}
 
       {gym?.studio ? <StudioRow onOpen={() => router.push("/more/studio")} /> : null}
 

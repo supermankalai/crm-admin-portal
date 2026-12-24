@@ -1,4 +1,5 @@
 import type { ResponseOf } from "@fitcrm/shared/api/contract";
+import type { Gender } from "@fitcrm/shared/domain/gender";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/hooks/use-session";
 import { gymKey } from "./query";
@@ -30,6 +31,26 @@ export function useMemberCard() {
 export function useMembership() {
   const slug = useGymSlug();
   return useQuery({ queryKey: gymKey(slug, "membership"), queryFn: () => api.call("memberMembership") });
+}
+
+/** Profile photo and gender (the Home member card): both refresh the membership and card queries. */
+function useRefreshMember() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return () => Promise.all(["membership", "card"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
+}
+
+export function useUploadProfilePhoto() {
+  const refresh = useRefreshMember();
+  return useMutation({
+    mutationFn: (uri: string) => api.call("memberProfilePhoto", { file: { uri, name: "profile.jpg", type: "image/jpeg" } }),
+    onSuccess: refresh,
+  });
+}
+
+export function useSetGender() {
+  const refresh = useRefreshMember();
+  return useMutation({ mutationFn: (gender: Gender | null) => api.call("memberProfileGender", { body: { gender } }), onSuccess: refresh });
 }
 
 export function useMemberClasses() {

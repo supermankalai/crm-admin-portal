@@ -1,5 +1,5 @@
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, Skeleton } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
@@ -7,72 +7,96 @@ import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dayLabel, time } from "@/lib/format";
 import { useHomeSummary, useMembership } from "@/lib/member-queries";
+import { Avatar } from "./avatar";
+import { ProfileSheet } from "./profile-sheet";
 
-function SmallButton({ label, icon, onPress, primary }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; primary?: boolean }) {
-  const { brand, onBrand } = useBrand();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={primary ? { backgroundColor: brand } : undefined}
-      className={`min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-xl px-3 ${primary ? "" : "border border-zinc-300 dark:border-zinc-700"}`}
-    >
-      <Ionicons name={icon} size={18} color={primary ? onBrand : "#71717a"} />
-      <Text style={primary ? { color: onBrand } : undefined} className={`text-base font-semibold ${primary ? "" : "text-zinc-900 dark:text-zinc-50"}`}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Who you are, how long your plan has left, visits this month and your next class. */
+/**
+ * Who you are (photo or avatar, with a + to change it), your plan, days left, visits this month,
+ * your next class, and Renew.
+ */
 export function MemberCard({ onRenew }: { onRenew: () => void }) {
-  const router = useRouter();
   const { gym } = useSession();
+  const { brand, onBrand } = useBrand();
   const tz = gym?.timezone ?? "UTC";
   const summary = useHomeSummary();
-  // Name and number from the membership query: cached for offline, no 30-second polling (that's for the live card).
+  // Name, number, photo and gender from the membership query: cached for offline, no 30-second polling (that's for the live card).
   const card = useMembership();
+  const me = card.data?.member;
   const s = summary.data;
+  const [editing, setEditing] = useState(false);
 
   return (
-    <Card>
-      <View className="flex-row items-start justify-between gap-3">
+    <Card className="gap-4">
+      <View className="flex-row items-center gap-4">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={me?.photoUrl ? "Change profile photo" : "Add a profile photo"}
+          onPress={() => setEditing(true)}
+          disabled={!me}
+          hitSlop={6}
+        >
+          <View className="rounded-full border-2 border-white" style={{ shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
+            <Avatar photoUrl={me?.photoUrl ?? null} gender={me?.gender ?? null} size={68} />
+          </View>
+          <View style={{ backgroundColor: brand }} className="absolute -bottom-0.5 -right-0.5 h-7 w-7 items-center justify-center rounded-full border-2 border-white">
+            <Ionicons name={me?.photoUrl ? "camera" : "add"} size={me?.photoUrl ? 13 : 16} color={onBrand} />
+          </View>
+        </Pressable>
         <View className="flex-1 gap-0.5">
-          <Text numberOfLines={1} className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-            {card.data?.member.name ?? " "}
+          <Text numberOfLines={1} className="text-xl font-bold text-zinc-900">
+            {me?.name ?? " "}
           </Text>
-          {card.data ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{card.data.member.memberNumber}</Text> : null}
+          {me ? <Text className="text-sm text-zinc-500">{me.memberNumber}</Text> : null}
+          {s?.planName ? (
+            <View style={{ backgroundColor: `${brand}1a` }} className="mt-1 self-start rounded-full px-2.5 py-0.5">
+              <Text style={{ color: brand }} className="text-xs font-semibold">
+                {s.planName}
+              </Text>
+            </View>
+          ) : null}
         </View>
-        {s?.planName ? <Text className="text-sm font-medium text-zinc-600 dark:text-zinc-300">{s.planName}</Text> : null}
       </View>
 
       {summary.isPending ? (
-        <View className="mt-3 gap-2">
+        <View className="gap-2">
           <Skeleton className="h-7 w-1/2" />
           <Skeleton className="h-5 w-2/3" />
         </View>
       ) : !s ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Couldn't load your plan. Try again" onPress={() => summary.refetch()} className="mt-3 min-h-11 justify-center">
-          <Text className="text-base text-red-700 dark:text-red-400">{errorMessage(summary.error)} Tap to try again.</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Couldn't load your plan. Try again" onPress={() => summary.refetch()} className="min-h-11 justify-center">
+          <Text className="text-base text-red-700">{errorMessage(summary.error)} Tap to try again.</Text>
         </Pressable>
       ) : (
-        <View className="mt-3 gap-1">
-          <Text className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            {s.state === "frozen" ? "Frozen" : s.state === "none" ? "No active plan" : `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left`}
-          </Text>
-          <Text className="text-base text-zinc-600 dark:text-zinc-400">{`${s.visitsThisMonth} ${s.visitsThisMonth === 1 ? "visit" : "visits"} this month`}</Text>
+        <View className="gap-3">
+          <View className="flex-row gap-3">
+            <View className="flex-1 rounded-xl bg-zinc-50 p-3">
+              <Text className="text-2xl font-bold text-zinc-900">
+                {s.state === "frozen" ? "Frozen" : s.state === "none" ? "No active plan" : `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left`}
+              </Text>
+              <Text className="text-sm text-zinc-500">Your plan</Text>
+            </View>
+            <View className="flex-1 rounded-xl bg-zinc-50 p-3">
+              <Text className="text-base font-semibold text-zinc-900">{`${s.visitsThisMonth} ${s.visitsThisMonth === 1 ? "visit" : "visits"} this month`}</Text>
+              <Text className="text-sm text-zinc-500">Check-ins</Text>
+            </View>
+          </View>
           {s.nextClass ? (
-            <Text className="text-base text-zinc-600 dark:text-zinc-400">{`Next class: ${s.nextClass.name}, ${dayLabel(s.nextClass.startsAt, tz)} at ${time(s.nextClass.startsAt, tz)}`}</Text>
+            <View className="flex-row items-center gap-2">
+              <Ionicons name="calendar-outline" size={16} color="#71717a" />
+              <Text className="flex-1 text-sm text-zinc-600">{`Next class: ${s.nextClass.name}, ${dayLabel(s.nextClass.startsAt, tz)} at ${time(s.nextClass.startsAt, tz)}`}</Text>
+            </View>
           ) : null}
         </View>
       )}
 
-      <View className="mt-4 flex-row gap-3">
-        <SmallButton label="Check-in card" icon="qr-code-outline" primary onPress={() => router.push("/card")} />
-        <SmallButton label="Renew plan" icon="refresh-outline" onPress={onRenew} />
-      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Renew plan" onPress={onRenew} style={{ backgroundColor: brand }} className="min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-4">
+        <Ionicons name="refresh-outline" size={18} color={onBrand} />
+        <Text style={{ color: onBrand }} className="text-base font-semibold">
+          Renew plan
+        </Text>
+      </Pressable>
+
+      <ProfileSheet open={editing} gender={me?.gender ?? null} onClose={() => setEditing(false)} />
     </Card>
   );
 }

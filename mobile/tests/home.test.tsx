@@ -20,6 +20,13 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("expo-image", () => ({ Image: () => null }));
+const mockPicker = { granted: true, uri: "file:///photo.jpg" as string | null };
+jest.mock("expo-image-picker", () => ({
+  requestMediaLibraryPermissionsAsync: async () => ({ granted: mockPicker.granted }),
+  requestCameraPermissionsAsync: async () => ({ granted: mockPicker.granted }),
+  launchImageLibraryAsync: async () => (mockPicker.uri ? { canceled: false, assets: [{ uri: mockPicker.uri }] } : { canceled: true, assets: [] }),
+  launchCameraAsync: async () => (mockPicker.uri ? { canceled: false, assets: [{ uri: mockPicker.uri }] } : { canceled: true, assets: [] }),
+}));
 
 const gym = (over: Record<string, unknown> = {}) => ({
   shop: true, shopOrders: true, phone: "+91 98765 43210", address: "12 MG Road, Chennai",
@@ -35,10 +42,13 @@ const whey = { id: "p1", name: "Whey Protein", priceMinor: 249900, currency: "IN
 
 type Reply = { status?: number; body: unknown };
 let routes: Record<string, Reply> = {};
+const sent: { key: string; body: unknown }[] = [];
 function mockApi() {
+  sent.length = 0;
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace("https://api.test/api/mobile/v1", "").split("?")[0];
     const key = `${init?.method ?? "GET"} ${path}`;
+    sent.push({ key, body: init?.body });
     const reply = routes[key] ?? { status: 404, body: { error: { code: "not_found", message: `no mock for ${key}` } } };
     const status = reply.status ?? 200;
     return { status, ok: status < 400, json: async () => reply.body };
@@ -54,6 +64,7 @@ function baseRoutes() {
     "GET /notifications": { body: { items: [], nextCursor: null, unread: 2 } },
     "GET /member/progress": { body: { entries: [], photos: [] } },
     "GET /member/attendance": { body: { items: [], nextCursor: null } },
+    "GET /member/shop/products": { body: { products: [{ ...whey, description: null, category: "SUPPLEMENTS" }, { ...bar, description: null, category: "DRINKS_SNACKS" }] } },
   };
 }
 
@@ -81,8 +92,8 @@ describe("member home", () => {
     expect(screen.getByText(/Morning Yoga/)).toBeTruthy();
     expect(screen.getByText("Quarterly")).toBeTruthy();
     expect(await screen.findByLabelText("Notifications, 2 unread")).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText("Check-in card"));
-    expect(mockPush).toHaveBeenCalledWith("/card");
+    // The check-in card isn't needed on Home any more (the owner's call).
+    expect(screen.queryByLabelText("Check-in card")).toBeNull();
   });
 
   it("frozen plan shows Frozen and no plan shows No active plan", async () => {
@@ -216,5 +227,65 @@ describe("weeklyVisits", () => {
     expect(weeks[7]).toEqual({ date: "2026-12-16", value: 2 });
     expect(weeks[0].date).toBe("2026-10-28");
     expect(weeks.reduce((n, w) => n + w.value, 0)).toBe(2);
+  });
+});
+
+describe("new Home: profile picture and shop", () => {
+  it("shows an avatar with a + to add a photo, then the photo once uploaded", async () => {
+    routes["POST /member/profile/photo"] = { status: 201, body: { photoUrl: "/api/mobile/v1/files/f1?u=u&g=g&e=1&s=x" } };
+    await show();
+    // The button works once the member's details have loaded.
+    expect(await screen.findByText("Priya Raman")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Add a profile photo"));
+    await fireEvent.press(await screen.findByText("Choose from library"));
+    await waitFor(() => expect(sent.some((r) => r.key === "POST /member/profile/photo")).toBe(true));
+  });
+
+  it("a member with a photo sees it, labelled, and can change it", async () => {
+    routes["GET /member/membership"] = { body: { member: { name: "Priya Raman", memberNumber: "M-0042", photoUrl: "/api/mobile/v1/files/f1?u=u&g=g&e=1&s=x", gender: "FEMALE" }, current: null, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } };
+    await show();
+    expect(await screen.findByLabelText("Change profile photo")).toBeTruthy();
+  });
+
+  it("picks the default picture from gender, and the member can set it", async () => {
+    routes["PUT /member/profile/gender"] = { body: { gender: "MALE" } };
+    await show();
+    expect(await screen.findByTestId("avatar-neutral")).toBeTruthy();
+    expect(await screen.findByText("Priya Raman")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Add a profile photo"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Male" }));
+    await waitFor(() => expect(sent.find((r) => r.key === "PUT /member/profile/gender")?.body).toBe(JSON.stringify({ gender: "MALE" })));
+  });
+
+  it("shows the gender avatar when there's no photo", async () => {
+    routes["GET /member/membership"] = { body: { member: { name: "Priya Raman", memberNumber: "M-0042", photoUrl: null, gender: "FEMALE" }, current: null, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } };
+    await show();
+    expect(await screen.findByTestId("avatar-female")).toBeTruthy();
+  });
+
+  it("lists shop products on Home, adds to the cart, and opens the full shop", async () => {
+    await show();
+    expect(await screen.findByText("Protein bar")).toBeTruthy();
+    expect(screen.getByText("Whey Protein")).toBeTruthy();
+    expect(screen.getByText("₹99.00")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Add Protein bar"));
+    expect(await screen.findByLabelText("Cart, 1 item")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Gym shop" }));
+    expect(mockPush).toHaveBeenCalledWith("/shop");
+  });
+
+  it("hides the products when the shop has none, and when the gym has no shop", async () => {
+    routes["GET /member/shop/products"] = { body: { products: [] } };
+    const { unmount } = await show();
+    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gym shop" })).toBeNull();
+    await unmount();
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false }) });
+    baseRoutes();
+    sent.length = 0;
+    await show();
+    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(screen.queryByText("Protein bar")).toBeNull();
+    expect(sent.some((r) => r.key === "GET /member/shop/products")).toBe(false);
   });
 });
