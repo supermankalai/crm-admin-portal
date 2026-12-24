@@ -276,7 +276,11 @@ Plan flag *Gym shop*. See [docs/SHOP.md](docs/SHOP.md).
 ## 4d-4. Member home screen
 
 See [docs/HOME_SCREEN.md](docs/HOME_SCREEN.md).
-- **Home is the member app's first tab:** plan and days left, visits this month, next class, *Check-in card* and *Renew plan*, then promo banners, the latest announcements and a Weight / Visits chart.
+- **Home is the member app's first tab:**
+  - the member card: profile photo (with a **+** to take or choose one), plan and days left, visits this month, next class and *Renew plan*;
+  - then promo banners, up to 10 shop products with *Add* and a *Gym shop* button (when the shop is on and has products), the Studio row, the latest announcements and a Weight / Visits chart.
+- **Profile photo and gender:** members set their photo in the app (processed like progress photos: metadata removed); staff see the same photo on the web. With no photo, the app shows a drawn avatar picked by gender (male, female, or neutral). Gender is optional: the front desk sets it on the web member form, and members can change it from the **+** sheet.
+- **Light theme:** the app always uses its light look, whatever the phone's dark-mode setting.
 - **Home banners (`/g/<slug>/banners`, owners and managers):** designed (title, line, colour) or your own image, tapping opens a product (with *Add to cart*), the shop, classes or an announcement. Up to 5 on at once, optional start and end dates, move up and down. Hidden automatically when the product or announcement goes away.
 - **Tabs:** the fourth member tab is *Shop* when the gym's shop is on show, otherwise *Progress*.
 
