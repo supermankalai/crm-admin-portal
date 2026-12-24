@@ -86,6 +86,7 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
         healthNotes: canSeeHealth ? crypto.dec("healthNotes", member.healthNotesEnc) : null,
         hasHealthNotes: !!member.healthNotesEnc,
         photoFileId: member.photoFileId,
+        gender: member.gender,
         joinedAt: member.joinedAt,
       },
       status: memberStatusOn(membershipRecords, today),

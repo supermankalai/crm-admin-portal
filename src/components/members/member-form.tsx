@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { GENDER_LABELS, GENDERS } from "@/domain/gender";
 import { memberContactUpdateSchema, memberSchema, type MemberFormValues, type MemberInput } from "@/lib/validation/members";
 import { createMemberAction, updateMemberAction } from "@/app/g/[gymSlug]/members/actions";
 
@@ -26,6 +27,7 @@ const EMPTY: MemberFormValues = {
   address: "",
   dateOfBirth: "",
   healthNotes: "",
+  gender: "",
   emergencyContact: { name: "", phone: "", relation: "" },
 };
 
@@ -100,6 +102,25 @@ export function MemberForm({ gymSlug, mode, defaults, canManageBilling }: { gymS
             {field("firstName", "First name", { autoComplete: "given-name" })}
             {field("lastName", "Last name", { autoComplete: "family-name" })}
             {field("dateOfBirth", "Date of birth", { type: "date" }, "Optional. Stored encrypted.")}
+            <div className="grid gap-2">
+              <Label htmlFor="gender">Gender</Label>
+              <select
+                id="gender"
+                aria-describedby="gender-hint"
+                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                {...form.register("gender")}
+              >
+                <option value="">Not set</option>
+                {GENDERS.map((g) => (
+                  <option key={g} value={g}>
+                    {GENDER_LABELS[g]}
+                  </option>
+                ))}
+              </select>
+              <p id="gender-hint" className="text-sm text-muted-foreground">
+                Optional. Picks the default picture in the member app.
+              </p>
+            </div>
           </CardContent>
         </Card>
       )}

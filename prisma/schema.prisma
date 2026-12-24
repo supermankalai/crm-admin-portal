@@ -707,6 +707,13 @@ model MembershipPlan {
   @@index([gymId, isActive])
 }
 
+/// Used only for the member app's default avatar.
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
 model Member {
   id                   String           @id @default(cuid(2))
   gymId                String
@@ -722,6 +729,7 @@ model Member {
   emergencyContactEnc  String?
   healthNotesEnc       String?
   photoFileId          String?
+  gender               Gender?
   checkInCode          String
   joinedAt             DateTime         @default(now()) @db.Timestamptz(3)
   /// A trial visitor booked from a lead: hidden from member lists and numbers until they buy a plan.
@@ -1061,12 +1069,13 @@ model FileAsset {
   mimeType     String
   sizeBytes    Int
   sha256       String
-  uploadedById String
+  /// Empty when a member uploaded their own profile photo in the app.
+  uploadedById String?
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
   gym          Gym           @relation(fields: [gymId], references: [id])
-  uploadedBy   StaffMember   @relation(fields: [gymId, uploadedById], references: [gymId, id])
+  uploadedBy   StaffMember?  @relation(fields: [gymId, uploadedById], references: [gymId, id])
   memberPhotos Member[]
   shopProducts ShopProduct[]
   homeBanners  HomeBanner[]

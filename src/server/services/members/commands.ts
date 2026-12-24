@@ -57,6 +57,7 @@ export async function createMember(ctx: TenantContext, input: Omit<MemberInput, 
           dateOfBirthEnc: crypto.enc("dateOfBirth", input.dateOfBirth),
           emergencyContactEnc: crypto.encEmergency(emergencyOrNull(input.emergencyContact)),
           healthNotesEnc: crypto.enc("healthNotes", input.healthNotes),
+          gender: input.gender ?? null,
           checkInCode: newCheckInCode(),
           ...(input.whatsappOptIn
             ? { whatsappOptIn: true, whatsappOptInAt: new Date(), whatsappOptInById: ctx.staffId ?? null, whatsappOptInSource: "STAFF" as const }
@@ -110,6 +111,7 @@ export async function updateMember(
         dateOfBirth: crypto.dec("dateOfBirth", current.dateOfBirthEnc),
         healthNotes: crypto.dec("healthNotes", current.healthNotesEnc),
         emergencyContact: JSON.stringify(crypto.decEmergency(current.emergencyContactEnc)),
+        gender: current.gender as MemberInput["gender"],
       };
       const after = { ...before, ...input, emergencyContact: input.emergencyContact !== undefined ? JSON.stringify(emergencyOrNull(input.emergencyContact)) : before.emergencyContact };
       const personal = (Object.keys(before) as (keyof typeof before)[]).filter((k) => input[k] !== undefined && after[k] !== before[k]);
@@ -121,6 +123,7 @@ export async function updateMember(
       const data: Record<string, unknown> = {};
       for (const field of personal) {
         if (field === "firstName" || field === "lastName" || field === "email") data[field] = input[field];
+        else if (field === "gender") data.gender = input.gender ?? null;
         else if (field === "phone") {
           data.phoneEnc = crypto.enc("phone", input.phone ?? null);
           data.phoneBlindIndex = phoneBlindIndex(ctx.gym.id, input.phone ?? null);

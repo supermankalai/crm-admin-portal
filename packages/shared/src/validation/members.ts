@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isDateString } from "../domain/dates";
 import { normalisePhone } from "../domain/phone";
+import { GENDERS } from "../domain/gender";
 import { IMPORT_FIELDS, MAX_IMPORT_ROWS, type ImportRow } from "../domain/member-import";
 
 /** Optional free text: trims, and turns "" into null so "cleared" and "never set" are the same. */
@@ -54,6 +55,8 @@ export const memberSchema = z.object({
   lastName: z.string().trim().min(1, "Enter a last name").max(60),
   dateOfBirth: optionalDate,
   healthNotes: optionalText(2000),
+  /** Optional; only picks the app's default avatar. An empty choice clears it. */
+  gender: z.preprocess((v) => (v === "" ? null : v), z.enum(GENDERS).nullable().optional()),
   ...memberContactFields,
   /** The client agreed to WhatsApp messages from the gym. */
   whatsappOptIn: z.boolean().default(false),

@@ -38,6 +38,7 @@ export default async function EditMemberPage({ params }: { params: Promise<{ gym
           address: member.address ?? "",
           dateOfBirth: member.dateOfBirth ?? "",
           healthNotes: member.healthNotes ?? "",
+          gender: member.gender ?? "",
           emergencyContact: {
             name: member.emergencyContact?.name ?? "",
             phone: member.emergencyContact?.phone ?? "",
