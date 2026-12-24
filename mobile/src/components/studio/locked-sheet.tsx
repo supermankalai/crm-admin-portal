@@ -7,11 +7,11 @@ export function LockedSheet({ open, gymName, onUpgrade, onClose }: { open: boole
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-black/50" />
-      <View className="items-center gap-3 rounded-t-3xl bg-zinc-900 p-6 pb-10">
-        <View className="h-12 w-12 items-center justify-center rounded-full bg-amber-400/20">
-          <Ionicons name="lock-closed" size={22} color="#fbbf24" />
+      <View className="items-center gap-3 rounded-t-3xl bg-white p-6 pb-10">
+        <View className="h-12 w-12 items-center justify-center rounded-full bg-amber-100">
+          <Ionicons name="lock-closed" size={22} color="#d97706" />
         </View>
-        <Text accessibilityRole="header" className="text-center text-lg font-semibold text-white">
+        <Text accessibilityRole="header" className="text-center text-lg font-semibold text-zinc-900">
           Included with longer plans at {gymName}
         </Text>
         <View className="w-full gap-2">

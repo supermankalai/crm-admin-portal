@@ -17,10 +17,10 @@ export default function StudioGroupScreen() {
   const clips = (studio.data?.clips ?? []).filter((c) => c.set === set && c.group === group);
 
   return (
-    <View className="flex-1 bg-zinc-950">
+    <View className="flex-1 bg-zinc-50">
       <Stack.Screen options={{ title: `${STUDIO_GROUP_LABELS[group]} · ${STUDIO_SET_LABELS[set]}` }} />
       {studio.isPending ? (
-        <ActivityIndicator accessibilityLabel="Loading" color="#fbbf24" className="py-10" />
+        <ActivityIndicator accessibilityLabel="Loading" color="#d97706" className="py-10" />
       ) : (
         <FlatList
           data={clips}
@@ -28,7 +28,7 @@ export default function StudioGroupScreen() {
           numColumns={2}
           columnWrapperClassName="gap-3"
           contentContainerClassName="gap-4 p-4 pb-12"
-          ListEmptyComponent={<Text className="text-center text-base text-zinc-400">No videos here yet.</Text>}
+          ListEmptyComponent={<Text className="text-center text-base text-zinc-500">No videos here yet.</Text>}
           renderItem={({ item }) => <ClipTile clip={item} unlocked={!!studio.data?.unlocked} onPress={() => actions.open(item)} wide />}
         />
       )}

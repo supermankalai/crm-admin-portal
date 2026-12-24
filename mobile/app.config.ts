@@ -49,7 +49,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "fitcrm",
-  userInterfaceStyle: "automatic",
+  // Light only (the dark look was poor); src/lib/theme.ts forces the same inside the app.
+  userInterfaceStyle: "light",
   ios: {
     bundleIdentifier: `com.kangagympilot.member${suffix}`,
     supportsTablet: true,

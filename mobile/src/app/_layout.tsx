@@ -1,7 +1,7 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Text, View, useColorScheme } from "react-native";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { Text, View } from "react-native";
+import { Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -15,7 +15,9 @@ import { clearAllCaches, connectQueryToDevice, forgetGym, persister, queryClient
 import { secure } from "@/lib/secure";
 import { configurePushHandling, dismissDeliveredAlerts } from "@/lib/push";
 import { bootstrap, session } from "@/lib/session";
+import { forceLightTheme, navigationTheme } from "@/lib/theme";
 
+forceLightTheme();
 void SplashScreen.preventAutoHideAsync();
 configurePushHandling();
 
@@ -26,7 +28,6 @@ session.onReset(dismissDeliveredAlerts);
 session.onLeaveGym(forgetGym);
 
 export default function RootLayout() {
-  const scheme = useColorScheme();
   const s = useSession();
   const covered = useAppLock();
 
@@ -63,8 +64,8 @@ export default function RootLayout() {
           dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
         }}
       >
-        <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
-          <StatusBar style="auto" />
+        <ThemeProvider value={navigationTheme}>
+          <StatusBar style="dark" />
           {s.phase === "booting" ? (
             <View className="flex-1 bg-white dark:bg-zinc-950" />
           ) : s.locked ? (

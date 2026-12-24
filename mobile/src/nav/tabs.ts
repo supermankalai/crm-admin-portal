@@ -56,3 +56,11 @@ export function routesFor(role: GymRole | null | undefined, gym?: GymFlags): rea
 export function homeTab(role: GymRole): TabKey {
   return TABS_BY_ROLE[role][0];
 }
+
+/**
+ * Extra screen options per tab. More pops back to its menu when you leave it: Home opens Studio
+ * (a screen inside More), and without this the More tab would reopen on Studio.
+ */
+export function tabScreenExtras(key: TabKey): { popToTopOnBlur?: boolean } {
+  return key === "more" ? { popToTopOnBlur: true } : {};
+}

@@ -49,7 +49,7 @@ function baseRoutes() {
   routes = {
     "GET /member/home/summary": { body: { planName: "Quarterly", state: "active", daysLeft: 18, visitsThisMonth: 14, nextClass: { name: "Morning Yoga", startsAt: "2026-12-23T01:30:00.000Z" } } },
     "GET /member/home/banners": { body: { banners: [] } },
-    "GET /member/membership": { body: { member: { name: "Priya Raman", memberNumber: "M-0042" }, current: null, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } },
+    "GET /member/membership": { body: { member: { name: "Priya Raman", memberNumber: "M-0042", photoUrl: null, gender: null }, current: null, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } },
     "GET /announcements": { body: { items: [{ id: "a1", title: "Pongal hours", body: "Open 6 to 12 on Pongal.", audience: "MEMBERS", publishedAt: "2026-12-20T04:00:00.000Z" }] } },
     "GET /notifications": { body: { items: [], nextCursor: null, unread: 2 } },
     "GET /member/progress": { body: { entries: [], photos: [] } },

@@ -7,7 +7,7 @@ import { useUnreadCount } from "@/lib/inbox-queries";
 import { liveHref } from "@/lib/live";
 import { firstTimeHandled, gymOfResponse, liveOfResponse, onAlertTapped, registerForPush, type NotificationResponse } from "@/lib/push";
 import { selectGym, session } from "@/lib/session";
-import { ALL_TABS, routesFor, TAB_META, tabsFor } from "@/nav/tabs";
+import { ALL_TABS, routesFor, TAB_META, tabScreenExtras, tabsFor } from "@/nav/tabs";
 
 /**
  * Bottom tabs change with the role in the selected gym. Other roles' tabs are protected routes:
@@ -48,6 +48,7 @@ export default function AppTabs() {
           <Tabs.Screen
             name={key}
             options={{
+              ...tabScreenExtras(key),
               title: TAB_META[key].title,
               // Allowed but without a tab button (see EXTRA_ROUTES_BY_ROLE).
               href: visible.includes(key) ? undefined : null,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, useColorScheme, View, type GestureResponderEvent } from "react-native";
+import { Text, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 import { chartScale } from "@/lib/fitness";
 import { date as formatDate } from "@/lib/format";
@@ -20,8 +20,7 @@ const HEIGHT = 160;
 const PAD_X = 8;
 
 export function ProgressChart({ points, unit, label }: { points: { date: string; value: number }[]; unit: string; label: string }) {
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const c = COLORS[scheme];
+  const c = COLORS.light; // the app is light only (src/lib/theme.ts)
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
 

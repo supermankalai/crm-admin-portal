@@ -9,7 +9,7 @@ export function ClipTile({ clip, unlocked, onPress, wide }: { clip: StudioClip; 
   const state = clip.locked ? ", locked" : clip.free && !unlocked ? ", free" : "";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${clip.name}${state}`} onPress={onPress} className={wide ? "flex-1" : "w-40"}>
-      <View className="aspect-video overflow-hidden rounded-xl bg-white">
+      <View className="aspect-video overflow-hidden rounded-xl border border-zinc-200 bg-white">
         <Image source={{ uri: absoluteUrl(clip.thumbUrl) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={150} />
         {clip.locked ? (
           <View className="absolute inset-0 items-center justify-center bg-black/45">
@@ -26,7 +26,7 @@ export function ClipTile({ clip, unlocked, onPress, wide }: { clip: StudioClip; 
           </View>
         ) : null}
       </View>
-      <Text numberOfLines={2} className="mt-1.5 text-sm text-zinc-100">
+      <Text numberOfLines={2} className="mt-1.5 text-sm font-medium text-zinc-800">
         {clip.name}
       </Text>
     </Pressable>
