@@ -183,9 +183,9 @@ export function fetchPurchase(purchaseId: string): Promise<ResponseOf<"memberPur
   return api.call("memberPurchase", { params: { purchaseId } });
 }
 
-/** After a paid purchase: the membership, card and home summary change. */
+/** After a paid purchase: the membership, card, home summary and Studio access change. */
 export function useRefreshAfterPurchase() {
   const slug = useGymSlug();
   const qc = useQueryClient();
-  return () => Promise.all(["membership", "card", "home-summary", "online-plans"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
+  return () => Promise.all(["membership", "card", "home-summary", "online-plans", "studio"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
 }

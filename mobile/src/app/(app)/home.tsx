@@ -8,6 +8,7 @@ import { BannerCarousel } from "@/components/home/banner-carousel";
 import { MemberCard } from "@/components/home/member-card";
 import { ProgressPreview } from "@/components/home/progress-preview";
 import { RenewSheet } from "@/components/home/renew-sheet";
+import { StudioRow } from "@/components/home/studio-row";
 import { HomeTopBar } from "@/components/home/top-bar";
 import { Screen } from "@/components/screen";
 import { OptionSheet, type ShopProduct } from "@/components/shop/shop-ui";
@@ -79,6 +80,8 @@ export default function HomeScreen() {
           </Card>
         </Pressable>
       ) : null}
+
+      {gym?.studio ? <StudioRow onOpen={() => router.push("/more/studio")} /> : null}
 
       <AnnouncementsPreview />
       <ProgressPreview />

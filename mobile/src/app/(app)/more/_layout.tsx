@@ -20,6 +20,8 @@ export default function MoreLayout() {
       <Stack.Screen name="shop-orders" options={{ title: "Shop orders" }} />
       <Stack.Screen name="shop-products/index" options={{ title: "Products" }} />
       <Stack.Screen name="shop-products/edit" options={{ title: "Product" }} />
+      <Stack.Screen name="studio/index" options={{ title: "GymPilot Studio", headerStyle: { backgroundColor: "#09090b" }, headerTintColor: "#fafafa" }} />
+      <Stack.Screen name="studio/[group]" options={{ title: "Studio", headerStyle: { backgroundColor: "#09090b" }, headerTintColor: "#fafafa" }} />
       <Stack.Screen name="profile" options={{ title: "My details" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete my account", presentation: "modal" }} />
     </Stack>
