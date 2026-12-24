@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
+import { GENDERS } from "../domain/gender";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
 import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
 import { STUDIO_GROUPS, STUDIO_SETS } from "../domain/studio";
@@ -239,7 +240,11 @@ export const membershipViewSchema = z.object({
   cancelledAt: isoDateTime.nullable(),
 });
 
-export const memberSummarySchema = z.object({ name: z.string(), memberNumber: z.string() });
+export const genderSchema = z.enum(GENDERS);
+/** Who the member is: name, number, profile photo (signed, 5-minute link) and gender (for the default avatar). */
+export const memberSummarySchema = z.object({ name: z.string(), memberNumber: z.string(), photoUrl: z.string().nullable(), gender: genderSchema.nullable() });
+export const memberPhotoResponseSchema = z.object({ photoUrl: z.string() });
+export const memberGenderSchema = z.object({ gender: genderSchema.nullable() });
 
 export const memberCardResponseSchema = z.object({
   member: memberSummarySchema,

@@ -2,10 +2,12 @@ import "server-only";
 import { formatInvoiceNumber, isOverdue } from "@/domain/billing";
 import { addDays, dayBounds, isDateString, localDate, toDateString, type DateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
+import type { Gender } from "@/domain/gender";
 import { currentMembership, daysRemaining, membershipStateOn, type MembershipRecord } from "@/domain/membership";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import { inMember, type MemberContext } from "@/server/tenant/member";
 import { before, decodeCursor, page } from "@/server/mobile/cursor";
+import { signedFilePath } from "@/server/mobile/files";
 
 /**
  * Everything a member sees about themselves in the member app. Every query runs as the member
@@ -57,7 +59,7 @@ export function view(m: MembershipRow, day: DateString) {
 
 export async function loadMemberships(ctx: MemberContext) {
   return inMember(ctx, async (tx) => ({
-    member: await tx.member.findUniqueOrThrow({ where: { id: ctx.memberId }, select: { firstName: true, lastName: true, memberNumber: true } }),
+    member: await tx.member.findUniqueOrThrow({ where: { id: ctx.memberId }, select: { firstName: true, lastName: true, memberNumber: true, photoFileId: true, gender: true } }),
     memberships: (await tx.membership.findMany({
       where: { memberId: ctx.memberId },
       orderBy: { startDate: "desc" },
@@ -76,14 +78,19 @@ export async function loadMemberships(ctx: MemberContext) {
   }));
 }
 
-const summary = (m: { firstName: string; lastName: string; memberNumber: number }) => ({ name: `${m.firstName} ${m.lastName}`, memberNumber: formatMemberNumber(m.memberNumber) });
+const summary = (ctx: MemberContext, m: { firstName: string; lastName: string; memberNumber: number; photoFileId: string | null; gender: Gender | null }) => ({
+  name: `${m.firstName} ${m.lastName}`,
+  memberNumber: formatMemberNumber(m.memberNumber),
+  photoUrl: m.photoFileId ? signedFilePath(m.photoFileId, ctx.user.id, ctx.gym.id) : null,
+  gender: m.gender,
+});
 
 export async function memberCard(ctx: MemberContext) {
   const day = today(ctx);
   const { member, memberships } = await loadMemberships(ctx);
   const current = currentMembership(memberships.map((m) => ({ ...asRecord(m), row: m })), day);
   return {
-    member: summary(member),
+    member: summary(ctx, member),
     membership: current ? view(current.row, day) : null,
   };
 }
@@ -102,7 +109,7 @@ export async function memberMembership(ctx: MemberContext) {
     renewal = { daysLeft: d, message: d === 0 ? "Your membership ends today. Renew at the front desk to keep training." : `Your membership ends in ${d} day${d === 1 ? "" : "s"}. Renew at the front desk to keep training.` };
   }
   return {
-    member: summary(member),
+    member: summary(ctx, member),
     current: currentView,
     upcoming,
     past: past.slice(0, 10),
