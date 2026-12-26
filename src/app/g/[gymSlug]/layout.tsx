@@ -26,8 +26,8 @@ export default async function GymLayout({ children, params }: Props) {
   const unread = canSeeNotifications ? await unreadNotificationCount(ctx) : 0;
   const base = gymBase(ctx.gym.slug);
   const can = (p: Permission) => ctx.permissions.has(p);
-  // Support sessions are read-only: no shortcuts to forms that would be refused.
-  const canWrite = !ctx.supportSessionId;
+  // Support sessions and read-only gyms (expired subscription): no shortcuts to forms that would be refused.
+  const canWrite = !ctx.supportSessionId && ctx.access.writable;
   const actions: CommandLink[] = [];
   if (can("members.create") && canWrite) actions.push({ label: "Add member", href: `${base}/members/new`, keywords: ["new", "join", "register"] });
   if (can("members.import") && canWrite) actions.push({ label: "Import members from Excel", href: `${base}/members/import`, keywords: ["upload", "csv", "spreadsheet"] });

@@ -96,7 +96,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
           gymSlug={ctx.gym.slug}
           timeZone={tz}
           currency={currency}
-          canSell={hasPermission(ctx, "payments.record")}
+          canSell={hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId}
           index={1}
           className="self-start xl:col-span-5"
         />
