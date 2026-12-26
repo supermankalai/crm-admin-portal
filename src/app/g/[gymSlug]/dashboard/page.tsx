@@ -27,7 +27,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
 
   // ── Hero ──
   const weekday = weekdayName(d.today);
-  const profile = hourlyProfile(d.hourlyRows, d.today, d.nowHour);
+  const profile = hourlyProfile(d.hourlyRows, d.today, d.nowHour, d.nowMinute);
   const usual = usualLine(profile.todaySoFar, profile.usualSoFar, profile.hasUsual, weekday);
   const endingSoon = d.expiring.filter((e) => diffDays(d.today, e.endDate) <= 3).length;
   const figures: HeroFigure[] = [

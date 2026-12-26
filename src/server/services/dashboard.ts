@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, dayBounds, diffDays, fromDateString, monthBounds, toDateString, type DateString } from "@/domain/dates";
+import { addDays, dayBounds, diffDays, fromDateString, localTime, monthBounds, toDateString, type DateString } from "@/domain/dates";
 import type { HourRow } from "@/domain/desk";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
@@ -9,8 +9,10 @@ export type DoorFlag = "trial" | "overdue" | "ending" | null;
 export type CallReason = "expired" | "overdue" | "ending";
 
 /** The gym-local hour now (0–23). */
-function localHour(timeZone: string): number {
-  return Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).format(new Date())) % 24;
+/** The gym's wall clock right now. */
+function localClock(timeZone: string): { hour: number; minute: number } {
+  const [hour, minute] = localTime(new Date(), timeZone).split(":").map(Number);
+  return { hour, minute };
 }
 
 /**
@@ -159,6 +161,9 @@ export async function getDashboard(ctx: TenantContext) {
     );
     const visitsBy = new Map(visitRows.map((r) => [r.m, r.n]));
 
+    // Invoices (amounts owed) follow the same rule as everywhere else: only with payments.view.
+    const canSeeInvoices = ctx.permissions.has("payments.view");
+
     // At the door: today's latest arrivals (one row per member), with the most useful flag.
     const arrivals = await tx.checkIn.findMany({
       where: { result: "ALLOWED", checkedInAt: { gte: day.start, lt: day.end }, member: visibilityWhere(ctx) },
@@ -173,10 +178,11 @@ export async function getDashboard(ctx: TenantContext) {
             lastName: true,
             prospect: true,
             photoFileId: true,
+            // The membership covering today plus any renewal already queued after it.
             memberships: {
-              where: { status: { in: ["ACTIVE", "FROZEN"] }, startDate: { lte: fromDateString(today) }, endDate: { gte: fromDateString(today) }, plan: { type: { not: "TRIAL" } } },
-              orderBy: { endDate: "desc" },
-              take: 1,
+              where: { status: { in: ["ACTIVE", "FROZEN"] }, endDate: { gte: fromDateString(today) }, plan: { type: { not: "TRIAL" } } },
+              orderBy: { startDate: "asc" },
+              take: 3,
               select: { startDate: true, endDate: true, plan: { select: { name: true } } },
             },
           },
@@ -185,7 +191,7 @@ export async function getDashboard(ctx: TenantContext) {
     });
     const seen = new Set<string>();
     const door = arrivals.filter((a) => !seen.has(a.member.id) && seen.add(a.member.id)).slice(0, 6);
-    const overdueRows = door.length
+    const overdueRows = door.length && canSeeInvoices
       ? await tx.invoice.findMany({
           where: { memberId: { in: door.map((a) => a.member.id) }, status: "OPEN", deletedAt: null, isTest: false, dueDate: { lt: fromDateString(today) } },
           select: { memberId: true, totalMinor: true, amountPaidMinor: true },
@@ -194,20 +200,22 @@ export async function getDashboard(ctx: TenantContext) {
     const overdueBy = new Map<string, number>();
     for (const r of overdueRows) overdueBy.set(r.memberId, (overdueBy.get(r.memberId) ?? 0) + r.totalMinor - r.amountPaidMinor);
     const atTheDoor = door.map((a) => {
-      const current = a.member.memberships.at(0); // none for trial visitors
+      const todayDate = fromDateString(today);
+      const current = a.member.memberships.find((m) => m.startDate <= todayDate); // none for trial visitors
+      const renewed = !!current && a.member.memberships.some((m) => m.startDate > current.startDate);
       const daysLeft = current ? diffDays(today, toDateString(current.endDate)) : null;
       const planDays = current ? diffDays(toDateString(current.startDate), toDateString(current.endDate)) + 1 : null;
       const amountDue = overdueBy.get(a.member.id) ?? null;
-      const flag: DoorFlag = a.member.prospect ? "trial" : amountDue !== null ? "overdue" : daysLeft !== null && daysLeft <= 3 ? "ending" : null;
+      const flag: DoorFlag = a.member.prospect ? "trial" : amountDue !== null ? "overdue" : daysLeft !== null && daysLeft <= 3 && !renewed ? "ending" : null;
       const name = `${a.member.firstName} ${a.member.lastName}`;
-      return { memberId: a.member.id, name, photoFileId: a.member.photoFileId, at: a.checkedInAt, plan: current?.plan.name ?? null, daysLeft, planDays, amountDue, flag };
+      return { memberId: a.member.id, name, photoFileId: a.member.photoFileId, at: a.checkedInAt, plan: current?.plan.name ?? null, daysLeft, planDays, renewed, amountDue, flag };
     });
 
     // Today's classes, past ones included so the timeline reads through the day.
     const classesToday = await tx.classSession.findMany({
       where: { startsAt: { gte: day.start, lt: day.end }, status: { not: "CANCELLED" }, ...(ownClassesOnly ? { trainerId: ctx.staffId ?? "__none__" } : {}) },
       orderBy: { startsAt: "asc" },
-      take: 12,
+      take: 60, // a whole day, so evening classes never fall off a busy timetable
       select: {
         id: true,
         startsAt: true,
@@ -233,7 +241,7 @@ export async function getDashboard(ctx: TenantContext) {
       ownClientsOnly,
       ctx.staffId ?? "__none__"
     );
-    const unpaid = await tx.invoice.findMany({
+    const unpaid = !canSeeInvoices ? [] : await tx.invoice.findMany({
       where: { status: "OPEN", deletedAt: null, isTest: false, dueDate: { lt: fromDateString(today) }, member: visibilityWhere(ctx) },
       orderBy: { dueDate: "asc" },
       take: 20,
@@ -258,6 +266,7 @@ export async function getDashboard(ctx: TenantContext) {
     const called = new Set<string>();
     const toCall = calls.filter((c) => !called.has(c.memberId) && called.add(c.memberId));
 
+    const clock = localClock(tz);
     return {
       today,
       activeMembers: active,
@@ -269,7 +278,8 @@ export async function getDashboard(ctx: TenantContext) {
       myClients,
       ownClassesOnly,
       hourlyRows,
-      nowHour: localHour(tz),
+      nowHour: clock.hour,
+      nowMinute: clock.minute,
       visitsByMonth: months.map((m) => visitsBy.get(m) ?? 0),
       atTheDoor,
       classesToday: classesToday.map((c) => ({

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowRight, Search, Zap } from "lucide-react";
-import { matchCommands } from "@/domain/command-search";
+import { matchCommands, memberHitsFor } from "@/domain/command-search";
 import { searchMembersAction } from "@/app/g/[gymSlug]/command-actions";
 import { cn, initials } from "@/lib/utils";
 
@@ -45,7 +45,7 @@ export function CommandSearch({
   const router = useRouter();
   const listId = useId();
   const [query, setQuery] = useState("");
-  const [members, setMembers] = useState<MemberHit[]>([]);
+  const [found, setFound] = useState<{ q: string; rows: MemberHit[] } | null>(null);
   const [active, setActive] = useState(0);
   const latest = useRef(0);
 
@@ -56,14 +56,14 @@ export function CommandSearch({
     const ticket = ++latest.current;
     const timer = setTimeout(async () => {
       const res = await searchMembersAction(slug, { q });
-      if (ticket === latest.current) setMembers(res.ok ? (res.data as MemberHit[]) : []);
+      if (ticket === latest.current) setFound({ q, rows: res.ok ? (res.data as MemberHit[]) : [] });
     }, 200);
     return () => clearTimeout(timer);
   }, [query, slug, canSearchMembers]);
 
   const options = useMemo<Option[]>(() => {
     const out: Option[] = [];
-    const shownMembers = query.trim().length >= 2 ? members : [];
+    const shownMembers = memberHitsFor(found, query);
     for (const m of shownMembers) {
       const s = STATUS[m.status];
       out.push({
@@ -117,7 +117,7 @@ export function CommandSearch({
       });
     }
     return out;
-  }, [members, actions, pages, query, base]);
+  }, [found, actions, pages, query, base]);
 
   const current = Math.min(active, Math.max(0, options.length - 1));
 
@@ -125,7 +125,7 @@ export function CommandSearch({
     onOpenChange(next);
     if (!next) {
       setQuery("");
-      setMembers([]);
+      setFound(null);
       setActive(0);
     }
   };

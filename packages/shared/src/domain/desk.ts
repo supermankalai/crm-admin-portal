@@ -20,7 +20,7 @@ export type HourRow = { day: DateString; hour: number; n: number };
  * same weekday in earlier weeks; past days with no check-ins at all (closed, or before the gym
  * started) are left out of the average so they don't drag it down.
  */
-export function hourlyProfile(rows: HourRow[], today: DateString, nowHour: number) {
+export function hourlyProfile(rows: HourRow[], today: DateString, nowHour: number, nowMinute: number) {
   const todayBy = new Map<number, number>();
   const pastBy = new Map<number, number>();
   const pastTotals = new Map<DateString, number>();
@@ -44,7 +44,9 @@ export function hourlyProfile(rows: HourRow[], today: DateString, nowHour: numbe
     hours.push({ hour: h, today: todayBy.get(h) ?? 0, usual: pastDays ? (pastBy.get(h) ?? 0) / pastDays : 0 });
   }
   const todaySoFar = [...todayBy.values()].reduce((a, b) => a + b, 0);
-  const usualSoFar = Math.round(hours.filter((h) => h.hour <= nowHour).reduce((a, h) => a + h.usual, 0));
+  // Completed hours count in full; the current hour only for the minutes gone, so 6:02 PM isn't
+  // measured against a whole evening rush that hasn't happened yet.
+  const usualSoFar = Math.round(hours.reduce((a, h) => a + (h.hour < nowHour ? h.usual : h.hour === nowHour ? (h.usual * nowMinute) / 60 : 0), 0));
   return { hours, todaySoFar, usualSoFar, hasUsual: pastDays > 0 };
 }
 

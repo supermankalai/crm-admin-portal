@@ -35,6 +35,10 @@
   --good: #12a37a;
   --warn: #e0900b;
   --bad: #d92d5b;
+  /* Status colours as text: darker shades that keep 4.5:1 on cards (the bright ones are for dots and lines). */
+  --good-text: #0b7d5c;
+  --warn-text: #a35d00;
+  --bad-text: #c0174a;
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
   --chart-3: #1baf7a;
@@ -67,6 +71,9 @@
   --hero: #1b2029;
   --hero-foreground: #ffffff;
   --hero-muted: #a3adba;
+  --good-text: #3fd19e;
+  --warn-text: #f2b04b;
+  --bad-text: #ff7a9c;
   --chart-1: #3987e5;
   --chart-2: #d95926;
   --chart-3: #199e70;
@@ -110,6 +117,9 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
+  --color-good-text: var(--good-text);
+  --color-warn-text: var(--warn-text);
+  --color-bad-text: var(--bad-text);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

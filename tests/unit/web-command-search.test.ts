@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchCommands } from "@/domain/command-search";
+import { matchCommands, memberHitsFor } from "@/domain/command-search";
 
 const items = [
   { label: "Payments", keywords: ["invoice", "dues"] },
@@ -36,5 +36,21 @@ describe("matchCommands", () => {
 
   it("ignores punctuation in labels", () => {
     expect(labels("billing")).toEqual(["Plan & billing"]);
+  });
+});
+
+describe("memberHitsFor", () => {
+  const found = { q: "ra", rows: [{ id: "1" }, { id: "2" }] };
+
+  it("shows member results only for the query they were fetched for", () => {
+    expect(memberHitsFor(found, "ra")).toEqual(found.rows);
+    expect(memberHitsFor(found, "  ra ")).toEqual(found.rows);
+    // Typed on to "rajesh" before the new results came back: show none rather than stale ones.
+    expect(memberHitsFor(found, "rajesh")).toEqual([]);
+  });
+
+  it("shows none for short queries or before any search", () => {
+    expect(memberHitsFor(found, "r")).toEqual([]);
+    expect(memberHitsFor(null, "rajesh")).toEqual([]);
   });
 });

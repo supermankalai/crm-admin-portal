@@ -90,7 +90,7 @@ export function ClassesCard({
 function NowLine() {
   return (
     <li className="flex items-center gap-2.5 py-1.5">
-      <span className="text-xs font-semibold text-brand">Now</span>
+      <span className="text-xs font-semibold text-foreground">Now</span>
       <span aria-hidden className="h-px flex-1 bg-brand" />
       <span aria-hidden className="size-[7px] rounded-full bg-brand" />
     </li>

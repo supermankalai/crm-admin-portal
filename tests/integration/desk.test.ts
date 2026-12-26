@@ -46,7 +46,7 @@ beforeAll(async () => {
     await owner.gymCounter.createMany({ data: [{ gymId: g.id, key: "member", value: 1 }, { gymId: g.id, key: "invoice", value: 0 }] });
   }
   const trainerUser = await owner.user.create({ data: { email: "trainer.desk@test.example", name: "Trainer A", passwordHash: "$argon2id$x" } });
-  await owner.staffMember.create({ data: { gymId: w.gymA.id, userId: trainerUser.id, role: "TRAINER" } });
+  const trainerStaff = await owner.staffMember.create({ data: { gymId: w.gymA.id, userId: trainerUser.id, role: "TRAINER" } });
   const u = (x: { id: string; name: string; email: string | null }) => ({ id: x.id, name: x.name, email: x.email ?? "", isSuperAdmin: false });
   ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
   deskA = (await resolveTenant(u(w.users.deskA), "gym-a"))!;
@@ -68,6 +68,21 @@ beforeAll(async () => {
     data: { gymId: w.gymA.id, number: 1, memberId: arjun, currency: "INR", subtotalMinor: 150_000, taxMinor: 0, totalMinor: 150_000, issuedAt: new Date(), dueDate: fromDateString(addDays(t, -5)) },
   });
   await checkIn(w.gymA.id, arjun, locationA, new Date(morning + 20 * 60_000));
+  await owner.trainerClient.create({ data: { gymId: w.gymA.id, trainerId: trainerStaff.id, memberId: arjun } });
+
+  // Kiran's plan ends tomorrow but he already paid for the next one: nothing to offer at the door.
+  const kiran = await addMember("kiran", "Kiran", "Das");
+  await giveMembership(kiran, addDays(t, -28), addDays(t, 1));
+  await giveMembership(kiran, addDays(t, 2), addDays(t, 31));
+  await checkIn(w.gymA.id, kiran, locationA, new Date(morning + 5 * 60_000));
+
+  // A busy timetable: 14 classes today from 05:00 to 18:00 gym time.
+  const yoga = await owner.classType.create({ data: { gymId: w.gymA.id, name: "Yoga", color: "#22c55e", durationMinutes: 45, defaultCapacity: 10 } });
+  const room = await owner.room.create({ data: { gymId: w.gymA.id, locationId: locationA, name: "Studio", capacity: 20 } });
+  for (let h = 5; h <= 18; h++) {
+    const startsAt = new Date(dayBounds(t, TZ).start.getTime() + h * 3_600_000);
+    await owner.classSession.create({ data: { gymId: w.gymA.id, classTypeId: yoga.id, trainerId: ownerA.staffId!, roomId: room.id, startsAt, endsAt: new Date(startsAt.getTime() + 45 * 60_000), capacity: 10 } });
+  }
 
   const sneha = await addMember("sneha", "Sneha", "Iyer", { prospect: true });
   await checkIn(w.gymA.id, sneha, locationA, new Date(morning + 30 * 60_000));
@@ -87,8 +102,8 @@ afterAll(disconnectAll);
 describe("Desk data", () => {
   it("lists today's arrivals newest first with one flag each", async () => {
     const d = await getDashboard(ownerA);
-    expect(d.atTheDoor.map((r) => r.name)).toEqual(["Sneha Iyer", "Arjun Kumar", "Priya Raman"]);
-    expect(d.atTheDoor.map((r) => r.flag)).toEqual(["trial", "overdue", "ending"]);
+    expect(d.atTheDoor.map((r) => r.name)).toEqual(["Sneha Iyer", "Arjun Kumar", "Priya Raman", "Kiran Das"]);
+    expect(d.atTheDoor.map((r) => r.flag)).toEqual(["trial", "overdue", "ending", null]);
     expect(d.atTheDoor.find((r) => r.name === "Priya Raman")).toMatchObject({ plan: "Monthly", daysLeft: 1, planDays: 30, amountDue: null });
     expect(d.atTheDoor.find((r) => r.name === "Arjun Kumar")).toMatchObject({ amountDue: 150_000 });
     expect(d.atTheDoor.find((r) => r.name === "Sneha Iyer")).toMatchObject({ plan: null, daysLeft: null, planDays: null });
@@ -101,11 +116,18 @@ describe("Desk data", () => {
     expect(byName["Arjun Kumar"]).toMatchObject({ reason: "overdue", amountDue: 150_000 });
     expect(byName["Priya Raman"]).toMatchObject({ reason: "ending", date: addDays(today(), 1) });
     expect(d.toCall.map((c) => c.reason)).toEqual(["expired", "overdue", "ending"]);
+    expect(byName["Kiran Das"]).toBeUndefined(); // already renewed
+  });
+
+  it("lists every class of a busy day, evening ones included", async () => {
+    const d = await getDashboard(ownerA);
+    expect(d.classesToday).toHaveLength(14);
+    expect(d.classesToday.at(-1)!.startsAt.getTime()).toBe(dayBounds(today(), TZ).start.getTime() + 18 * 3_600_000);
   });
 
   it("counts check-ins by hour and by month for this gym only", async () => {
     const d = await getDashboard(ownerA);
-    expect(d.hourlyRows).toEqual(expect.arrayContaining([{ day: today(), hour: 6, n: 3 }, { day: addDays(today(), -7), hour: 6, n: 1 }]));
+    expect(d.hourlyRows).toEqual(expect.arrayContaining([{ day: today(), hour: 6, n: 4 }, { day: addDays(today(), -7), hour: 6, n: 1 }]));
     expect(d.visitsByMonth).toHaveLength(6);
     expect(d.visitsByMonth.at(-1)).toBeGreaterThanOrEqual(3);
     expect(d.nowHour).toBeGreaterThanOrEqual(0);
@@ -122,9 +144,11 @@ describe("Desk data", () => {
     expect(desk.paymentsToday).toBeNull();
   });
 
-  it("shows trainers only their own clients", async () => {
+  it("shows trainers only their own clients, and never what they owe", async () => {
     const d = await getDashboard(trainerA);
-    expect(d.atTheDoor).toEqual([]);
+    // Arjun is the trainer's client and owes money: he shows at the door, with no money on him.
+    expect(d.atTheDoor.map((r) => r.name)).toEqual(["Arjun Kumar"]);
+    expect(d.atTheDoor[0]).toMatchObject({ flag: null, amountDue: null });
     expect(d.toCall).toEqual([]);
   });
 });

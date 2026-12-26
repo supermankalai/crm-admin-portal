@@ -17,3 +17,10 @@ export function matchCommands<T extends { label: string; keywords?: string[] }>(
     return wanted.every((w) => have.some((h) => h.startsWith(w)));
   });
 }
+
+/** Member results belong to the query they were fetched for. While a newer query is still on its
+ *  way, show none: pressing Enter must never open a member found for an older, shorter query. */
+export function memberHitsFor<T>(found: { q: string; rows: T[] } | null, query: string): T[] {
+  const q = query.trim();
+  return found && q.length >= 2 && found.q === q ? found.rows : [];
+}

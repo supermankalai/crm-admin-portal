@@ -62,7 +62,7 @@ export function DoorCard({
       ) : (
         <ul className="divide-y divide-border/70 px-5 pb-2 sm:px-6">
           {rows.map((r) => {
-            const fraction = r.daysLeft !== null && r.planDays ? Math.min(1, Math.max(0.03, r.daysLeft / r.planDays)) : null;
+            const fraction = r.renewed ? 1 : r.daysLeft !== null && r.planDays ? Math.min(1, Math.max(0.03, r.daysLeft / r.planDays)) : null;
             return (
               <li key={r.memberId} className="flex gap-3.5 py-3.5">
                 <MemberAvatar name={r.name} gymSlug={gymSlug} photoFileId={r.photoFileId} />
@@ -82,11 +82,11 @@ export function DoorCard({
                     <div className="mt-2 flex items-center gap-2.5">
                       {fraction !== null && (
                         <div className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-secondary" aria-hidden>
-                          <div className={`h-full rounded-full ${r.daysLeft <= 3 ? "bg-warn" : "bg-good"}`} style={{ width: `${Math.round(fraction * 100)}%` }} />
+                          <div className={`h-full rounded-full ${r.daysLeft <= 3 && !r.renewed ? "bg-warn" : "bg-good"}`} style={{ width: `${Math.round(fraction * 100)}%` }} />
                         </div>
                       )}
                       <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                        {r.plan}, {daysLeftText(r.daysLeft)}
+                        {r.plan}, {r.renewed ? "renewed" : daysLeftText(r.daysLeft)}
                       </span>
                     </div>
                   ) : (

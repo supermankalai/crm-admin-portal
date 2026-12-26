@@ -23,7 +23,7 @@ describe("hourlyProfile", () => {
       { day: "2026-12-13", hour: 6, n: 4 },
       // 6 Dec and 29 Nov had no check-ins at all (gym closed or new), so they don't drag the average down
     ];
-    const p = hourlyProfile(rows, today, 10);
+    const p = hourlyProfile(rows, today, 10, 0);
     const six = p.hours.find((h) => h.hour === 6)!;
     expect(six.today).toBe(10);
     expect(six.usual).toBe(6);
@@ -31,13 +31,13 @@ describe("hourlyProfile", () => {
   });
 
   it("shows 5 AM to 10 PM, widened when check-ins fall outside", () => {
-    expect(hourlyProfile([], today, 9).hours.map((h) => h.hour)).toEqual(Array.from({ length: 18 }, (_, i) => i + 5));
-    const late = hourlyProfile([{ day: today, hour: 23, n: 2 }, { day: "2026-12-20", hour: 4, n: 1 }], today, 23);
+    expect(hourlyProfile([], today, 9, 0).hours.map((h) => h.hour)).toEqual(Array.from({ length: 18 }, (_, i) => i + 5));
+    const late = hourlyProfile([{ day: today, hour: 23, n: 2 }, { day: "2026-12-20", hour: 4, n: 1 }], today, 23, 0);
     expect(late.hours[0].hour).toBe(4);
     expect(late.hours.at(-1)!.hour).toBe(23);
   });
 
-  it("compares today with the usual count up to the current hour", () => {
+  it("compares today with the usual count by the end of the current hour", () => {
     const rows = [
       { day: today, hour: 6, n: 10 },
       { day: today, hour: 7, n: 5 },
@@ -45,13 +45,23 @@ describe("hourlyProfile", () => {
       { day: "2026-12-20", hour: 7, n: 4 },
       { day: "2026-12-20", hour: 18, n: 20 },
     ];
-    const p = hourlyProfile(rows, today, 7);
+    const p = hourlyProfile(rows, today, 7, 59);
     expect(p.todaySoFar).toBe(15);
     expect(p.usualSoFar).toBe(10);
   });
 
+  it("counts only the elapsed part of the current hour", () => {
+    const rows = [
+      { day: today, hour: 17, n: 12 },
+      { day: "2026-12-20", hour: 17, n: 12 },
+      { day: "2026-12-20", hour: 18, n: 40 },
+    ];
+    // 6:06 PM: 12 so far against a usual 12 + 40 × 6/60 = 16, not 52 (the rush hasn't started yet).
+    expect(hourlyProfile(rows, today, 18, 6).usualSoFar).toBe(16);
+  });
+
   it("has no usual figure before any past check-ins exist", () => {
-    const p = hourlyProfile([{ day: today, hour: 6, n: 3 }], today, 8);
+    const p = hourlyProfile([{ day: today, hour: 6, n: 3 }], today, 8, 0);
     expect(p.hasUsual).toBe(false);
     expect(p.usualSoFar).toBe(0);
   });

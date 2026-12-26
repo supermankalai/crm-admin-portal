@@ -73,7 +73,7 @@ export function GrowthCard({ stories, defaultKey, currency, index, className }: 
           {head ? (
             <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="inline-flex items-center gap-2">
-                {story.up && <TrendingUp aria-label="Up" className="size-6 text-good" strokeWidth={2.25} />}
+                {story.up && <TrendingUp aria-label="Up" className="size-6 text-good-text" strokeWidth={2.25} />}
                 <span className="type-fig text-[2.75rem]">{head.figure}</span>
               </span>
               <span className="text-sm text-muted-foreground">{head.caption}</span>
@@ -119,7 +119,7 @@ export function GrowthCard({ stories, defaultKey, currency, index, className }: 
                   dataKey="full"
                   stroke="var(--brand)"
                   strokeWidth={2}
-                  fill={`url(#${gradient})`}
+                  fill={/* a wash only when the scale starts at zero */ scale.domain[0] === 0 ? `url(#${gradient})` : "transparent"}
                   isAnimationActive={!reduced}
                   animationDuration={900}
                   dot={{ r: 4, fill: "var(--brand)", stroke: "var(--card)", strokeWidth: 2 }}

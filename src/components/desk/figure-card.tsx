@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { CountUp } from "./count-up";
 import { DeskCard } from "./desk-card";
 
-const TONE: Record<Tone, string> = { good: "text-good", warn: "text-warn", bad: "text-bad", muted: "text-muted-foreground" };
+const TONE: Record<Tone, string> = { good: "text-good-text", warn: "text-warn-text", bad: "text-bad-text", muted: "text-muted-foreground" };
 
 /** A single big figure with one line of context, e.g. "December so far". */
 export function FigureCard({
