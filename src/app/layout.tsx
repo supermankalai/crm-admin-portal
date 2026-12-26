@@ -8,8 +8,10 @@ export const metadata: Metadata = {
   description: "Multi-tenant gym management platform",
 };
 
-// Applies the saved theme before first paint to avoid a flash.
-const themeScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+// Applies the saved theme before first paint to avoid a flash. Light is the
+// default; dark only when the user picked it with the theme toggle (the
+// device's dark-mode setting is deliberately ignored).
+const themeScript = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
