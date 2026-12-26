@@ -34,6 +34,7 @@ function local(d: Date) {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
 }
+let firstPunchAt: Date;
 const minutesAgo = (m: number) => new Date(Math.floor(Date.now() / 1000) * 1000 - m * 60_000);
 
 function req(path: string, init: { method?: string; body?: string; ip?: string } = {}) {
@@ -164,6 +165,7 @@ describe("users and punches", () => {
 
   it("turns a member's punch into a check-in at the device's location, at the punch time", async () => {
     const at = minutesAgo(1);
+    firstPunchAt = at;
     expect((await upload("ATTLOG", `1\t${local(at)}\t0\t1\t0`, SERIAL, "1001")).text).toBe("OK");
     const checkIns = await getOwnerDb().checkIn.findMany({ where: { memberId: w.memberA.id } });
     expect(checkIns).toHaveLength(1);
@@ -177,7 +179,9 @@ describe("users and punches", () => {
   });
 
   it("ignores a resent batch, and counts a second punch within 2 minutes once", async () => {
-    const first = minutesAgo(1);
+    // Re-send exactly the punch from the test above (recomputing "a minute ago" only matched it
+    // when both tests ran within the same second).
+    const first = firstPunchAt;
     await upload("ATTLOG", `1\t${local(first)}\t0\t1\t0`);
     await upload("ATTLOG", `1\t${local(new Date(first.getTime() + 30_000))}\t0\t1\t0`);
     expect(await getOwnerDb().checkIn.count({ where: { memberId: w.memberA.id } })).toBe(1);
