@@ -64,7 +64,7 @@ export default async function CompleteSignupPage({ params }: { params: Promise<{
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl">{link ? `Set up ${link.gymName}` : "Finish setting up your gym"}</h1>
+            <h1 className="type-title">{link ? `Set up ${link.gymName}` : "Finish setting up your gym"}</h1>
           </CardTitle>
           {link && (
             <CardDescription>

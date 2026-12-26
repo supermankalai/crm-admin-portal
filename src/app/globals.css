@@ -3,70 +3,88 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * GymPilot web look (docs/superpowers/specs/2026-12-27-web-redesign-design.md):
+ * soft grey canvas, white cards, ink buttons, one font (Archivo) and one type scale.
+ * --brand is the gym's own colour (set by the gym shell); it is used only for small accents.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.6 0.19 41);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.6 0.19 41);
+  --radius: 0.875rem;
+  --background: #f4f5f7;
+  --foreground: #101828;
+  --card: #ffffff;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+  --primary: #12161d;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #101828;
+  --muted: #f2f4f7;
+  --muted-foreground: #667085;
+  --accent: #f2f4f7;
+  --accent-foreground: #101828;
+  --destructive: #d92d20;
+  --border: #eceef2;
+  --input: #d0d5dd;
+  --ring: #2e6be6;
+  --brand: oklch(0.6 0.19 41);
+  --hero: #12161d;
+  --hero-foreground: #ffffff;
+  --hero-muted: #a3adba;
+  --good: #12a37a;
+  --warn: #e0900b;
+  --bad: #d92d5b;
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
   --chart-3: #1baf7a;
   --chart-4: #eda100;
   --chart-5: #e87ba4;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #101828;
+  --sidebar-border: #eceef2;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.7 0.18 45);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.18 45);
+  --background: #0e1116;
+  --foreground: #f2f4f7;
+  --card: #161a21;
+  --card-foreground: #f2f4f7;
+  --popover: #1b2029;
+  --popover-foreground: #f2f4f7;
+  --primary: #f2f4f7;
+  --primary-foreground: #12161d;
+  --secondary: #222833;
+  --secondary-foreground: #f2f4f7;
+  --muted: #222833;
+  --muted-foreground: #98a2b3;
+  --accent: #222833;
+  --accent-foreground: #f2f4f7;
+  --destructive: #f97066;
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 16%);
+  --ring: #6e9bff;
+  --hero: #1b2029;
+  --hero-foreground: #ffffff;
+  --hero-muted: #a3adba;
   --chart-1: #3987e5;
   --chart-2: #d95926;
   --chart-3: #199e70;
   --chart-4: #c98500;
   --chart-5: #d55181;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar: #161a21;
+  --sidebar-foreground: #f2f4f7;
+  --sidebar-border: rgb(255 255 255 / 8%);
 }
 
 @theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%), 0 12px 32px -16px rgb(16 24 40 / 12%);
+  --shadow-float: 0 0 0 1px rgb(16 24 40 / 6%), 0 24px 48px -16px rgb(16 24 40 / 28%);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -85,6 +103,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -95,11 +120,107 @@
   --color-sidebar-border: var(--sidebar-border);
 }
 
+/* ── Type scale: the only heading sizes used in the app. Named type-* so tailwind-merge
+      never mistakes them for text colours. ── */
+@utility type-title {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  @media (width >= 40rem) {
+    font-size: 1.875rem;
+  }
+}
+
+@utility type-section {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+@utility type-label {
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+@utility type-fig {
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* ── Motion ── */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(93 214 166 / 55%);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgb(93 214 166 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(93 214 166 / 0%);
+  }
+}
+
+@utility animate-page-in {
+  animation: page-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Staggered card entrance on the Desk: set --i on each card. */
+@utility animate-rise-in {
+  animation: rise-in 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@utility animate-live {
+  animation: live-pulse 2s ease-out infinite;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-sm text-foreground antialiased;
+  }
+  ::selection {
+    background: rgb(46 107 230 / 18%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

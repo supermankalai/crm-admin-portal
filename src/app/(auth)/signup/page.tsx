@@ -31,7 +31,7 @@ export default async function SignupPage() {
         )}
       </header>
       <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">Request your 14-day free trial</h1>
+        <h1 className="type-title">Request your 14-day free trial</h1>
         <p className="mt-1 text-muted-foreground">
           {user
             ? `Ask for a new gym on your account (${user.email}). We review every request and email you a link to set it up.`

@@ -20,7 +20,7 @@ export default async function SelectGymPage() {
     <main className="mx-auto flex min-h-svh max-w-lg flex-col justify-center gap-6 p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Welcome, {user.name}</h1>
+          <h1 className="type-title">Welcome, {user.name}</h1>
           <p className="text-sm text-muted-foreground">
             {user.email} ·{" "}
             <Link href="/account" className="underline-offset-4 hover:underline">

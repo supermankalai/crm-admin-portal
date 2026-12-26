@@ -93,7 +93,7 @@ export default async function MembersPage({ params, searchParams }: { params: Pr
                   {t.icon}
                 </span>
               </div>
-              <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{t.value.toLocaleString("en-IN")}</div>
+              <div className="type-fig mt-2 text-[2rem]">{t.value.toLocaleString("en-IN")}</div>
               <div className="text-xs text-muted-foreground">{t.hint}</div>
             </Link>
           );

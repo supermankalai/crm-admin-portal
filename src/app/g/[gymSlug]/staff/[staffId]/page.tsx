@@ -44,7 +44,7 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ g
       )}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{staff.name}</h1>
+          <h1 className="type-title">{staff.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="secondary">{ROLE_LABELS[staff.role]}</Badge>
             {staff.status === "REMOVED" && <Badge variant="danger">Removed</Badge>}

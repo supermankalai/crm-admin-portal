@@ -350,7 +350,7 @@ function RequestSent({ sent, gymName }: { sent: Sent; gymName: string }) {
         <MailCheck className="mx-auto size-10 text-primary" aria-hidden />
         {sent.needsConfirmation ? (
           <>
-            <h2 className="text-xl font-semibold">Check your inbox</h2>
+            <h2 className="type-title">Check your inbox</h2>
             <p className="text-muted-foreground">
               We sent a link to <span className="font-medium text-foreground">{sent.email}</span>. Click it to confirm your email, and your request for {gymName} goes to our team. The
               link works for 24 hours.
@@ -376,7 +376,7 @@ function RequestSent({ sent, gymName }: { sent: Sent; gymName: string }) {
           </>
         ) : (
           <>
-            <h2 className="text-xl font-semibold">Request sent</h2>
+            <h2 className="type-title">Request sent</h2>
             <p className="text-muted-foreground">
               Thanks! We review every request, usually within one working day. When it&apos;s approved, we&apos;ll email <span className="font-medium text-foreground">{sent.email}</span> a
               link to set up {gymName} and start your 14-day free trial.

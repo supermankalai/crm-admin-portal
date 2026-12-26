@@ -37,7 +37,7 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
       </Link>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-bold tracking-tight">{plan.title}</h1>
+          <h1 className="type-title">{plan.title}</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={PLAN_STATUS[plan.status].variant}>{PLAN_STATUS[plan.status].label}</Badge>
             <span>{plan.member ? <>For <Link href={`${gymBase(gymSlug)}/members/${plan.member.id}`} className="hover:underline">{plan.member.name}</Link></> : "Template"}</span>

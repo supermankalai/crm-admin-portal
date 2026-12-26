@@ -102,7 +102,7 @@ export default async function MemberProfilePage({
       <div className="mb-4 flex flex-wrap items-start gap-4">
         <MemberAvatar name={name} gymSlug={gymSlug} photoFileId={member.photoFileId} size="lg" />
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{name}</h1>
+          <h1 className="type-title">{name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span className="font-mono">{formatMemberNumber(member.memberNumber)}</span>
             <MemberStatusBadge status={profile.status} />

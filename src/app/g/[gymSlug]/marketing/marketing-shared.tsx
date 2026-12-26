@@ -50,7 +50,7 @@ export function SourceChip({ source }: { source: LeadSource }) {
 export function NotInPlan({ slug, canManageBilling }: { slug: string; canManageBilling: boolean }) {
   return (
     <div className="rounded-xl border bg-card p-8 text-center">
-      <h1 className="text-xl font-semibold">Marketing &amp; leads isn&apos;t in your plan</h1>
+      <h1 className="type-title">Marketing &amp; leads isn&apos;t in your plan</h1>
       <p className="mt-2 text-sm text-muted-foreground">Track enquiries, free trials and who joined from which ad.</p>
       {canManageBilling && (
         <a href={`${gymBase(slug)}/billing`} className="mt-4 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline">

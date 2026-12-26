@@ -72,11 +72,11 @@ export default async function StudioPage({ params }: { params: Promise<{ gymSlug
             <dl className="grid grid-cols-2 gap-4 sm:max-w-md">
               <div>
                 <dt className="text-sm text-muted-foreground">Members with Studio</dt>
-                <dd className="text-2xl font-semibold tabular-nums">{s.stats.membersWithStudio}</dd>
+                <dd className="type-fig text-[2rem]">{s.stats.membersWithStudio}</dd>
               </div>
               <div>
                 <dt className="text-sm text-muted-foreground">Videos played</dt>
-                <dd className="text-2xl font-semibold tabular-nums">{s.stats.playsThisMonth}</dd>
+                <dd className="type-fig text-[2rem]">{s.stats.playsThisMonth}</dd>
               </div>
             </dl>
             {s.stats.top.length > 0 && (

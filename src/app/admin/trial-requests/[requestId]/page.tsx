@@ -60,7 +60,7 @@ export default async function TrialRequestPage({ params }: { params: Promise<{ r
       </Link>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{r.gymName}</h1>
+          <h1 className="type-title">{r.gymName}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={s.variant}>{s.label}</Badge>
             <Badge variant="info">{r.plan.name} plan</Badge>

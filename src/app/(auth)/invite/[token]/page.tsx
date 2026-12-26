@@ -64,7 +64,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl">{invitation ? `Join ${invitation.gymName}` : "Staff invitation"}</h1>
+            <h1 className="type-title">{invitation ? `Join ${invitation.gymName}` : "Staff invitation"}</h1>
           </CardTitle>
           {invitation && invitation.state === "valid" && <CardDescription>You&apos;ve been invited as {ROLE_LABELS[invitation.role as GymRole]}.</CardDescription>}
         </CardHeader>

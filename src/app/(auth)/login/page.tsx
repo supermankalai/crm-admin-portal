@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <BrandMark className="size-9" /> GymPilot
         </div>
         <div className="space-y-3">
-          <h2 className="text-3xl font-bold">Run every gym from one secure platform.</h2>
+          <h2 className="type-title sm:text-[2.25rem]">Run every gym from one secure platform.</h2>
           <p className="max-w-md text-zinc-400">
             Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.
           </p>
@@ -47,7 +47,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <BrandMark /> GymPilot
             </div>
             <CardTitle>
-              <h1 className="text-2xl">Sign in</h1>
+              <h1 className="type-title">Sign in</h1>
             </CardTitle>
             <CardDescription>Use your staff or platform account.</CardDescription>
           </CardHeader>

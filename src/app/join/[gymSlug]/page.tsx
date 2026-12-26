@@ -32,14 +32,14 @@ export default async function JoinPage({ params, searchParams }: Props) {
       {gym.open ? (
         <>
           <div>
-            <h1 className="text-2xl font-bold">Book your free trial</h1>
+            <h1 className="type-title">Book your free trial</h1>
             <p className="mt-1 text-muted-foreground">Leave your details and we&apos;ll message you to fix a time.</p>
           </div>
           <JoinForm slug={gymSlug} src={one(q.src).slice(0, 40)} campaign={one(q.c).slice(0, 120)} color={color} />
         </>
       ) : (
         <div className="rounded-xl border bg-card p-6">
-          <h1 className="text-xl font-semibold">Online sign-up isn&apos;t open right now.</h1>
+          <h1 className="type-title">Online sign-up isn&apos;t open right now.</h1>
           <p className="mt-2 text-muted-foreground">Please call or visit the gym.</p>
         </div>
       )}

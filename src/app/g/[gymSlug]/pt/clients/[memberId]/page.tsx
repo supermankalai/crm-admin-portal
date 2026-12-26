@@ -55,7 +55,7 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
       </Link>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{d.member.name}</h1>
+          <h1 className="type-title">{d.member.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span className="font-mono">{d.member.memberNumber}</span>
             <MemberStatusBadge status={d.member.status} />

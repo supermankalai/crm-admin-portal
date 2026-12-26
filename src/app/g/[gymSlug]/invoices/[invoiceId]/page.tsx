@@ -64,7 +64,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
               <p className="text-sm text-muted-foreground">{[gym.email, gym.phone].filter(Boolean).join(" · ")}</p>
             </div>
             <div className="text-right">
-              <h1 className="font-mono text-xl font-bold">{formatInvoiceNumber(invoice.number)}</h1>
+              <h1 className="type-title tabular-nums">{formatInvoiceNumber(invoice.number)}</h1>
               <div className="mt-1 flex justify-end gap-1">
                 {statusBadge}
                 {invoice.isTest && <TestBadge />}

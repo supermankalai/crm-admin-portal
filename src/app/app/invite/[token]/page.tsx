@@ -25,7 +25,7 @@ export default async function MemberAppInvitePage({ params }: { params: Promise<
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl">Open the GymPilot app</h1>
+            <h1 className="type-title">Open the GymPilot app</h1>
           </CardTitle>
           <CardDescription>Your gym invited you to the GymPilot member app. Open this page on the phone where the app is installed.</CardDescription>
         </CardHeader>

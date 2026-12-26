@@ -23,13 +23,13 @@ export default async function PayPage({ params, searchParams }: { params: Promis
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-5 py-10">
       {page.kind === "expired" && (
         <section className="grid gap-2">
-          <h1 className="text-2xl font-bold">This payment link has expired</h1>
+          <h1 className="type-title">This payment link has expired</h1>
           <p className="text-muted-foreground">Go back to the app and tap Pay again.</p>
         </section>
       )}
       {page.kind === "paid" && (
         <section className="grid gap-2">
-          <h1 className="text-2xl font-bold">Paid</h1>
+          <h1 className="type-title">Paid</h1>
           <p className="text-muted-foreground">
             Your {page.planName} plan starts {page.startDay}. You can go back to the app.
           </p>
@@ -37,7 +37,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
       )}
       {page.kind === "received" && (
         <section className="grid gap-2">
-          <h1 className="text-2xl font-bold">Payment received</h1>
+          <h1 className="type-title">Payment received</h1>
           <p className="text-muted-foreground">We&apos;ll let you know when your {page.planName} plan is active. You can go back to the app.</p>
         </section>
       )}
@@ -47,7 +47,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
             <p className="text-sm font-semibold" style={{ color: page.brandColor }}>
               {page.gymName}
             </p>
-            <h1 className="text-2xl font-bold">{page.planName}</h1>
+            <h1 className="type-title">{page.planName}</h1>
             <p className="text-muted-foreground">Starts {page.startDay}</p>
           </header>
           <p className="text-4xl font-bold tabular-nums">{formatMoney(page.amountMinor, page.currency)}</p>

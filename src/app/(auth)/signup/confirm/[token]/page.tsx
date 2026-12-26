@@ -17,7 +17,7 @@ export default async function ConfirmTrialEmailPage({ params }: { params: Promis
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl">Confirm your email</h1>
+            <h1 className="type-title">Confirm your email</h1>
           </CardTitle>
         </CardHeader>
         <CardContent>

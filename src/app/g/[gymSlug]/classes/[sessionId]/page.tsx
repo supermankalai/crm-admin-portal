@@ -82,7 +82,7 @@ export default async function SessionPage({ params }: { params: Promise<{ gymSlu
         <div className="flex items-start gap-3">
           <span className="mt-1 h-10 w-1.5 rounded-full" style={{ backgroundColor: session.classType.color }} aria-hidden />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">{session.classType.name}</h1>
+            <h1 className="type-title">{session.classType.name}</h1>
             <p className="text-sm text-muted-foreground">
               {date} · {localTime(session.startsAt, tz)}–{localTime(session.endsAt, tz)} · {session.room ? `${session.room.location.name}, ${placeLabel(session.deliveryMode, session.room.name)}` : "Online"} · with {session.trainer.user.name}
             </p>

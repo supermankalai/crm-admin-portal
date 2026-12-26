@@ -15,7 +15,7 @@ export default async function AccountPage() {
         <ArrowLeft className="size-4" aria-hidden /> Back
       </Link>
       <div>
-        <h1 className="text-2xl font-bold">Account &amp; security</h1>
+        <h1 className="type-title">Account &amp; security</h1>
         <p className="text-sm text-muted-foreground">
           Signed in as <span className="font-medium text-foreground">{user.name}</span> ({user.email})
         </p>
