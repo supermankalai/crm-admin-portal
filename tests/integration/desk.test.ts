@@ -1,0 +1,128 @@
+import { createId } from "@paralleldrive/cuid2";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDays, dayBounds, fromDateString, localDate } from "@/domain/dates";
+import { getDashboard } from "@/server/services/dashboard";
+import { resolveTenant } from "@/server/tenant/resolve";
+import type { TenantContext } from "@/server/tenant/types";
+import { createTwoGyms, type World } from "../support/fixtures";
+import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
+
+const TZ = "Asia/Kolkata";
+const today = () => localDate(new Date(), TZ);
+
+let w: World;
+let ownerA: TenantContext;
+let deskA: TenantContext;
+let trainerA: TenantContext;
+let planId: string;
+let locationA: string;
+const ids: Record<string, string> = {};
+
+async function addMember(key: string, firstName: string, lastName: string, extra: { prospect?: boolean } = {}) {
+  const id = createId();
+  const owner = getOwnerDb();
+  const n = await owner.member.count({ where: { gymId: w.gymA.id } });
+  await owner.member.create({ data: { id, gymId: w.gymA.id, memberNumber: 100 + n, firstName, lastName, checkInCode: `C${id.slice(0, 9).toUpperCase()}`, prospect: extra.prospect ?? false } });
+  ids[key] = id;
+  return id;
+}
+
+async function giveMembership(memberId: string, start: string, end: string) {
+  await getOwnerDb().membership.create({ data: { id: createId(), gymId: w.gymA.id, memberId, planId, startDate: fromDateString(start), endDate: fromDateString(end), priceMinor: 180_000 } });
+}
+
+async function checkIn(gymId: string, memberId: string, locationId: string, at: Date) {
+  await getOwnerDb().checkIn.create({ data: { gymId, memberId, locationId, method: "NAME_SEARCH", result: "ALLOWED", checkedInAt: at } });
+}
+
+beforeAll(async () => {
+  await truncateAll();
+  w = await createTwoGyms();
+  const owner = getOwnerDb();
+  const test = await owner.platformPlan.findFirstOrThrow({ where: { code: "TEST" } });
+  for (const g of [w.gymA, w.gymB]) {
+    await owner.gym.update({ where: { id: g.id }, data: { status: "ACTIVE", timezone: TZ } });
+    await owner.gymSubscription.create({ data: { gymId: g.id, planId: test.id, status: "ACTIVE", currentPeriodStart: new Date(Date.now() - 86_400_000), currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000) } });
+    await owner.gymCounter.createMany({ data: [{ gymId: g.id, key: "member", value: 1 }, { gymId: g.id, key: "invoice", value: 0 }] });
+  }
+  const trainerUser = await owner.user.create({ data: { email: "trainer.desk@test.example", name: "Trainer A", passwordHash: "$argon2id$x" } });
+  await owner.staffMember.create({ data: { gymId: w.gymA.id, userId: trainerUser.id, role: "TRAINER" } });
+  const u = (x: { id: string; name: string; email: string | null }) => ({ id: x.id, name: x.name, email: x.email ?? "", isSuperAdmin: false });
+  ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
+  deskA = (await resolveTenant(u(w.users.deskA), "gym-a"))!;
+  trainerA = (await resolveTenant(u(trainerUser), "gym-a"))!;
+  planId = (await owner.membershipPlan.create({ data: { gymId: w.gymA.id, name: "Monthly", type: "MONTHLY", priceMinor: 180_000, durationDays: 30 } })).id;
+  locationA = (await owner.location.create({ data: { gymId: w.gymA.id, name: "Main" } })).id;
+  const locationB = (await owner.location.create({ data: { gymId: w.gymB.id, name: "Main" } })).id;
+
+  const t = today();
+  const morning = dayBounds(t, TZ).start.getTime() + 6 * 3_600_000; // 06:00 gym time
+
+  const priya = await addMember("priya", "Priya", "Raman");
+  await giveMembership(priya, addDays(t, -28), addDays(t, 1)); // ends tomorrow
+  await checkIn(w.gymA.id, priya, locationA, new Date(morning + 10 * 60_000));
+
+  const arjun = await addMember("arjun", "Arjun", "Kumar");
+  await giveMembership(arjun, addDays(t, -10), addDays(t, 80));
+  await owner.invoice.create({
+    data: { gymId: w.gymA.id, number: 1, memberId: arjun, currency: "INR", subtotalMinor: 150_000, taxMinor: 0, totalMinor: 150_000, issuedAt: new Date(), dueDate: fromDateString(addDays(t, -5)) },
+  });
+  await checkIn(w.gymA.id, arjun, locationA, new Date(morning + 20 * 60_000));
+
+  const sneha = await addMember("sneha", "Sneha", "Iyer", { prospect: true });
+  await checkIn(w.gymA.id, sneha, locationA, new Date(morning + 30 * 60_000));
+
+  const fathima = await addMember("fathima", "Fathima", "Begum");
+  await giveMembership(fathima, addDays(t, -32), addDays(t, -2)); // expired two days ago, not renewed
+
+  // Same weekday last week, for the "usual" line.
+  await checkIn(w.gymA.id, arjun, locationA, new Date(morning - 7 * 86_400_000));
+  // Another gym's check-in must never show.
+  await checkIn(w.gymB.id, w.memberB.id, locationB, new Date(morning + 40 * 60_000));
+  await owner.payment.create({ data: { gymId: w.gymA.id, memberId: arjun, amountMinor: 50_000, currency: "INR", method: "CASH", receivedAt: new Date(), recordedById: ownerA.staffId! } });
+});
+
+afterAll(disconnectAll);
+
+describe("Desk data", () => {
+  it("lists today's arrivals newest first with one flag each", async () => {
+    const d = await getDashboard(ownerA);
+    expect(d.atTheDoor.map((r) => r.name)).toEqual(["Sneha Iyer", "Arjun Kumar", "Priya Raman"]);
+    expect(d.atTheDoor.map((r) => r.flag)).toEqual(["trial", "overdue", "ending"]);
+    expect(d.atTheDoor.find((r) => r.name === "Priya Raman")).toMatchObject({ plan: "Monthly", daysLeft: 1 });
+  });
+
+  it("gathers people to call: expired, overdue and ending soon", async () => {
+    const d = await getDashboard(ownerA);
+    const byName = Object.fromEntries(d.toCall.map((c) => [c.name, c]));
+    expect(byName["Fathima Begum"]).toMatchObject({ reason: "expired", date: addDays(today(), -2) });
+    expect(byName["Arjun Kumar"]).toMatchObject({ reason: "overdue", amountDue: 150_000 });
+    expect(byName["Priya Raman"]).toMatchObject({ reason: "ending", date: addDays(today(), 1) });
+    expect(d.toCall.map((c) => c.reason)).toEqual(["expired", "overdue", "ending"]);
+  });
+
+  it("counts check-ins by hour and by month for this gym only", async () => {
+    const d = await getDashboard(ownerA);
+    expect(d.hourlyRows).toEqual(expect.arrayContaining([{ day: today(), hour: 6, n: 3 }, { day: addDays(today(), -7), hour: 6, n: 1 }]));
+    expect(d.visitsByMonth).toHaveLength(6);
+    expect(d.visitsByMonth.at(-1)).toBeGreaterThanOrEqual(3);
+    expect(d.nowHour).toBeGreaterThanOrEqual(0);
+    expect(d.nowHour).toBeLessThan(24);
+    expect(Array.isArray(d.classesToday)).toBe(true);
+  });
+
+  it("shows this month's money only to roles with financials", async () => {
+    const owner = await getDashboard(ownerA);
+    expect(owner.monthSoFar?.net).toBe(50_000);
+    expect(owner.paymentsToday).toBe(1);
+    const desk = await getDashboard(deskA);
+    expect(desk.monthSoFar).toBeNull();
+    expect(desk.paymentsToday).toBeNull();
+  });
+
+  it("shows trainers only their own clients", async () => {
+    const d = await getDashboard(trainerA);
+    expect(d.atTheDoor).toEqual([]);
+    expect(d.toCall).toEqual([]);
+  });
+});

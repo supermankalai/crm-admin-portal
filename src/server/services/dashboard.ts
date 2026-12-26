@@ -1,8 +1,17 @@
 import "server-only";
-import { addDays, dayBounds, monthBounds, toDateString, type DateString } from "@/domain/dates";
+import { addDays, dayBounds, diffDays, fromDateString, monthBounds, toDateString, type DateString } from "@/domain/dates";
+import type { HourRow } from "@/domain/desk";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
-import { todayFor } from "./members/shared";
+import { todayFor, visibilityWhere } from "./members/shared";
+
+export type DoorFlag = "trial" | "overdue" | "ending" | null;
+export type CallReason = "expired" | "overdue" | "ending";
+
+/** The gym-local hour now (0–23). */
+function localHour(timeZone: string): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).format(new Date())) % 24;
+}
 
 /**
  * Gym dashboard figures, all from live queries in the gym's RLS context and the gym's time zone.
@@ -88,6 +97,8 @@ export async function getDashboard(ctx: TenantContext) {
     });
 
     let revenue: { today: number; month: number; trend: { month: DateString; netMinor: number }[] } | null = null;
+    let monthSoFar: { net: number; lastMonthSameSpan: number } | null = null;
+    let paymentsToday: number | null = null;
     if (financials) {
       const sumPayments = async (from: Date, to: Date) =>
         (await tx.payment.aggregate({ _sum: { amountMinor: true }, where: { deletedAt: null, status: { not: "VOID" }, receivedAt: { gte: from, lt: to } } }))._sum.amountMinor ?? 0;
@@ -95,6 +106,12 @@ export async function getDashboard(ctx: TenantContext) {
         (await tx.refund.aggregate({ _sum: { amountMinor: true }, where: { refundedAt: { gte: from, lt: to } } }))._sum.amountMinor ?? 0;
       const todayNet = (await sumPayments(day.start, day.end)) - (await sumRefunds(day.start, day.end));
       const monthNet = (await sumPayments(month.start, month.end)) - (await sumRefunds(month.start, month.end));
+      paymentsToday = await tx.payment.count({ where: { deletedAt: null, status: { not: "VOID" }, receivedAt: { gte: day.start, lt: day.end } } });
+
+      // Month to date against the same stretch of last month (e.g. 1–27 Dec vs 1–27 Nov).
+      const prevStart = monthBounds(addDays(month.firstDay, -1), tz).start;
+      const prevEnd = new Date(Math.min(prevStart.getTime() + (Date.now() - month.start.getTime()), month.start.getTime()));
+      monthSoFar = { net: monthNet, lastMonthSameSpan: (await sumPayments(prevStart, prevEnd)) - (await sumRefunds(prevStart, prevEnd)) };
 
       const paid = await tx.$queryRawUnsafe<{ m: string; total: bigint }[]>(
         `SELECT to_char(date_trunc('month', "receivedAt" AT TIME ZONE $1), 'YYYY-MM-01') AS m, sum("amountMinor")::bigint AS total
@@ -137,6 +154,123 @@ export async function getDashboard(ctx: TenantContext) {
 
     const myClients = ownClassesOnly && ctx.staffId ? await tx.trainerClient.count({ where: { trainerId: ctx.staffId, member: { deletedAt: null } } }) : null;
 
+    // ── Desk ──
+    // Check-ins per hour: today and the same weekday in each of the previous four weeks.
+    const weekdays = [0, 7, 14, 21, 28].map((d) => addDays(today, -d));
+    const hourlyRows = await tx.$queryRawUnsafe<HourRow[]>(
+      `SELECT to_char(("checkedInAt" AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS day, extract(hour FROM "checkedInAt" AT TIME ZONE $1)::int AS hour, count(*)::int AS n
+         FROM "CheckIn" WHERE result = 'ALLOWED' AND "checkedInAt" >= $2 AND "checkedInAt" < $3
+          AND ("checkedInAt" AT TIME ZONE $1)::date = ANY($4::date[])
+        GROUP BY 1, 2`,
+      tz,
+      dayBounds(weekdays[weekdays.length - 1], tz).start,
+      day.end,
+      weekdays
+    );
+
+    const visitRows = await tx.$queryRawUnsafe<{ m: string; n: number }[]>(
+      `SELECT to_char(date_trunc('month', "checkedInAt" AT TIME ZONE $1), 'YYYY-MM-01') AS m, count(*)::int AS n
+         FROM "CheckIn" WHERE result = 'ALLOWED' AND "checkedInAt" >= $2 GROUP BY 1`,
+      tz,
+      sixMonthsStart
+    );
+    const visitsBy = new Map(visitRows.map((r) => [r.m, r.n]));
+
+    // At the door: today's latest arrivals (one row per member), with the most useful flag.
+    const arrivals = await tx.checkIn.findMany({
+      where: { result: "ALLOWED", checkedInAt: { gte: day.start, lt: day.end }, member: visibilityWhere(ctx) },
+      orderBy: { checkedInAt: "desc" },
+      take: 20,
+      select: {
+        checkedInAt: true,
+        member: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            prospect: true,
+            photoFileId: true,
+            memberships: {
+              where: { status: { in: ["ACTIVE", "FROZEN"] }, startDate: { lte: fromDateString(today) }, endDate: { gte: fromDateString(today) }, plan: { type: { not: "TRIAL" } } },
+              orderBy: { endDate: "desc" },
+              take: 1,
+              select: { endDate: true, plan: { select: { name: true } } },
+            },
+          },
+        },
+      },
+    });
+    const seen = new Set<string>();
+    const door = arrivals.filter((a) => !seen.has(a.member.id) && seen.add(a.member.id)).slice(0, 6);
+    const overdueRows = door.length
+      ? await tx.invoice.findMany({
+          where: { memberId: { in: door.map((a) => a.member.id) }, status: "OPEN", deletedAt: null, isTest: false, dueDate: { lt: fromDateString(today) } },
+          select: { memberId: true },
+        })
+      : [];
+    const overdueMembers = new Set(overdueRows.map((r) => r.memberId));
+    const atTheDoor = door.map((a) => {
+      const current = a.member.memberships[0];
+      const daysLeft = current ? diffDays(today, toDateString(current.endDate)) : null;
+      const flag: DoorFlag = a.member.prospect ? "trial" : overdueMembers.has(a.member.id) ? "overdue" : daysLeft !== null && daysLeft <= 3 ? "ending" : null;
+      return { memberId: a.member.id, name: `${a.member.firstName} ${a.member.lastName}`, photoFileId: a.member.photoFileId, at: a.checkedInAt, plan: current?.plan.name ?? null, daysLeft, flag };
+    });
+
+    // Today's classes, past ones included so the timeline reads through the day.
+    const classesToday = await tx.classSession.findMany({
+      where: { startsAt: { gte: day.start, lt: day.end }, status: { not: "CANCELLED" }, ...(ownClassesOnly ? { trainerId: ctx.staffId ?? "__none__" } : {}) },
+      orderBy: { startsAt: "asc" },
+      take: 12,
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        capacity: true,
+        classType: { select: { name: true, color: true } },
+        trainer: { select: { user: { select: { name: true } } } },
+        _count: { select: { bookings: { where: { status: { in: ["BOOKED", "ATTENDED"] } } } } },
+      },
+    });
+
+    // To call: lapsed in the last week and not renewed, unpaid past due date, or ending within 3 days.
+    const expired = await tx.$queryRawUnsafe<{ memberId: string; name: string; endDate: Date }[]>(
+      `SELECT DISTINCT ON (m.id) m.id AS "memberId", m."firstName" || ' ' || m."lastName" AS name, s."endDate"
+         FROM "Membership" s JOIN "Member" m ON m.id = s."memberId"
+        WHERE m."deletedAt" IS NULL AND NOT m.prospect AND s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")}
+          AND s."endDate" >= $1::date AND s."endDate" < $2::date
+          AND NOT EXISTS (SELECT 1 FROM "Membership" n WHERE n."memberId" = s."memberId" AND n.id <> s.id AND n."endDate" >= $2::date AND n.status <> 'CANCELLED')
+          AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM "TrainerClient" tc WHERE tc."memberId" = m.id AND tc."trainerId" = $4))
+        ORDER BY m.id, s."endDate" DESC`,
+      addDays(today, -7),
+      today,
+      ownClientsOnly,
+      ctx.staffId ?? "__none__"
+    );
+    const unpaid = await tx.invoice.findMany({
+      where: { status: "OPEN", deletedAt: null, isTest: false, dueDate: { lt: fromDateString(today) }, member: visibilityWhere(ctx) },
+      orderBy: { dueDate: "asc" },
+      take: 20,
+      select: { memberId: true, totalMinor: true, amountPaidMinor: true, dueDate: true, member: { select: { firstName: true, lastName: true } } },
+    });
+    const owed = new Map<string, { name: string; amountDue: number; date: DateString }>();
+    for (const inv of unpaid) {
+      const prev = owed.get(inv.memberId);
+      const due = inv.totalMinor - inv.amountPaidMinor;
+      if (prev) prev.amountDue += due;
+      else owed.set(inv.memberId, { name: `${inv.member.firstName} ${inv.member.lastName}`, amountDue: due, date: toDateString(inv.dueDate) });
+    }
+    const calls: { memberId: string; name: string; reason: CallReason; date: DateString; amountDue: number | null }[] = [
+      ...expired
+        .sort((a, b) => b.endDate.getTime() - a.endDate.getTime())
+        .map((e) => ({ memberId: e.memberId, name: e.name, reason: "expired" as const, date: toDateString(e.endDate), amountDue: null })),
+      ...[...owed].map(([memberId, o]) => ({ memberId, name: o.name, reason: "overdue" as const, date: o.date, amountDue: o.amountDue })),
+      ...expiring
+        .filter((e) => diffDays(today, toDateString(e.endDate)) <= 3)
+        .map((e) => ({ memberId: e.memberId, name: e.name, reason: "ending" as const, date: toDateString(e.endDate), amountDue: null })),
+    ];
+    const called = new Set<string>();
+    const toCall = calls.filter((c) => !called.has(c.memberId) && called.add(c.memberId));
+
     return {
       today,
       activeMembers: active,
@@ -148,6 +282,23 @@ export async function getDashboard(ctx: TenantContext) {
       growth: months.map((m, i) => ({ month: m, activeMembers: activeByDay.get(snapshotDays[i]) ?? 0, newMembers: joinsBy.get(m) ?? 0 })),
       myClients,
       ownClassesOnly,
+      hourlyRows,
+      nowHour: localHour(tz),
+      visitsByMonth: months.map((m) => visitsBy.get(m) ?? 0),
+      atTheDoor,
+      classesToday: classesToday.map((c) => ({
+        id: c.id,
+        name: c.classType.name,
+        color: c.classType.color,
+        startsAt: c.startsAt,
+        endsAt: c.endsAt,
+        trainer: c.trainer.user.name,
+        booked: c._count.bookings,
+        capacity: c.capacity,
+      })),
+      toCall,
+      monthSoFar,
+      paymentsToday,
     };
   });
 }
