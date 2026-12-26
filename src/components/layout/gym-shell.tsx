@@ -1,37 +1,29 @@
 "use client";
 
 import { gymUrl } from "@/lib/gym-url";
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Building2,
-  CalendarClock,
-  CalendarDays,
-  ChartColumn,
-  Check,
-  KeyRound,
-  ChevronsUpDown,
-  ClipboardList,
-  CreditCard,
   Bell,
-  LayoutDashboard,
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  House,
+  KeyRound,
   LogOut,
-  Menu,
+  Moon,
   Plus,
-  Settings,
-  ShoppingBag,
-  Clapperboard,
-  GalleryHorizontal,
-  Tags,
-  UserCog,
-  Users,
+  Search,
   ShieldCheck,
-  Sparkles,
-  X, Dumbbell, HeartPulse, Megaphone, Target } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+  SlidersHorizontal,
+  Sun,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { buildHubs, type HubKey } from "@/domain/hubs";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,54 +32,49 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { CommandSearch, type CommandLink } from "@/components/layout/command-search";
 import { PoweredBy } from "@/components/layout/powered-by";
-import type { NavIcon } from "@/components/layout/nav-config";
+import { useThemeToggle } from "@/components/layout/theme-toggle";
 import { cn, initials } from "@/lib/utils";
 
-const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
-  dashboard: LayoutDashboard,
+const HUB_ICONS: Record<HubKey, typeof House> = {
+  desk: House,
   members: Users,
-  payments: CreditCard,
-  plans: Tags,
+  money: Wallet,
   classes: CalendarDays,
-  staff: UserCog,
-  schedule: CalendarClock,
-  reports: ChartColumn,
-  notifications: Bell,
-  settings: Settings,
-  audit: ClipboardList,
-  billing: Sparkles,
-  announcements: Megaphone,
-  workouts: Dumbbell,
-  pt: HeartPulse,
-  marketing: Target,
-  shop: ShoppingBag,
-  studio: Clapperboard,
-  banners: GalleryHorizontal,
+  grow: TrendingUp,
+  setup: SlidersHorizontal,
 };
 
 export type ShellProps = {
   gym: { slug: string; name: string; brandColor: string; logoUrl?: string | null };
+  /** Prefix for this gym's links ("" on its own subdomain). */
+  base: string;
   /** Bell in the header; omitted when the user can't see notifications. */
   notifications?: { href: string; unread: number };
   roleLabel: string;
   user: { name: string; email: string; isSuperAdmin: boolean };
-  nav: { label: string; href: string; icon: NavIcon }[];
+  nav: { label: string; href: string; hub: HubKey | null; keywords?: string[] }[];
+  /** Quick actions for the command search, already filtered by permission. */
+  actions: CommandLink[];
+  /** "Add member" in the top bar, when the user may add members. */
+  addMemberHref?: string;
+  canSearchMembers: boolean;
   gyms: { slug: string; name: string; roleLabel: string; brandColor: string }[];
   banner?: ReactNode;
   logoutAction: () => Promise<void>;
   children: ReactNode;
 };
 
-function GymMark({ color, logoUrl, className }: { color: string; logoUrl?: string | null; className?: string }) {
+function GymMark({ name, color, logoUrl, className }: { name: string; color: string; logoUrl?: string | null; className?: string }) {
   if (logoUrl) {
     // eslint-disable-next-line @next/next/no-img-element -- served by our authenticated file route
-    return <img src={logoUrl} alt="" className={cn("size-8 shrink-0 rounded-lg border bg-card object-contain", className)} />;
+    return <img src={logoUrl} alt="" className={cn("size-9 shrink-0 rounded-xl border bg-card object-contain", className)} />;
   }
   return (
-    <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg text-white", className)} style={{ backgroundColor: color }} aria-hidden>
-      <Building2 className="size-4" />
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold text-white", className)} style={{ backgroundColor: color }} aria-hidden>
+      {initials(name) || <Building2 className="size-4" />}
     </span>
   );
 }
@@ -97,23 +84,20 @@ function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="flex w-full items-center gap-2 rounded-lg p-2 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="flex min-w-0 items-center gap-2.5 rounded-2xl p-1 pr-2 text-left transition-colors hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/5"
           aria-label={`Current gym: ${gym.name}. Switch gym`}
         >
-          <GymMark color={gym.brandColor} logoUrl={gym.logoUrl} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{gym.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">/g/{gym.slug}</span>
-          </span>
-          <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden />
+          <GymMark name={gym.name} color={gym.brandColor} logoUrl={gym.logoUrl} />
+          <span className="hidden max-w-[200px] truncate text-[15px] font-semibold tracking-tight sm:block">{gym.name}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Switch gym</DropdownMenuLabel>
+        <DropdownMenuLabel className="type-label text-muted-foreground">Switch gym</DropdownMenuLabel>
         {gyms.map((g) => (
           <DropdownMenuItem key={g.slug} asChild>
             <Link href={gymUrl(g.slug, "/dashboard", "")} className="flex items-center gap-2">
-              <GymMark color={g.brandColor} className="size-6 rounded-md [&_svg]:size-3" />
+              <GymMark name={g.name} color={g.brandColor} className="size-7 rounded-lg text-[10px]" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{g.name}</span>
                 <span className="block text-xs text-muted-foreground">{g.roleLabel}</span>
@@ -133,134 +117,234 @@ function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
   );
 }
 
-function SidebarNav({ nav, onNavigate }: { nav: ShellProps["nav"]; onNavigate?: () => void }) {
-  const pathname = usePathname();
+function AccountMenu({ user, roleLabel, logoutAction }: Pick<ShellProps, "user" | "roleLabel" | "logoutAction">) {
+  const { dark, toggle } = useThemeToggle();
   return (
-    <nav aria-label="Gym" className="grid gap-1">
-      {nav.map((item) => {
-        const Icon = ICONS[item.icon];
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              active && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
-            )}
-          >
-            <Icon className="size-4" aria-hidden />
-            {item.label}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground transition-transform hover:scale-[1.04] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          aria-label="Account menu"
+        >
+          {initials(user.name)}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>
+          <div className="font-semibold">{user.name}</div>
+          <div className="truncate text-xs font-normal text-muted-foreground">{user.email}</div>
+          <div className="mt-1 text-xs font-normal text-muted-foreground">Signed in as {roleLabel}</div>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/select-gym">
+            <Building2 /> All my gyms
           </Link>
-        );
-      })}
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/account">
+            <KeyRound /> Account &amp; security
+          </Link>
+        </DropdownMenuItem>
+        {user.isSuperAdmin && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin">
+              <ShieldCheck /> Platform admin
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={toggle}>
+          {dark ? <Sun /> : <Moon />} {dark ? "Light mode" : "Dark mode"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => void logoutAction()}>
+          <LogOut /> Log out
+        </DropdownMenuItem>
+        <PoweredBy className="px-2.5 pt-2 pb-1" />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Floating glass dock: one button per hub, with an ink pill that slides to the current hub. */
+function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
+  const refs = useRef<Partial<Record<HubKey, HTMLAnchorElement | null>>>({});
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  const activeKey = hubs.find((h) => h.active)?.key ?? null;
+
+  useLayoutEffect(() => {
+    const el = activeKey ? refs.current[activeKey] : null;
+    // Measured after layout so the pill can slide between hubs.
+    setPill(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+  }, [activeKey, hubs.length]);
+
+  if (hubs.length < 2) return null;
+  return (
+    <nav
+      aria-label="Main menu"
+      className="fixed bottom-3 left-1/2 z-40 flex max-w-[calc(100%-1rem)] -translate-x-1/2 overflow-x-auto rounded-[22px] border border-white/70 bg-white/80 p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150 sm:bottom-6 print:hidden dark:border-white/10 dark:bg-[#1b2029]/80"
+    >
+      <div className="relative flex gap-0.5">
+        {pill && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 rounded-2xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
+            style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
+          />
+        )}
+        {hubs.map((h) => {
+          const Icon = HUB_ICONS[h.key];
+          return (
+            <Link
+              key={h.key}
+              ref={(el) => {
+                refs.current[h.key] = el;
+              }}
+              href={h.href}
+              aria-current={h.active ? "page" : undefined}
+              className={cn(
+                "relative flex min-w-[64px] flex-col items-center gap-1 rounded-2xl px-2.5 pt-2.5 pb-2 text-[11.5px] font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-w-[72px]",
+                h.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5",
+                h.active && !pill && "bg-primary"
+              )}
+            >
+              <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              {h.label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
 
-export function GymShell({ gym, notifications, roleLabel, user, nav, gyms, banner, logoutAction, children }: ShellProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const sidebar = (onNavigate?: () => void) => (
-    <div className="flex h-full flex-col gap-4 p-3">
-      <GymSwitcher gym={gym} gyms={gyms} />
-      <div className="flex-1 overflow-y-auto">
-        <SidebarNav nav={nav} onNavigate={onNavigate} />
-      </div>
-      <p className="px-3 text-xs text-muted-foreground">
-        Signed in as <Badge variant="secondary">{roleLabel}</Badge>
-      </p>
-      <PoweredBy className="px-3" />
-    </div>
+/** Pages inside the current hub, shown above the page when the hub has more than one. */
+function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
+  return (
+    <nav aria-label={`${hub.label} pages`} className="mb-7 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border bg-card p-1 shadow-xs print:hidden">
+      {hub.items.map((i) => (
+        <Link
+          key={i.href}
+          href={i.href}
+          aria-current={i.active ? "page" : undefined}
+          className={cn(
+            "flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+            i.active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
+export function GymShell({
+  gym,
+  base,
+  notifications,
+  roleLabel,
+  user,
+  nav,
+  actions,
+  addMemberHref,
+  canSearchMembers,
+  gyms,
+  banner,
+  logoutAction,
+  children,
+}: ShellProps) {
+  const pathname = usePathname();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const { hubs, current } = buildHubs(nav, pathname, base);
+  const currentHub = hubs.find((h) => h.key === current);
+
+  // Ctrl/⌘+K anywhere, or "/" when not typing, opens the command search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const searchLabel = canSearchMembers ? "Search members, or type what to do" : "Type what to do";
 
   return (
-    <div className="flex min-h-svh">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded focus:bg-background focus:p-2">
+    <div className="flex min-h-svh flex-col" style={{ "--brand": gym.brandColor } as CSSProperties}>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:bg-card focus:p-2">
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 border-r bg-sidebar lg:block print:hidden">{sidebar()}</aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r bg-sidebar">
-            <div className="flex justify-end p-2">
-              <Button variant="ghost" size="icon" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
-                <X />
-              </Button>
-            </div>
-            {sidebar(() => setMobileOpen(false))}
-          </aside>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur md:px-6 print:hidden">
-          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
-            <Menu />
-          </Button>
-          <span className="truncate font-semibold lg:hidden">{gym.name}</span>
-          <div className="flex-1" />
-          {notifications && (
-            <Button asChild variant="ghost" size="icon" className="relative">
-              <Link href={notifications.href} aria-label={notifications.unread ? `Notifications, ${notifications.unread} unread` : "Notifications"}>
-                <Bell aria-hidden />
-                {notifications.unread > 0 && (
-                  <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white tabular-nums" aria-hidden>
-                    {notifications.unread > 99 ? "99+" : notifications.unread}
-                  </span>
-                )}
-              </Link>
+      <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-xl print:hidden">
+        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-3 px-4 md:px-10">
+          <GymSwitcher gym={gym} gyms={gyms} />
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="mx-auto hidden h-11 max-w-[560px] flex-1 items-center gap-2.5 rounded-full border bg-card pr-2 pl-4 text-left text-sm text-muted-foreground shadow-xs transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex"
+          >
+            <Search className="size-[18px] shrink-0" aria-hidden />
+            <span className="flex-1 truncate">{searchLabel}</span>
+            <kbd className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Ctrl K</kbd>
+          </button>
+          <div className="ml-auto flex items-center gap-2 sm:ml-0">
+            <Button variant="outline" size="icon" className="size-10 sm:hidden" onClick={() => setSearchOpen(true)} aria-label={searchLabel}>
+              <Search />
             </Button>
-          )}
-          <ThemeToggle />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="gap-2 px-2" aria-label="Account menu">
-                <Avatar className="size-7">
-                  <AvatarFallback className="bg-primary/15 text-primary">{initials(user.name)}</AvatarFallback>
-                </Avatar>
-                <span className="hidden text-sm sm:inline">{user.name}</span>
+            {addMemberHref && (
+              <Button asChild className="hidden md:inline-flex">
+                <Link href={addMemberHref}>
+                  <Plus /> Add member
+                </Link>
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel>
-                <div className="font-medium">{user.name}</div>
-                <div className="truncate text-xs font-normal text-muted-foreground">{user.email}</div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/select-gym">
-                  <Building2 /> All my gyms
+            )}
+            {notifications && (
+              <Button asChild variant="outline" size="icon" className="relative size-10">
+                <Link href={notifications.href} aria-label={notifications.unread ? `Notifications, ${notifications.unread} unread` : "Notifications"}>
+                  <Bell aria-hidden />
+                  {notifications.unread > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-brand px-1 text-[10px] leading-none font-semibold text-white tabular-nums" aria-hidden>
+                      {notifications.unread > 99 ? "99+" : notifications.unread}
+                    </span>
+                  )}
                 </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/account">
-                  <KeyRound /> Account &amp; security
-                </Link>
-              </DropdownMenuItem>
-              {user.isSuperAdmin && (
-                <DropdownMenuItem asChild>
-                  <Link href="/admin">
-                    <ShieldCheck /> Platform admin
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => void logoutAction()}>
-                <LogOut /> Log out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </header>
-        <div className="print:hidden">{banner}</div>
-        <main id="main" className="flex-1 p-4 md:p-6">
-          {children}
-        </main>
-      </div>
+              </Button>
+            )}
+            <AccountMenu user={user} roleLabel={roleLabel} logoutAction={logoutAction} />
+          </div>
+        </div>
+      </header>
+
+      <div className="print:hidden">{banner}</div>
+
+      <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-36 md:px-10 md:pt-6 print:p-0">
+        {currentHub && currentHub.items.length > 1 && <HubTabs hub={currentHub} />}
+        {children}
+      </main>
+
+      <Dock hubs={hubs} />
+
+      <CommandSearch
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        slug={gym.slug}
+        base={base}
+        pages={nav.map(({ label, href, keywords }) => ({ label, href, keywords }))}
+        actions={actions}
+        canSearchMembers={canSearchMembers}
+      />
     </div>
   );
 }

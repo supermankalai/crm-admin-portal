@@ -13,9 +13,9 @@ function subscribe(onChange: () => void) {
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
-export function ThemeToggle() {
+/** Current theme and a toggle that remembers the choice (light is the default). */
+export function useThemeToggle() {
   const dark = useSyncExternalStore(subscribe, isDark, () => false);
-
   const toggle = () => {
     const next = !dark;
     document.documentElement.classList.toggle("dark", next);
@@ -25,7 +25,11 @@ export function ThemeToggle() {
       // storage unavailable (private mode); the toggle still works for this page view
     }
   };
+  return { dark, toggle };
+}
 
+export function ThemeToggle() {
+  const { dark, toggle } = useThemeToggle();
   return (
     <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}>
       {dark ? <Sun /> : <Moon />}

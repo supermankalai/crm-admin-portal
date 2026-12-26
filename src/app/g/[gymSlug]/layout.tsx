@@ -4,7 +4,8 @@ import { GymShell } from "@/components/layout/gym-shell";
 import { GYM_NAV } from "@/components/layout/nav-config";
 import { SubscriptionBanner } from "@/components/layout/subscription-banner";
 import { SupportBanner } from "@/components/layout/support-banner";
-import { ROLE_LABELS } from "@/domain/permissions";
+import type { CommandLink } from "@/components/layout/command-search";
+import { ROLE_LABELS, type Permission } from "@/domain/permissions";
 import { listMyGyms } from "@/server/services/my-gyms";
 import { unreadNotificationCount } from "@/server/services/notifications";
 import { requireGymAccess } from "@/server/tenant";
@@ -23,18 +24,33 @@ export default async function GymLayout({ children, params }: Props) {
   const gyms = await listMyGyms(ctx.user.id);
   const canSeeNotifications = ctx.permissions.has("notifications.view") && !ctx.supportSessionId;
   const unread = canSeeNotifications ? await unreadNotificationCount(ctx) : 0;
+  const base = gymBase(ctx.gym.slug);
+  const can = (p: Permission) => ctx.permissions.has(p);
+  // Support sessions are read-only: no shortcuts to forms that would be refused.
+  const canWrite = !ctx.supportSessionId;
+  const actions: CommandLink[] = [];
+  if (can("members.create") && canWrite) actions.push({ label: "Add member", href: `${base}/members/new`, keywords: ["new", "join", "register"] });
+  if (can("members.import") && canWrite) actions.push({ label: "Import members from Excel", href: `${base}/members/import`, keywords: ["upload", "csv", "spreadsheet"] });
+  if (can("payments.record") && canWrite) actions.push({ label: "Record a payment", href: `${base}/payments/sell`, keywords: ["sell", "renew", "collect", "membership"] });
+  if (can("classes.manage") && canWrite) actions.push({ label: "Schedule a class", href: `${base}/classes/new`, keywords: ["new", "session", "add"] });
+  if (can("leads.view") && ctx.plan?.features.marketing) actions.push({ label: "Open the lead board", href: `${base}/marketing/leads`, keywords: ["enquiries", "leads", "follow"] });
 
   return (
     <GymShell
       gym={{ slug: ctx.gym.slug, name: ctx.gym.name, brandColor: ctx.gym.brandColor, logoUrl: ctx.gym.logoFileId ? `/api/g/${ctx.gym.slug}/files/${ctx.gym.logoFileId}` : null }}
-      notifications={canSeeNotifications ? { href: `${gymBase(ctx.gym.slug)}/notifications`, unread } : undefined}
+      base={base}
+      notifications={canSeeNotifications ? { href: `${base}/notifications`, unread } : undefined}
       roleLabel={ctx.supportSessionId ? "Support (read-only)" : ROLE_LABELS[ctx.role]}
       user={{ name: ctx.user.name, email: ctx.user.email, isSuperAdmin: ctx.user.isSuperAdmin }}
-      nav={GYM_NAV.filter((item) => ctx.permissions.has(item.permission) && (!item.feature || ctx.plan?.features[item.feature])).map((item) => ({
+      nav={GYM_NAV.filter((item) => can(item.permission) && (!item.feature || ctx.plan?.features[item.feature])).map((item) => ({
         label: item.label,
-        icon: item.icon,
-        href: `${gymBase(ctx.gym.slug)}/${item.path}`,
+        hub: item.hub,
+        keywords: item.keywords,
+        href: `${base}/${item.path}`,
       }))}
+      actions={actions}
+      addMemberHref={can("members.create") && canWrite ? `${base}/members/new` : undefined}
+      canSearchMembers={can("members.view")}
       gyms={gyms.map(({ gym, role }) => ({ slug: gym.slug, name: gym.name, brandColor: gym.brandColor, roleLabel: ROLE_LABELS[role] }))}
       banner={
         <>
