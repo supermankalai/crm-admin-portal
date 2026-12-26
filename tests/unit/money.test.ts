@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateTax, divideRoundHalfEven, formatMoney, invoiceTotals } from "@/domain/money";
+import { calculateTax, divideRoundHalfEven, formatMoney, formatMoneyWhole, invoiceTotals } from "@/domain/money";
 
 describe("money", () => {
   it("rounds half to even", () => {
@@ -30,5 +30,12 @@ describe("money", () => {
 
   it("formats minor units for display", () => {
     expect(formatMoney(250_000, "INR")).toBe("₹2,500.00");
+  });
+
+  it("formats whole amounts for big figures", () => {
+    expect(formatMoneyWhole(1_840_000, "INR")).toBe("₹18,400");
+    expect(formatMoneyWhole(34_260_000, "INR")).toBe("₹3,42,600");
+    expect(formatMoneyWhole(1_839_950, "INR")).toBe("₹18,400");
+    expect(formatMoneyWhole(-50_000, "INR")).toBe("-₹500");
   });
 });

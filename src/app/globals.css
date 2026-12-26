@@ -145,10 +145,10 @@
   font-weight: 500;
 }
 
+/* Big standalone figures: proportional digits (tabular only where numbers line up in a column). */
 @utility type-fig {
   font-weight: 300;
   letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
@@ -199,6 +199,135 @@
 
 @utility animate-live {
   animation: live-pulse 2s ease-out infinite;
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Hour bars on the Desk grow up from the baseline, one after another (set --i). */
+@utility animate-bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(150ms + var(--i, 0) * 22ms);
+}
+
+/* ── Desk "gym buddy": a 2D athlete doing alternating dumbbell curls (decorative). ── */
+.gb-bob {
+  animation: gb-bob 1.8s ease-in-out infinite;
+}
+.gb-arm-l {
+  transform-origin: 94px 108px;
+  animation: gb-curl-l 1.8s ease-in-out infinite;
+}
+.gb-arm-r {
+  transform-origin: 146px 108px;
+  animation: gb-curl-r 1.8s ease-in-out 0.9s infinite;
+}
+.gb-shadow {
+  transform-origin: 120px 203px;
+  animation: gb-shadow 1.8s ease-in-out infinite;
+}
+.gb-rep {
+  opacity: 0;
+  animation: gb-rep 1.8s ease-out infinite;
+}
+.gb-rep-r {
+  animation-delay: 0.9s;
+}
+.gb-blink {
+  transform-origin: 120px 51px;
+  animation: gb-blink 4.2s infinite;
+}
+.gb-sun {
+  transform-origin: 204px 54px;
+  animation: gb-sun 6s ease-in-out infinite;
+}
+.gb-twinkle {
+  animation: gb-twinkle 2.4s ease-in-out infinite;
+}
+.gb-pulse {
+  stroke-dasharray: 90 400;
+  animation: gb-pulse 2.8s linear infinite;
+}
+@keyframes gb-bob {
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes gb-curl-l {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45%,
+  55% {
+    transform: rotate(150deg);
+  }
+}
+@keyframes gb-curl-r {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45%,
+  55% {
+    transform: rotate(-150deg);
+  }
+}
+@keyframes gb-shadow {
+  50% {
+    transform: scaleX(0.94);
+  }
+}
+@keyframes gb-rep {
+  0%,
+  38% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes gb-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes gb-sun {
+  50% {
+    transform: scale(1.07);
+  }
+}
+@keyframes gb-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes gb-pulse {
+  from {
+    stroke-dashoffset: 490;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @layer base {

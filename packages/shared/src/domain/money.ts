@@ -40,6 +40,12 @@ export function formatMoney(amountMinor: number, currency: string, locale = "en-
   return formatter.format(amountMinor / 10 ** digits);
 }
 
+/** Rounded to whole units, for big display figures: ₹18,400 rather than ₹18,400.00. */
+export function formatMoneyWhole(amountMinor: number, currency: string, locale = "en-IN"): string {
+  const digits = new Intl.NumberFormat(locale, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(amountMinor / 10 ** digits);
+}
+
 /**
  * Parse a user-entered major-unit amount ("2,500", "2500.5", "₹ 1,999.00") into minor units
  * exactly, without floating point. Returns null for invalid input or more than 2 decimals.

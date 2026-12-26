@@ -89,7 +89,9 @@ describe("Desk data", () => {
     const d = await getDashboard(ownerA);
     expect(d.atTheDoor.map((r) => r.name)).toEqual(["Sneha Iyer", "Arjun Kumar", "Priya Raman"]);
     expect(d.atTheDoor.map((r) => r.flag)).toEqual(["trial", "overdue", "ending"]);
-    expect(d.atTheDoor.find((r) => r.name === "Priya Raman")).toMatchObject({ plan: "Monthly", daysLeft: 1 });
+    expect(d.atTheDoor.find((r) => r.name === "Priya Raman")).toMatchObject({ plan: "Monthly", daysLeft: 1, planDays: 30, amountDue: null });
+    expect(d.atTheDoor.find((r) => r.name === "Arjun Kumar")).toMatchObject({ amountDue: 150_000 });
+    expect(d.atTheDoor.find((r) => r.name === "Sneha Iyer")).toMatchObject({ plan: null, daysLeft: null, planDays: null });
   });
 
   it("gathers people to call: expired, overdue and ending soon", async () => {

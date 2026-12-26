@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStories, greetingFor, hourlyProfile } from "@/domain/desk";
+import { buildStories, greetingFor, hourlyProfile, niceScale, storyHeadline, usualLine, weekdayName, whenFrom } from "@/domain/desk";
 
 describe("greetingFor", () => {
   it("greets by the gym's local hour", () => {
@@ -67,6 +67,12 @@ describe("buildStories", () => {
     expect(m).toMatchObject({ up: true, change: 18, cumulative: false });
   });
 
+  it("does not call members up while they are falling now, even if above where they started", () => {
+    const r = buildStories({ months, activeMembers: [33, 55, 100, 110, 60, 48], revenue: null, visits: [5, 5, 5, 5, 5, 1] });
+    expect(r.stories.find((s) => s.key === "members")).toMatchObject({ up: false, change: 15 });
+    expect(r.defaultKey).toBe("visits");
+  });
+
   it("leads with revenue when members are flat and the last full month beat the one before", () => {
     const r = buildStories({ months, activeMembers: [90, 90, 90, 90, 90, 90], revenue: [100, 100, 100, 100_000, 112_000, 30_000], visits: [5, 5, 5, 5, 5, 1] });
     expect(r.defaultKey).toBe("revenue");
@@ -101,5 +107,83 @@ describe("buildStories", () => {
     const r = buildStories({ months, activeMembers: [0, 0, 0, 0, 0, 0], revenue: null, visits: [0, 0, 0, 0, 0, 0] });
     expect(r.defaultKey).toBe("members");
     expect(r.stories.every((s) => !s.up)).toBe(true);
+  });
+});
+
+describe("whenFrom", () => {
+  const today = "2026-12-27"; // a Sunday
+
+  it("names nearby days in words and farther ones by date", () => {
+    expect(whenFrom("2026-12-27", today)).toBe("today");
+    expect(whenFrom("2026-12-28", today)).toBe("tomorrow");
+    expect(whenFrom("2026-12-26", today)).toBe("yesterday");
+    expect(whenFrom("2026-12-29", today)).toBe("on Tuesday");
+    expect(whenFrom("2026-12-22", today)).toBe("on Tuesday");
+    expect(whenFrom("2026-12-20", today)).toBe("on 20 Dec");
+    expect(whenFrom("2027-01-05", today)).toBe("on 5 Jan");
+  });
+
+  it("knows the weekday of a date", () => {
+    expect(weekdayName("2026-12-27")).toBe("Sunday");
+    expect(weekdayName("2027-01-01")).toBe("Friday");
+  });
+});
+
+describe("usualLine", () => {
+  it("says how today compares with a usual weekday by this hour", () => {
+    expect(usualLine(30, 24, true, "Sunday")).toEqual({ text: "6 more than a usual Sunday by now", tone: "good" });
+    expect(usualLine(20, 24, true, "Sunday")).toEqual({ text: "4 fewer than a usual Sunday by now", tone: "muted" });
+    expect(usualLine(24, 24, true, "Sunday")).toEqual({ text: "Same as a usual Sunday by now", tone: "muted" });
+  });
+
+  it("promises the comparison when there is no past week yet", () => {
+    expect(usualLine(3, 0, false, "Sunday")).toEqual({ text: "Compared with a usual Sunday from next week", tone: "muted" });
+  });
+});
+
+describe("storyHeadline", () => {
+  const months = ["2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"];
+  const money = (minor: number) => `₹${minor / 100}`;
+  const story = (r: ReturnType<typeof buildStories>, key: string) => r.stories.find((s) => s.key === key)!;
+
+  it("leads with the member gain", () => {
+    const r = buildStories({ months, activeMembers: [10, 12, 14, 15, 18, 22], revenue: null, visits: [1, 1, 1, 1, 1, 1] });
+    expect(storyHeadline(story(r, "members"), money)).toEqual({ figure: "+12", caption: "active members since July" });
+  });
+
+  it("gives the revenue rise of the last full month", () => {
+    const r = buildStories({ months, activeMembers: [9, 9, 9, 9, 9, 9], revenue: [1, 1, 1, 100_000, 120_000, 30_000], visits: [1, 1, 1, 1, 1, 1] });
+    expect(storyHeadline(story(r, "revenue"), money)).toEqual({ figure: "+20%", caption: "more revenue in November than October" });
+  });
+
+  it("counts workouts since the first month that had any", () => {
+    const r = buildStories({ months, activeMembers: [9, 9, 9, 9, 9, 8], revenue: null, visits: [0, 0, 5, 10, 8, 3] });
+    expect(storyHeadline(story(r, "visits"), money)).toEqual({ figure: "26", caption: "workouts logged since September" });
+  });
+
+  it("states the plain current value when it did not go up", () => {
+    const r = buildStories({ months, activeMembers: [10, 10, 10, 10, 10, 10], revenue: [0, 0, 0, 0, 0, 5_000], visits: [4, 4, 4, 4, 4, 1] });
+    expect(storyHeadline(story(r, "members"), money)).toEqual({ figure: "10", caption: "active members today" });
+    expect(storyHeadline(story(r, "revenue"), money)).toEqual({ figure: "₹50", caption: "collected so far in December" });
+  });
+
+  it("has nothing to say about an empty series", () => {
+    const r = buildStories({ months, activeMembers: [0, 0, 0, 0, 0, 0], revenue: null, visits: [0, 0, 0, 0, 0, 0] });
+    expect(storyHeadline(story(r, "members"), money)).toBeNull();
+    expect(storyHeadline(story(r, "visits"), money)).toBeNull();
+  });
+});
+
+describe("niceScale", () => {
+  it("fits a rise in round steps instead of starting at zero", () => {
+    expect(niceScale([402, 410, 409, 418, 425, 431])).toEqual({ domain: [380, 440], ticks: [380, 400, 420, 440] });
+  });
+
+  it("starts at zero when the data starts near zero", () => {
+    expect(niceScale([0, 0, 5, 15, 23, 26])).toEqual({ domain: [0, 40], ticks: [0, 10, 20, 30, 40] });
+  });
+
+  it("keeps whole steps for a flat series", () => {
+    expect(niceScale([10, 10, 10])).toEqual({ domain: [9, 11], ticks: [9, 10, 11] });
   });
 });

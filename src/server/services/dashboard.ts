@@ -79,23 +79,6 @@ export async function getDashboard(ctx: TenantContext) {
       ctx.staffId ?? "__none__"
     );
 
-    const sessionWhere = { startsAt: { gte: new Date() }, status: "SCHEDULED" as const, ...(ownClassesOnly ? { trainerId: ctx.staffId ?? "__none__" } : {}) };
-    const upcomingClasses = await tx.classSession.findMany({
-      where: sessionWhere,
-      orderBy: { startsAt: "asc" },
-      take: 6,
-      select: {
-        id: true,
-        startsAt: true,
-        endsAt: true,
-        capacity: true,
-        classType: { select: { name: true, color: true } },
-        room: { select: { name: true } },
-        trainer: { select: { user: { select: { name: true } } } },
-        _count: { select: { bookings: { where: { status: "BOOKED" } } } },
-      },
-    });
-
     let revenue: { today: number; month: number; trend: { month: DateString; netMinor: number }[] } | null = null;
     let monthSoFar: { net: number; lastMonthSameSpan: number } | null = null;
     let paymentsToday: number | null = null;
@@ -194,7 +177,7 @@ export async function getDashboard(ctx: TenantContext) {
               where: { status: { in: ["ACTIVE", "FROZEN"] }, startDate: { lte: fromDateString(today) }, endDate: { gte: fromDateString(today) }, plan: { type: { not: "TRIAL" } } },
               orderBy: { endDate: "desc" },
               take: 1,
-              select: { endDate: true, plan: { select: { name: true } } },
+              select: { startDate: true, endDate: true, plan: { select: { name: true } } },
             },
           },
         },
@@ -205,15 +188,19 @@ export async function getDashboard(ctx: TenantContext) {
     const overdueRows = door.length
       ? await tx.invoice.findMany({
           where: { memberId: { in: door.map((a) => a.member.id) }, status: "OPEN", deletedAt: null, isTest: false, dueDate: { lt: fromDateString(today) } },
-          select: { memberId: true },
+          select: { memberId: true, totalMinor: true, amountPaidMinor: true },
         })
       : [];
-    const overdueMembers = new Set(overdueRows.map((r) => r.memberId));
+    const overdueBy = new Map<string, number>();
+    for (const r of overdueRows) overdueBy.set(r.memberId, (overdueBy.get(r.memberId) ?? 0) + r.totalMinor - r.amountPaidMinor);
     const atTheDoor = door.map((a) => {
-      const current = a.member.memberships[0];
+      const current = a.member.memberships.at(0); // none for trial visitors
       const daysLeft = current ? diffDays(today, toDateString(current.endDate)) : null;
-      const flag: DoorFlag = a.member.prospect ? "trial" : overdueMembers.has(a.member.id) ? "overdue" : daysLeft !== null && daysLeft <= 3 ? "ending" : null;
-      return { memberId: a.member.id, name: `${a.member.firstName} ${a.member.lastName}`, photoFileId: a.member.photoFileId, at: a.checkedInAt, plan: current?.plan.name ?? null, daysLeft, flag };
+      const planDays = current ? diffDays(toDateString(current.startDate), toDateString(current.endDate)) + 1 : null;
+      const amountDue = overdueBy.get(a.member.id) ?? null;
+      const flag: DoorFlag = a.member.prospect ? "trial" : amountDue !== null ? "overdue" : daysLeft !== null && daysLeft <= 3 ? "ending" : null;
+      const name = `${a.member.firstName} ${a.member.lastName}`;
+      return { memberId: a.member.id, name, photoFileId: a.member.photoFileId, at: a.checkedInAt, plan: current?.plan.name ?? null, daysLeft, planDays, amountDue, flag };
     });
 
     // Today's classes, past ones included so the timeline reads through the day.
@@ -277,7 +264,6 @@ export async function getDashboard(ctx: TenantContext) {
       newThisMonth,
       checkInsToday,
       expiring: expiring.map((e) => ({ ...e, endDate: toDateString(e.endDate) })),
-      upcomingClasses,
       revenue,
       growth: months.map((m, i) => ({ month: m, activeMembers: activeByDay.get(snapshotDays[i]) ?? 0, newMembers: joinsBy.get(m) ?? 0 })),
       myClients,

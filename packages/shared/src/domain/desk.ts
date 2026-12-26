@@ -1,4 +1,4 @@
-import type { DateString } from "./dates";
+import { diffDays, fromDateString, type DateString } from "./dates";
 
 /**
  * Rules for the web Desk (docs/superpowers/specs/2026-12-27-web-redesign-design.md).
@@ -77,8 +77,12 @@ export function buildStories(input: { months: DateString[]; activeMembers: numbe
 } {
   const pts = (values: number[]) => input.months.map((month, i) => ({ month, value: values[i] ?? 0 }));
 
-  const memberChange = (input.activeMembers.at(-1) ?? 0) - (input.activeMembers[0] ?? 0);
-  const members: Story = { key: "members", up: memberChange > 0, cumulative: false, points: pts(input.activeMembers), change: memberChange };
+  const latest = input.activeMembers.at(-1) ?? 0;
+  const memberChange = latest - (input.activeMembers[0] ?? 0);
+  // Up over the period AND not falling right now: "+15 since July" over a line that is dropping
+  // this month would be a true number told misleadingly.
+  const membersUp = memberChange > 0 && latest >= (input.activeMembers.at(-2) ?? 0);
+  const members: Story = { key: "members", up: membersUp, cumulative: false, points: pts(input.activeMembers), change: memberChange };
 
   let revenue: Story | null = null;
   if (input.revenue) {
@@ -101,4 +105,92 @@ export function buildStories(input: { months: DateString[]; activeMembers: numbe
   }
 
   return { stories: [members, ...(revenue ? [revenue] : []), visits], defaultKey };
+}
+
+// ── Wording ──
+// Fixed English names (not Intl) so server and browser render the same text.
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function weekdayName(date: DateString): string {
+  return WEEKDAYS[fromDateString(date).getUTCDay()];
+}
+
+export function monthName(date: DateString, short = false): string {
+  const name = MONTHS[fromDateString(date).getUTCMonth()];
+  return short ? name.slice(0, 3) : name;
+}
+
+/** "today", "tomorrow", "yesterday", "on Tuesday" within a week either way, else "on 20 Dec". */
+export function whenFrom(date: DateString, today: DateString): string {
+  const d = diffDays(today, date);
+  if (d === 0) return "today";
+  if (d === 1) return "tomorrow";
+  if (d === -1) return "yesterday";
+  if (Math.abs(d) < 7) return `on ${weekdayName(date)}`;
+  return `on ${fromDateString(date).getUTCDate()} ${monthName(date, true)}`;
+}
+
+export type Tone = "good" | "warn" | "bad" | "muted";
+
+/** Today's check-ins so far against a usual day of this weekday by the same hour. Being behind
+ *  is said plainly but calmly; it is often just the weather. */
+export function usualLine(todaySoFar: number, usualSoFar: number, hasUsual: boolean, weekday: string): { text: string; tone: Tone } {
+  if (!hasUsual) return { text: `Compared with a usual ${weekday} from next week`, tone: "muted" };
+  const diff = todaySoFar - usualSoFar;
+  if (diff > 0) return { text: `${diff} more than a usual ${weekday} by now`, tone: "good" };
+  if (diff < 0) return { text: `${-diff} fewer than a usual ${weekday} by now`, tone: "muted" };
+  return { text: `Same as a usual ${weekday} by now`, tone: "muted" };
+}
+
+/** The big line above the growth chart: the rise when there is one, otherwise the plain value.
+ *  Null when the series is all zero (nothing honest to say yet). */
+export function storyHeadline(story: Story, money: (minor: number) => string): { figure: string; caption: string } | null {
+  const pts = story.points;
+  if (!pts.length || pts.every((p) => p.value === 0)) return null;
+  const n = pts.length;
+  const last = pts[n - 1];
+  const count = (v: number) => v.toLocaleString("en-IN");
+
+  if (story.key === "members") {
+    return story.up && story.change !== null
+      ? { figure: `+${count(story.change)}`, caption: `active members since ${monthName(pts[0].month)}` }
+      : { figure: count(last.value), caption: "active members today" };
+  }
+
+  if (story.cumulative) {
+    const first = pts.find((p) => p.value > 0)!;
+    return { figure: count(last.value), caption: `workouts logged since ${monthName(first.month)}` };
+  }
+
+  const noun = story.key === "revenue" ? "revenue" : "workouts";
+  if (story.up && story.change !== null && n >= 3) {
+    return { figure: `+${story.change}%`, caption: `more ${noun} in ${monthName(pts[n - 2].month)} than ${monthName(pts[n - 3].month)}` };
+  }
+  const show = (v: number) => (story.key === "revenue" ? money(v) : count(v));
+  const lastFull = n >= 2 ? pts[n - 2] : null;
+  if (lastFull && lastFull.value > 0) {
+    return { figure: show(lastFull.value), caption: story.key === "revenue" ? `collected in ${monthName(lastFull.month)}` : `workouts in ${monthName(lastFull.month)}` };
+  }
+  return { figure: show(last.value), caption: story.key === "revenue" ? `collected so far in ${monthName(last.month)}` : `workouts so far in ${monthName(last.month)}` };
+}
+
+/** A chart scale with round, whole-number steps. Starts at zero when the data starts near zero;
+ *  otherwise fits the data (the axis labels show the scale) so a real change isn't drawn flat. */
+export function niceScale(values: number[], count = 4): { domain: [number, number]; ticks: number[] } {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const pad = (hi - lo) * 0.3 || Math.abs(hi) * 0.1 || 1;
+  const min = lo < hi * 0.25 ? 0 : lo - pad;
+  const max = hi + pad;
+  const raw = (max - min) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const f = raw / mag;
+  // Whole numbers only: counts and minor units (2.5 at magnitude 1 would label ticks 2.5).
+  const step = Math.max(1, Math.ceil((f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag));
+  const start = Math.max(0, Math.floor(min / step) * step);
+  const end = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let t = start; t <= end + step / 2; t += step) ticks.push(Math.round(t));
+  return { domain: [start, end], ticks };
 }

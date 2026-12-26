@@ -1,159 +1,124 @@
-import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Activity, CalendarClock, IndianRupee, ScanLine, UserPlus, Users } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
-import { BarChart } from "@/components/charts/bar-chart";
-import { LineChart } from "@/components/charts/line-chart";
-import { EmptyState } from "@/components/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
-import { StatTile } from "@/components/stat-tile";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { diffDays, formatDate } from "@/domain/dates";
-import { formatMoney } from "@/domain/money";
-import { ROLE_LABELS } from "@/domain/permissions";
+import { AutoRefresh } from "@/components/desk/auto-refresh";
+import { CallCard } from "@/components/desk/call-card";
+import { ClassesCard } from "@/components/desk/classes-card";
+import { DoorCard } from "@/components/desk/door-card";
+import { FigureCard } from "@/components/desk/figure-card";
+import { GrowthCard } from "@/components/desk/growth-card";
+import { DeskHero, type HeroFigure } from "@/components/desk/hero";
+import { addDays, diffDays, fromDateString } from "@/domain/dates";
+import { buildStories, greetingFor, hourlyProfile, monthName, usualLine, weekdayName, type Tone } from "@/domain/desk";
+import { formatMoneyWhole } from "@/domain/money";
+import { gymBase } from "@/lib/gym-url";
 import { getDashboard } from "@/server/services/dashboard";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Desk" };
 
-const monthLabel = (firstDay: string) => new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" }).format(new Date(`${firstDay}T00:00:00Z`));
-
-export default async function DashboardPage({ params }: { params: Promise<{ gymSlug: string }> }) {
+export default async function DeskPage({ params }: { params: Promise<{ gymSlug: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
-  if (!hasPermission(ctx, "dashboard.view")) return <AccessDenied what="the dashboard" />;
+  if (!hasPermission(ctx, "dashboard.view")) return <AccessDenied what="the Desk" />;
   const d = await getDashboard(ctx);
-  const slug = ctx.gym.slug;
   const tz = ctx.gym.timezone;
-  const money = (v: number) => formatMoney(v, ctx.gym.currency);
-  const time = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: tz });
+  const currency = ctx.gym.currency;
+  const base = gymBase(ctx.gym.slug);
+  const now = new Date().getTime(); // server component: once per request
+
+  // ── Hero ──
+  const weekday = weekdayName(d.today);
+  const profile = hourlyProfile(d.hourlyRows, d.today, d.nowHour);
+  const usual = usualLine(profile.todaySoFar, profile.usualSoFar, profile.hasUsual, weekday);
+  const endingSoon = d.expiring.filter((e) => diffDays(d.today, e.endDate) <= 3).length;
+  const figures: HeroFigure[] = [
+    { label: "Check-ins today", value: d.checkInsToday, note: usual.text, tone: usual.tone },
+    d.revenue
+      ? {
+          label: "Collected today",
+          value: d.revenue.today,
+          currency,
+          note: d.paymentsToday ? `${d.paymentsToday} ${d.paymentsToday === 1 ? "payment" : "payments"}, less any refunds` : "No payments yet today",
+          tone: "muted",
+        }
+      : d.myClients !== null
+        ? { label: "My clients", value: d.myClients, note: "Assigned to you", tone: "muted" }
+        : { label: "Active members", value: d.activeMembers, note: "With a plan covering today", tone: "muted" },
+    {
+      label: "Ending this week",
+      value: d.expiring.length,
+      note: d.expiring.length === 0 ? "No renewals due this week" : endingSoon ? `${endingSoon} in the next 3 days` : "None in the next 3 days",
+      tone: endingSoon ? "warn" : "muted",
+    },
+  ];
+  const firstName = ctx.user.name.split(" ")[0];
+
+  // ── Growth ──
+  const { stories, defaultKey } = buildStories({
+    months: d.growth.map((g) => g.month),
+    activeMembers: d.growth.map((g) => g.activeMembers),
+    revenue: d.revenue ? d.revenue.trend.map((t) => t.netMinor) : null,
+    visits: d.visitsByMonth,
+  });
+
+  // ── Month so far ──
+  const thisMonth = monthName(d.today);
+  const lastMonth = monthName(addDays(`${d.today.slice(0, 8)}01`, -1));
+  let month: { note: string; tone: Tone } | null = null;
+  if (d.monthSoFar) {
+    const { net, lastMonthSameSpan: prev } = d.monthSoFar;
+    const diff = net - prev;
+    month =
+      prev <= 0
+        ? { note: `Payments less refunds since 1 ${thisMonth}`, tone: "muted" }
+        : diff > 0
+          ? { note: `${formatMoneyWhole(diff, currency)} ahead of ${lastMonth} by this date`, tone: "good" }
+          : diff < 0
+            ? { note: `${formatMoneyWhole(-diff, currency)} behind ${lastMonth} by this date`, tone: "muted" }
+            : { note: `Level with ${lastMonth} by this date`, tone: "muted" };
+  }
 
   return (
     <>
-      <PageHeader
-        title={`Welcome back, ${ctx.user.name.split(" ")[0]}`}
-        description={`${ctx.gym.name} · ${formatDate(d.today, tz, "long")} · ${ctx.supportSessionId ? "support access" : ROLE_LABELS[ctx.role]}`}
+      <AutoRefresh />
+      <DeskHero
+        dateLabel={`${weekday}, ${fromDateString(d.today).getUTCDate()} ${thisMonth}`}
+        greeting={`${greetingFor(d.nowHour)}, ${firstName}`}
+        updatedAt={new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(now)}
+        figures={figures}
+        night={d.nowHour < 5 || d.nowHour > 17}
+        hours={{ hours: profile.hours, nowHour: d.nowHour, weekday, hasUsual: profile.hasUsual }}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-        {d.myClients !== null ? (
-          <StatTile label="My clients" value={d.myClients} icon={<Users />} hint={<Link href={`${gymBase(slug)}/members`} className="underline-offset-4 hover:underline">View clients</Link>} />
-        ) : (
-          <StatTile label="Active members" value={d.activeMembers.toLocaleString("en-IN")} icon={<Users />} hint="With a membership covering today" />
-        )}
-        <StatTile label="New sign-ups this month" value={d.newThisMonth} icon={<UserPlus />} />
-        {d.revenue && (
-          <>
-            <StatTile label="Revenue today" value={money(d.revenue.today)} icon={<IndianRupee />} hint="Payments minus refunds" />
-            <StatTile label="Revenue this month" value={money(d.revenue.month)} icon={<IndianRupee />} hint="Payments minus refunds" />
-          </>
-        )}
-        <StatTile label="Check-ins today" value={d.checkInsToday} icon={<ScanLine />} />
-        <StatTile label="Expiring in 7 days" value={d.expiring.length} icon={<CalendarClock />} hint="Not yet renewed" />
+      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-12">
+        <DoorCard
+          rows={d.atTheDoor}
+          base={base}
+          gymSlug={ctx.gym.slug}
+          timeZone={tz}
+          currency={currency}
+          canSell={hasPermission(ctx, "payments.record")}
+          index={1}
+          className="self-start xl:col-span-5"
+        />
+        <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={2} className="self-start xl:col-span-4" />
+        <div className="grid content-start gap-6 md:col-span-2 md:grid-cols-2 xl:col-span-3 xl:grid-cols-1">
+          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={3} />
+          {d.monthSoFar && month && (
+            <FigureCard id="desk-month" title={`${thisMonth} so far`} value={d.monthSoFar.net} currency={currency} note={month.note} tone={month.tone} index={4} />
+          )}
+        </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        {d.revenue && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Revenue</CardTitle>
-              <CardDescription>Net revenue per month, last 6 months</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <BarChart
-                valueLabel="net revenue"
-                format={{ kind: "currency", currency: ctx.gym.currency }}
-                data={d.revenue.trend.map((r) => ({ label: monthLabel(r.month), value: r.netMinor }))}
-              />
-            </CardContent>
-          </Card>
-        )}
-        <Card className={d.revenue ? "" : "lg:col-span-2"}>
-          <CardHeader>
-            <CardTitle>Membership growth</CardTitle>
-            <CardDescription>Active members at the end of each month (today for this month)</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <LineChart valueLabel="active members" data={d.growth.map((g) => ({ label: monthLabel(g.month), value: g.activeMembers }))} />
-            <p className="mt-2 text-xs text-muted-foreground">
-              New members: {d.growth.map((g) => `${monthLabel(g.month)} ${g.newMembers}`).join(" · ")}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Memberships expiring soon</CardTitle>
-            <CardDescription>Ending in the next 7 days with no renewal yet</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {d.expiring.length === 0 ? (
-              <EmptyState icon={<CalendarClock />} title="Nothing expiring this week" />
-            ) : (
-              <ul className="grid gap-2">
-                {d.expiring.slice(0, 8).map((e) => {
-                  const days = diffDays(d.today, e.endDate);
-                  return (
-                    <li key={e.membershipId}>
-                      <Link href={`${gymBase(slug)}/members/${e.memberId}`} className="flex items-center justify-between gap-3 rounded-md border p-2.5 text-sm hover:bg-accent">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{e.name}</span>
-                          <span className="block text-xs text-muted-foreground">{e.plan}</span>
-                        </span>
-                        <Badge variant={days <= 1 ? "danger" : "warning"}>{days === 0 ? "Ends today" : days === 1 ? "Ends tomorrow" : `${days} days`}</Badge>
-                      </Link>
-                    </li>
-                  );
-                })}
-                {d.expiring.length > 8 && (
-                  <li>
-                    <Button asChild variant="link" className="px-0">
-                      <Link href={`${gymBase(slug)}/members?status=active`}>and {d.expiring.length - 8} more…</Link>
-                    </Button>
-                  </li>
-                )}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{d.ownClassesOnly ? "My upcoming classes" : "Upcoming classes"}</CardTitle>
-            <CardDescription>Next scheduled sessions</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {d.upcomingClasses.length === 0 ? (
-              <EmptyState icon={<Activity />} title="No upcoming classes" />
-            ) : (
-              <ul className="grid gap-2">
-                {d.upcomingClasses.map((c) => {
-                  const booked = c._count.bookings;
-                  const full = booked >= c.capacity;
-                  return (
-                    <li key={c.id} className="flex items-center gap-3 rounded-md border p-2.5 text-sm">
-                      <span className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: c.classType.color }} aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{c.classType.name}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {time.format(c.startsAt)} · {c.room?.name ?? "Online"} · {c.trainer.user.name}
-                        </span>
-                      </span>
-                      <Badge variant={full ? "warning" : "secondary"} className="tabular-nums">
-                        {booked}/{c.capacity}
-                        {full ? " full" : ""}
-                      </Badge>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={5} className="lg:col-span-2" />
+        <FigureCard
+          id="desk-joined"
+          title={`New members in ${thisMonth}`}
+          value={d.newThisMonth}
+          note={`${d.activeMembers.toLocaleString("en-IN")} active members in all`}
+          index={6}
+          className="self-start"
+        />
       </div>
     </>
   );
