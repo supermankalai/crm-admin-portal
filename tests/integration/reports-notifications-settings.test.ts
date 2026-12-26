@@ -85,7 +85,9 @@ beforeAll(async () => {
   await membership(await member("kept", 1), addDays(m, -31), addDays(last, 60));
   await membership(await member("lapsed", 2), addDays(m, -31), addDays(m, 14));
   await membership(await member("cancelled", 3), addDays(m, -31), addDays(last, 60), { cancelledAt: localDateTime(addDays(m, 5), "12:00", TZ), status: "CANCELLED" });
-  await membership(await member("joined", 4), addDays(m, 9), addDays(last, 30));
+  // Ends 60 days after last month (like "kept"): at +30 it fell inside the 7-day expiry window
+  // late in a month and raised an extra notification in the notifications tests below.
+  await membership(await member("joined", 4), addDays(m, 9), addDays(last, 60));
 
   // ── One class two days ago: 4 confirmed of 10 (2 attended, 1 no-show), plus a cancelled class ──
   const type = await owner.classType.create({ data: { gymId: w.gymA.id, name: "Yoga", color: "#22c55e", durationMinutes: 60, defaultCapacity: 10 } });
