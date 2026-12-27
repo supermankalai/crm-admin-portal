@@ -5,11 +5,13 @@ import { GYM_NAV } from "@/components/layout/nav-config";
 import { SubscriptionBanner } from "@/components/layout/subscription-banner";
 import { SupportBanner } from "@/components/layout/support-banner";
 import type { CommandLink } from "@/components/layout/command-search";
+import { showAddEnquiry } from "@/domain/marketing";
 import { ROLE_LABELS, type Permission } from "@/domain/permissions";
 import { listMyGyms } from "@/server/services/my-gyms";
 import { unreadNotificationCount } from "@/server/services/notifications";
 import { requireGymAccess } from "@/server/tenant";
 import { logoutAction } from "../../(auth)/actions";
+import { AddEnquiryButton } from "./marketing/add-enquiry";
 
 type Props = { children: React.ReactNode; params: Promise<{ gymSlug: string }> };
 
@@ -52,6 +54,7 @@ export default async function GymLayout({ children, params }: Props) {
       }))}
       actions={actions}
       addMemberHref={can("members.create") && canWrite ? `${base}/members/new` : undefined}
+      headerActions={showAddEnquiry(ctx.permissions, { marketing: !!ctx.plan?.features.marketing, writable: canWrite }) ? <AddEnquiryButton gymSlug={ctx.gym.slug} /> : undefined}
       canSearchMembers={can("members.view")}
       gyms={gyms.map(({ gym, role }) => ({ slug: gym.slug, name: gym.name, brandColor: gym.brandColor, roleLabel: ROLE_LABELS[role] }))}
       banner={

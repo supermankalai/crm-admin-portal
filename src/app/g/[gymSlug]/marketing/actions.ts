@@ -25,11 +25,19 @@ import { getRequestMeta } from "@/server/security/request-meta";
 import { assignLead, createLead, deleteLead, linkMember, logActivity, markLost, moveStage, reopenLead, setFollowUp, updateLead } from "@/server/services/marketing/leads";
 import { datasetChoices, disconnectMeta, saveConnection, setDataset } from "@/server/services/marketing/meta/connect";
 import { refreshSpend } from "@/server/services/marketing/meta/spend";
+import { leadFormOptions } from "@/server/services/marketing/queries";
 import { bookTrial, updateMarketingSettings } from "@/server/services/marketing/trial";
+import { hasPermission } from "@/server/tenant";
 
 /** The marketing module's mutations (docs/MARKETING.md). Each service re-checks permission and plan; RLS checks again. */
 
 const refresh = (slug: string) => revalidatePath(`/g/${slug}/marketing`, "layout");
+
+/** The Add lead form's lists, for the "Add enquiry" shortcut in the top bar (loaded when it is pressed). */
+export const leadFormOptionsAction = gymAction({ permission: "leads.manage", schema: emptySchema, write: true }, async (ctx) => ({
+  ...(await leadFormOptions(ctx)),
+  canAssignOthers: hasPermission(ctx, "marketing.manage"),
+}));
 
 export const createLeadAction = gymAction({ permission: "leads.manage", schema: leadInputSchema, write: true }, async (ctx, input) => {
   const r = await createLead(ctx, input, await getRequestMeta());

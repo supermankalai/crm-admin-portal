@@ -107,6 +107,8 @@ export type ShellProps = {
   actions: CommandLink[];
   /** "Add member" in the top bar, when the user may add members. */
   addMemberHref?: string;
+  /** More buttons in the top bar, before Add member (Add enquiry). */
+  headerActions?: ReactNode;
   canSearchMembers: boolean;
   gyms: { slug: string; name: string; roleLabel: string; brandColor: string }[];
   banner?: ReactNode;
@@ -338,6 +340,7 @@ export function GymShell({
   nav,
   actions,
   addMemberHref,
+  headerActions,
   canSearchMembers,
   gyms,
   banner,
@@ -388,6 +391,7 @@ export function GymShell({
             <Button variant="outline" size="icon" className="size-10 sm:hidden" onClick={() => setSearchOpen(true)} aria-label={searchLabel}>
               <Search />
             </Button>
+            {headerActions}
             {addMemberHref && (
               <Button asChild className="hidden md:inline-flex">
                 <Link href={addMemberHref}>

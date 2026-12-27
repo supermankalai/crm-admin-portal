@@ -1,7 +1,7 @@
 "use client";
 
 import { gymBase } from "@/lib/gym-url";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -77,6 +77,7 @@ export function LeadDialog({
   plans,
   canAssignOthers,
   initial,
+  trigger,
 }: {
   gymSlug: string;
   staff: Option[];
@@ -84,6 +85,8 @@ export function LeadDialog({
   canAssignOthers: boolean;
   /** With a leadId: edit that lead (an "Edit" button); otherwise "Add lead". */
   initial?: LeadFormInitial;
+  /** A button of your own in place of Edit / Add lead; call open() to show the form. */
+  trigger?: (open: () => void) => ReactNode;
 }) {
   const router = useRouter();
   const d = useDialog();
@@ -113,7 +116,9 @@ export function LeadDialog({
 
   return (
     <>
-      {editing ? (
+      {trigger ? (
+        trigger(() => d.setOpen(true))
+      ) : editing ? (
         <Button variant="outline" onClick={() => d.setOpen(true)}>
           <Pencil aria-hidden /> Edit
         </Button>
