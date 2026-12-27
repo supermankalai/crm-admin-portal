@@ -1,5 +1,5 @@
 import "server-only";
-import { pinOwner } from "@/domain/biometric";
+import { pinOwner, type DoorOverride } from "@/domain/biometric";
 import { DUPLICATE_WINDOW_MS, evaluateCheckIn } from "@/domain/checkin";
 import { localDate, toDateString } from "@/domain/dates";
 import type { MembershipRecord } from "@/domain/membership";
@@ -11,7 +11,7 @@ import { onCheckIn } from "../marketing/tracking";
  * the device (/iclock) and as staff (linking a PIN replays its earlier punches).
  */
 
-export type PinMember = { id: string; name: string; deleted: boolean };
+export type PinMember = { id: string; name: string; deleted: boolean; doorAccess: DoorOverride };
 export type PinOwnerRow = { kind: "member"; member: PinMember } | { kind: "staff" } | { kind: "none" };
 
 /** Who each PIN belongs to: a BiometricLink first, then the numbering rule (PIN = member number). */
@@ -19,10 +19,10 @@ export async function resolvePins(tx: Tx, gymId: string, pins: string[]): Promis
   const out = new Map<string, PinOwnerRow>();
   const unique = [...new Set(pins)];
   if (unique.length === 0) return out;
-  const select = { id: true, firstName: true, lastName: true, deletedAt: true, memberNumber: true } as const;
-  const asMember = (m: { id: string; firstName: string; lastName: string; deletedAt: Date | null }): PinOwnerRow => ({
+  const select = { id: true, firstName: true, lastName: true, deletedAt: true, memberNumber: true, doorAccess: true } as const;
+  const asMember = (m: { id: string; firstName: string; lastName: string; deletedAt: Date | null; doorAccess: DoorOverride }): PinOwnerRow => ({
     kind: "member",
-    member: { id: m.id, name: `${m.firstName} ${m.lastName}`, deleted: m.deletedAt !== null },
+    member: { id: m.id, name: `${m.firstName} ${m.lastName}`, deleted: m.deletedAt !== null, doorAccess: m.doorAccess },
   });
 
   const links = await tx.biometricLink.findMany({ where: { gymId, pin: { in: unique } }, select: { pin: true, member: { select } } });

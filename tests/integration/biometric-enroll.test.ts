@@ -1,3 +1,4 @@
+import { TZDate } from "@date-fns/tz";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as cdataAspx from "@/app/iclock/cdata.aspx/route";
@@ -6,8 +7,9 @@ import * as getrequestAspx from "@/app/iclock/getrequest.aspx/route";
 import * as cdataRoute from "@/app/iclock/cdata/route";
 import * as devicecmdRoute from "@/app/iclock/devicecmd/route";
 import * as getrequestRoute from "@/app/iclock/getrequest/route";
+import { addDays, fromDateString, localDate } from "@/domain/dates";
 import type { DeviceCommandKind } from "@/generated/prisma/client";
-import { saveDevice } from "@/server/services/biometric/devices";
+import { approveRemovals, saveDevice } from "@/server/services/biometric/devices";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { createTwoGyms, type World } from "../support/fixtures";
@@ -27,7 +29,13 @@ const u = (x: { id: string; name: string; email: string | null }) => ({ id: x.id
 let w: World;
 let ownerA: TenantContext;
 let deviceA: string;
+let membershipPlanA: string;
 
+function local(d: Date) {
+  const t = new TZDate(d.getTime(), TZ);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
+}
 function req(path: string, init: { method?: string; body?: string } = {}) {
   return new NextRequest(`http://localhost${path}`, { method: init.method ?? "GET", body: init.body, headers: { "x-forwarded-for": "203.0.113.7" } });
 }
@@ -65,6 +73,25 @@ async function queue(kind: DeviceCommandKind, data: { pin?: string; name?: strin
   return db.deviceCommand.create({ data: { gymId: w.gymA.id, deviceId: deviceA, seq: nextCommandSeq - 1, kind, ...data } });
 }
 
+const today = () => localDate(new Date(), TZ);
+async function member(number: number, first: string, membership: "active" | "expired" | "none" | "frozen") {
+  const db = getOwnerDb();
+  const m = await db.member.create({ data: { gymId: w.gymA.id, memberNumber: number, firstName: first, lastName: "Test", checkInCode: `CODE${String(number).padStart(6, "0")}` } });
+  if (membership !== "none") {
+    const [start, end] = membership === "expired" ? [addDays(today(), -40), addDays(today(), -3)] : [addDays(today(), -5), addDays(today(), 25)];
+    const s = await db.membership.create({ data: { gymId: w.gymA.id, memberId: m.id, planId: membershipPlanA, startDate: fromDateString(start), endDate: fromDateString(end), priceMinor: 100 } });
+    if (membership === "frozen") await db.membershipFreeze.create({ data: { gymId: w.gymA.id, membershipId: s.id, startDate: fromDateString(addDays(today(), -1)), endDate: fromDateString(addDays(today(), 5)) } });
+  }
+  return m.id;
+}
+/** Put members on the device as it would list them (group 1, one finger). */
+const onDevice = (...pins: number[]) => upload("OPERLOG", pins.flatMap((p) => [`USER PIN=${p}\tName=Member ${p}\tPri=0\tGrp=1`, `FP PIN=${p}\tFID=0\tSize=9\tValid=1\tTMP=x`]).join("\n"));
+/** The next poll compares the device with memberships. */
+async function sync() {
+  await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { accessSyncedAt: null } });
+  return (await poll()).text;
+}
+
 beforeAll(async () => {
   await truncateAll();
   w = await createTwoGyms();
@@ -73,6 +100,7 @@ beforeAll(async () => {
   await db.gym.update({ where: { id: w.gymA.id }, data: { status: "ACTIVE", timezone: TZ } });
   await db.gymSubscription.create({ data: { gymId: w.gymA.id, planId: plan.id, status: "ACTIVE", currentPeriodStart: new Date(Date.now() - 86_400_000), currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000) } });
   const locationA = (await db.location.create({ data: { gymId: w.gymA.id, name: "Main" } })).id;
+  membershipPlanA = (await db.membershipPlan.create({ data: { gymId: w.gymA.id, name: "Monthly", type: "MONTHLY", priceMinor: 100, durationDays: 30 } })).id;
   ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
   deviceA = (await saveDevice(ownerA, { name: "Main entrance", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).deviceId;
   await db.accessDevice.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
@@ -174,3 +202,101 @@ describe("the device side", () => {
   });
 });
 
+
+describe("the blocked group", () => {
+  beforeAll(async () => {
+    const db = getOwnerDb();
+    await db.accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 100, allowGroup: 1 } });
+    // Alice (device user 1) trains: give her a plan so she stays in.
+    await db.membership.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: membershipPlanA, startDate: fromDateString(addDays(today(), -5)), endDate: fromDateString(addDays(today(), 25)), priceMinor: 100 } });
+    expect(await sync()).toBe("OK");
+  });
+
+  it("moves an expired member to the blocked group, and back after renewal, keeping the finger", async () => {
+    const ed = await member(20, "Ed", "expired");
+    await onDevice(20);
+    const p = await sync();
+    expect(p).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=20\tName=Ed Test\tPri=0\tGrp=100$/);
+    expect(await deviceUser("20")).toMatchObject({ access: "BLOCKING" });
+    await answer(p);
+    expect(await deviceUser("20")).toMatchObject({ access: "BLOCKED", grp: 100, fingerIds: [0] });
+    expect(await sync()).toBe("OK");
+
+    await getOwnerDb().membership.create({ data: { gymId: w.gymA.id, memberId: ed, planId: membershipPlanA, startDate: fromDateString(today()), endDate: fromDateString(addDays(today(), 30)), priceMinor: 100 } });
+    const back = await sync();
+    expect(back).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=20\tName=Ed Test\tPri=0\tGrp=1$/);
+    expect(await deviceUser("20")).toMatchObject({ access: "UNBLOCKING" });
+    await answer(back);
+    expect(await deviceUser("20")).toMatchObject({ access: "ACTIVE", grp: 1, needsEnroll: false, fingerIds: [0] });
+    // The same finger works again at once: no new enrollment.
+    await upload("ATTLOG", `20\t${local(new Date())}\t0\t1\t0`);
+    expect(await getOwnerDb().checkIn.count({ where: { memberId: ed, result: "ALLOWED" } })).toBe(1);
+  });
+
+  it("also keeps frozen members and members with no plan out", async () => {
+    await member(21, "Fz", "frozen");
+    await member(22, "Nn", "none");
+    await onDevice(21, 22);
+    const p = await sync();
+    expect(p).toContain("DATA UPDATE USERINFO PIN=21\tName=Fz Test\tPri=0\tGrp=100");
+    expect(p).toContain("DATA UPDATE USERINFO PIN=22\tName=Nn Test\tPri=0\tGrp=100");
+    await answer(p);
+  });
+
+  it("follows the owner: always allow keeps an expired member in, block now keeps an active one out", async () => {
+    const db = getOwnerDb();
+    const al = await member(23, "Al", "expired");
+    const bn = await member(24, "Bn", "active");
+    await db.member.update({ where: { id: al }, data: { doorAccess: "ALWAYS_ALLOW" } });
+    await db.member.update({ where: { id: bn }, data: { doorAccess: "BLOCKED" } });
+    await onDevice(23, 24);
+    const p = await sync();
+    expect(p).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=24\tName=Bn Test\tPri=0\tGrp=100$/);
+    await answer(p);
+  });
+
+  it("never touches a device admin", async () => {
+    await member(9, "Boss", "expired");
+    expect(await deviceUser("9")).toMatchObject({ isAdmin: true, access: "ACTIVE" });
+    expect(await sync()).toBe("OK");
+  });
+
+  it("deletes a deleted member from the device even in block mode", async () => {
+    const id = await member(25, "Del", "active");
+    await onDevice(25);
+    await getOwnerDb().member.update({ where: { id }, data: { deletedAt: new Date() } });
+    const p = await sync();
+    expect(p).toMatch(/^C:\d+:DATA DELETE USERINFO PIN=25$/);
+    await answer(p);
+    expect(await deviceUser("25")).toMatchObject({ access: "REMOVED", fingerIds: [] });
+  });
+
+  it("holds members going out in bulk, blocks and removals together, until an owner confirms", async () => {
+    const db = getOwnerDb();
+    for (let n = 30; n < 36; n++) await member(n, `Old${n}`, "expired");
+    await onDevice(30, 31, 32, 33, 34, 35);
+    await db.member.updateMany({ where: { gymId: w.gymA.id, memberNumber: { in: [34, 35] } }, data: { deletedAt: new Date() } });
+    expect(await sync()).toBe("OK");
+    expect((await device()).removalHeldCount).toBe(6);
+    const result = await approveRemovals(ownerA, { deviceId: deviceA }, meta);
+    expect(result).toMatchObject({ blocked: 4, removed: 2 });
+    const p = (await poll()).text;
+    expect(p.match(/Grp=100/g)).toHaveLength(4);
+    expect(p.match(/DATA DELETE USERINFO/g)).toHaveLength(2);
+    await answer(p);
+    expect((await device()).removalHeldAt).toBeNull();
+  });
+
+  it("without a blocked group, removes instead and leaves frozen members alone", async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: null } });
+    await member(26, "Fr2", "frozen");
+    await onDevice(26);
+    const p = await sync();
+    expect(p).not.toContain("PIN=26");
+    // Blocked before and now allowed by delete mode's rules (frozen): back in group 1.
+    expect(p).toContain("DATA UPDATE USERINFO PIN=21\tName=Fz Test\tPri=0\tGrp=1");
+    // Blocked by the owner: removed, as this device can't block.
+    expect(p).toContain("DATA DELETE USERINFO PIN=24");
+    await answer(p);
+  });
+});

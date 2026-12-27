@@ -118,8 +118,8 @@ export function deviceOfflineText(deviceName: string, since: string) {
 
 export function deviceReviewText(deviceName: string, count: number) {
   return {
-    title: "Confirm removals from device",
-    body: `${count} members with expired memberships are due to be removed from ${deviceName}. That many at once is held until you confirm it under Settings → Devices.`,
+    title: "Confirm door changes on device",
+    body: `${count} members are due to be blocked or removed on ${deviceName}. That many at once is held until you confirm it under Settings → Devices.`,
   };
 }
 

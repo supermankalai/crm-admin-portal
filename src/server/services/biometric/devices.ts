@@ -34,6 +34,8 @@ const deviceSelect = {
   allowedIp: true,
   removeExpired: true,
   removeGraceDays: true,
+  blockGroup: true,
+  allowGroup: true,
   removalHeldAt: true,
   removalHeldCount: true,
   removalApprovedAt: true,
@@ -61,9 +63,8 @@ export async function listDevices(ctx: TenantContext, now = new Date()) {
         tx.deviceUser.count({ where: { deviceId: d.id, needsEnroll: true } }),
         tx.deviceCommand.count({ where: { deviceId: d.id, status: { in: ["QUEUED", "SENT"] } } }),
       ]);
-      const held = d.removalHeldAt
-        ? (await planDeviceAccess(tx, ctx.gym.id, { ...d, timezone: ctx.gym.timezone }, now)).remove.map((r) => ({ name: r.name, pin: r.pin, memberId: r.memberId }))
-        : [];
+      const plan = d.removalHeldAt ? await planDeviceAccess(tx, ctx.gym.id, { ...d, timezone: ctx.gym.timezone }, now) : null;
+      const held = plan ? [...plan.block, ...plan.remove].map((r) => ({ name: r.name, pin: r.pin, memberId: r.memberId })) : [];
       devices.push({ ...d, status: d.isActive ? deviceStatus(d.lastSeenAt, now) : ("off" as const), counts: { onDevice, removed, needsEnroll, pending }, held });
     }
 
@@ -128,14 +129,17 @@ export async function setDeviceActive(ctx: TenantContext, input: z.infer<typeof 
   });
 }
 
-/** The owner confirms a large batch of removals that was held back; it's queued right away. */
+/** The owner confirms a large batch of blocks and removals that was held back; it's queued right away. */
 export async function approveRemovals(ctx: TenantContext, input: z.infer<typeof deviceIdSchema>, meta: RequestMeta, now = new Date()) {
   guard(ctx, true);
   return inTenant(ctx, async (tx) => {
-    const device = await tx.accessDevice.findUnique({ where: { id: input.deviceId }, select: { id: true, removeExpired: true, removeGraceDays: true, removalHeldAt: true } });
+    const device = await tx.accessDevice.findUnique({
+      where: { id: input.deviceId },
+      select: { id: true, removeExpired: true, removeGraceDays: true, removalHeldAt: true, blockGroup: true, allowGroup: true },
+    });
     if (!device) throw new NotFoundError("Device not found.");
     const result = await syncDeviceAccess(tx, ctx.gym.id, { ...device, timezone: ctx.gym.timezone, removalApprovedAt: now }, now);
-    await recordAudit(tx, ctx, { action: "device.removals_approved", entityType: "AccessDevice", entityId: device.id, changes: { removed: result.removed } }, meta);
+    await recordAudit(tx, ctx, { action: "device.removals_approved", entityType: "AccessDevice", entityId: device.id, changes: { removed: result.removed, blocked: result.blocked } }, meta);
     return result;
   });
 }
@@ -159,7 +163,7 @@ export async function refreshDeviceUsers(ctx: TenantContext, input: z.infer<type
 export async function linkPin(ctx: TenantContext, input: z.infer<typeof linkPinSchema>, meta: RequestMeta) {
   guard(ctx, true);
   return inTenant(ctx, async (tx) => {
-    const member = await tx.member.findFirst({ where: { id: input.memberId, deletedAt: null }, select: { id: true, firstName: true, lastName: true, memberNumber: true } });
+    const member = await tx.member.findFirst({ where: { id: input.memberId, deletedAt: null }, select: { id: true, firstName: true, lastName: true, memberNumber: true, doorAccess: true } });
     if (!member) throw new NotFoundError("Member not found.");
     const byPin = await tx.biometricLink.findUnique({ where: { gymId_pin: { gymId: ctx.gym.id, pin: input.pin } }, select: { id: true } });
     if (byPin) throw new ConflictError(`Device ID ${input.pin} is already linked. Unlink it first.`);
@@ -173,7 +177,7 @@ export async function linkPin(ctx: TenantContext, input: z.infer<typeof linkPinS
       orderBy: { punchedAt: "asc" },
       select: { id: true, punchedAt: true, device: { select: { id: true, locationId: true } } },
     });
-    const pinMember = { id: member.id, name: `${member.firstName} ${member.lastName}`, deleted: false };
+    const pinMember = { id: member.id, name: `${member.firstName} ${member.lastName}`, deleted: false, doorAccess: member.doorAccess };
     for (const p of punches) {
       const r = await checkInFromPunch(tx, ctx.gym.id, { ...p.device, timezone: ctx.gym.timezone }, pinMember, p.punchedAt);
       await tx.devicePunch.update({ where: { id: p.id }, data: { outcome: r.outcome, memberId: member.id, checkInId: r.checkInId }, select: { id: true } });

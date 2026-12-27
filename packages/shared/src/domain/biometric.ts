@@ -353,9 +353,9 @@ export function dailyUserQueryDue(lastQueriedAt: Date | null, now: Date, timeZon
 }
 
 /**
- * At most this many members are removed from one device in one go without an owner confirming
- * first. Protects against wiping everyone's fingerprints after a data mistake (a bulk import with
- * no memberships, a wrong date).
+ * At most this many members are blocked or removed on one device in one go without an owner
+ * confirming first. Protects against locking everyone out, or wiping everyone's fingerprints, after
+ * a data mistake (a bulk import with no memberships, a wrong date, switching on a blocked group).
  */
 export function bulkRemovalLimit(usersOnDevice: number): number {
   return Math.max(5, Math.ceil(usersOnDevice * 0.1));

@@ -1,5 +1,5 @@
 import "server-only";
-import { bulkRemovalLimit, shouldRemoveFromDevice, type DeviceCommandKind } from "@/domain/biometric";
+import { bulkRemovalLimit, doorDecision, type DeviceCommandKind } from "@/domain/biometric";
 import { evaluateCheckIn } from "@/domain/checkin";
 import { localDate, type DateString } from "@/domain/dates";
 import type { MembershipRecord } from "@/domain/membership";
@@ -7,12 +7,15 @@ import type { Tx } from "@/server/db/context";
 import { membershipsOf, resolvePins } from "./punches";
 
 /**
- * Keeping expired members off the door. The device opens the door by itself, so the app removes
- * a member from the device once their membership has run out (plus the grace days), and adds them
- * back when they renew. Removing is the only revocation every eSSL firmware accepts, and it erases
- * their fingerprint and face on the device: after renewal they enroll again.
+ * Keeping members who may not train off the door. The device opens the door by itself, so the app
+ * changes the device's users:
+ * - Devices with a blocked group (blockGroup): members are moved into it, which keeps them out and
+ *   keeps their fingerprint, and moved back to allowGroup when they may train again.
+ * - Devices without one: members are removed (erasing their fingerprint) once their membership has
+ *   run out, and added back after renewal, when they enroll again.
+ * doorDecision() in the shared domain decides who; device admins are never changed.
  *
- * Runs as the device (while it polls) or as staff (approving held removals); explicit gymId filters.
+ * Runs as the device (while it polls) or as staff (approving held changes); explicit gymId filters.
  */
 
 /** How long an owner's "go ahead" for a large removal batch stays valid. */
@@ -36,14 +39,27 @@ function endedOn(records: MembershipRecord[]): DateString | null {
   return last.endDate;
 }
 
-export type SyncDevice = { id: string; timezone: string; removeExpired: boolean; removeGraceDays: number; removalApprovedAt: Date | null; removalHeldAt: Date | null };
+export type SyncDevice = {
+  id: string;
+  timezone: string;
+  removeExpired: boolean;
+  removeGraceDays: number;
+  removalApprovedAt: Date | null;
+  removalHeldAt: Date | null;
+  blockGroup: number | null;
+  allowGroup: number;
+};
 
-export type AccessPlan = { remove: { pin: string; memberId: string; name: string }[]; restore: { pin: string; memberId: string; name: string }[] };
+type PlanEntry = { pin: string; memberId: string; name: string };
+export type AccessPlan = { block: PlanEntry[]; unblock: PlanEntry[]; remove: PlanEntry[]; restore: PlanEntry[] };
 
-/** Who should come off the device, and who can go back on. Linked members only; staff and unknown PINs are never touched. */
+/**
+ * Who should be blocked, unblocked, removed or added back. Linked members only; staff, unknown PINs
+ * and device admins are never touched. Users with a command in flight (…ING) wait for its answer.
+ */
 export async function planDeviceAccess(tx: Tx, gymId: string, device: SyncDevice, now: Date): Promise<AccessPlan> {
   const users = await tx.deviceUser.findMany({
-    where: { gymId, deviceId: device.id, OR: [{ syncFailedAt: null }, { syncFailedAt: { lt: new Date(now.getTime() - FAILED_RETRY_MS) } }] },
+    where: { gymId, deviceId: device.id, isAdmin: false, OR: [{ syncFailedAt: null }, { syncFailedAt: { lt: new Date(now.getTime() - FAILED_RETRY_MS) } }] },
     select: { pin: true, access: true },
   });
   const owners = await resolvePins(tx, gymId, users.map((u) => u.pin));
@@ -51,51 +67,88 @@ export async function planDeviceAccess(tx: Tx, gymId: string, device: SyncDevice
   const memberships = await membershipsOf(tx, gymId, memberIds);
   const today = localDate(now, device.timezone);
 
-  const plan: AccessPlan = { remove: [], restore: [] };
+  const blockMode = device.blockGroup !== null;
+  const plan: AccessPlan = { block: [], unblock: [], remove: [], restore: [] };
   for (const u of users) {
     const owner = owners.get(u.pin);
     if (owner?.kind !== "member") continue;
     const { member } = owner;
     const records = memberships.get(member.id) ?? [];
-    const off = device.removeExpired && (member.deleted || shouldRemoveFromDevice(evaluateCheckIn(records, today), endedOn(records), today, device.removeGraceDays));
+    const decision = doorDecision({
+      removeExpired: device.removeExpired,
+      blockMode,
+      deleted: member.deleted,
+      override: member.doorAccess,
+      result: evaluateCheckIn(records, today).result,
+      endedOn: endedOn(records),
+      today,
+      graceDays: device.removeGraceDays,
+    });
     const entry = { pin: u.pin, memberId: member.id, name: member.name };
-    if (off && u.access === "ACTIVE") plan.remove.push(entry);
-    if (!off && u.access === "REMOVED") plan.restore.push(entry);
+    // "out" removes on devices that can't block; "delete" always removes.
+    const removing = decision === "delete" || (decision === "out" && !blockMode);
+    if (u.access === "ACTIVE") {
+      if (removing) plan.remove.push(entry);
+      else if (decision === "out") plan.block.push(entry);
+    } else if (u.access === "BLOCKED") {
+      if (decision === "in") plan.unblock.push(entry);
+      else if (removing) plan.remove.push(entry);
+    } else if (u.access === "REMOVED" && decision === "in") {
+      plan.restore.push(entry);
+    }
   }
   return plan;
 }
 
 /**
- * Queue the commands that bring a device in line with memberships. A batch of removals larger than
- * bulkRemovalLimit() is held until an owner confirms it (restores always go ahead).
+ * Queue the commands that bring a device in line with memberships. When more people would go out
+ * at once (blocks and removals together) than bulkRemovalLimit() allows, none of them do until an
+ * owner confirms; unblocks and restores always go ahead.
  */
 export async function syncDeviceAccess(tx: Tx, gymId: string, device: SyncDevice, now: Date) {
   const plan = await planDeviceAccess(tx, gymId, device, now);
-  const onDevice = await tx.deviceUser.count({ where: { gymId, deviceId: device.id, access: { in: ["ACTIVE", "RESTORING"] } } });
+  const onDevice = await tx.deviceUser.count({ where: { gymId, deviceId: device.id, access: { in: ["ACTIVE", "RESTORING", "BLOCKED", "BLOCKING", "UNBLOCKING"] } } });
   const approved = !!device.removalApprovedAt && now.getTime() - device.removalApprovedAt.getTime() < APPROVAL_VALID_MS;
-  const held = plan.remove.length > bulkRemovalLimit(onDevice) && !approved;
+  const goingOut = plan.block.length + plan.remove.length;
+  const held = goingOut > bulkRemovalLimit(onDevice) && !approved;
+  const mark = (pin: string, access: "REMOVING" | "BLOCKING" | "UNBLOCKING" | "RESTORING") =>
+    tx.deviceUser.update({ where: { deviceId_pin: { deviceId: device.id, pin } }, data: { access }, select: { id: true } });
 
   if (!held) {
     for (const r of plan.remove) {
       await queueCommand(tx, gymId, device.id, { kind: "REMOVE_USER", pin: r.pin });
-      await tx.deviceUser.update({ where: { deviceId_pin: { deviceId: device.id, pin: r.pin } }, data: { access: "REMOVING" }, select: { id: true } });
+      await mark(r.pin, "REMOVING");
+    }
+    for (const r of plan.block) {
+      await queueCommand(tx, gymId, device.id, { kind: "BLOCK_USER", pin: r.pin, name: r.name, grp: device.blockGroup ?? undefined });
+      await mark(r.pin, "BLOCKING");
     }
   }
+  for (const r of plan.unblock) {
+    await queueCommand(tx, gymId, device.id, { kind: "UNBLOCK_USER", pin: r.pin, name: r.name, grp: device.allowGroup });
+    await mark(r.pin, "UNBLOCKING");
+  }
   for (const r of plan.restore) {
-    await queueCommand(tx, gymId, device.id, { kind: "RESTORE_USER", pin: r.pin, name: r.name });
-    await tx.deviceUser.update({ where: { deviceId_pin: { deviceId: device.id, pin: r.pin } }, data: { access: "RESTORING" }, select: { id: true } });
+    await queueCommand(tx, gymId, device.id, { kind: "RESTORE_USER", pin: r.pin, name: r.name, grp: device.allowGroup });
+    await mark(r.pin, "RESTORING");
   }
   await tx.accessDevice.update({
     where: { id: device.id },
     data: {
       accessSyncedAt: now,
       ...(held
-        ? { removalHeldAt: device.removalHeldAt ?? now, removalHeldCount: plan.remove.length }
-        : { removalHeldAt: null, removalHeldCount: null, ...(approved && plan.remove.length ? { removalApprovedAt: null } : {}) }),
+        ? { removalHeldAt: device.removalHeldAt ?? now, removalHeldCount: goingOut }
+        : { removalHeldAt: null, removalHeldCount: null, ...(approved && goingOut ? { removalApprovedAt: null } : {}) }),
     },
     select: { id: true },
   });
-  return { removed: held ? 0 : plan.remove.length, restored: plan.restore.length, held: held ? plan.remove.length : 0 };
+  return {
+    removed: held ? 0 : plan.remove.length,
+    blocked: held ? 0 : plan.block.length,
+    unblocked: plan.unblock.length,
+    restored: plan.restore.length,
+    held: held ? goingOut : 0,
+  };
 }
 
 export type CommandOutcome = { kind: DeviceCommandKind; pin: string | null; grp?: number | null; fid?: number | null; sentAt?: Date | null };
