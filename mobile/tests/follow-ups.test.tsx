@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppState, Linking } from "react-native";
+import DashboardTab from "@/app/(app)/dashboard";
 import FollowUpsScreen from "@/app/(app)/followups";
 import { markCallStarted, takeReturnedCall } from "@/lib/follow-up-queries";
 import { targetRoute } from "@/lib/inbox-queries";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({}),
   useFocusEffect: (fn: () => void) => fn(),
 }));
@@ -192,5 +194,69 @@ describe("follow-ups screen", () => {
     routes["GET /staff/follow-ups"] = { ...LIST, counts: { overdue: 0, today: 0, tomorrow: 0 }, progress: { done: 0, total: 0 }, leads: [], doneToday: [] };
     await show(<FollowUpsScreen />);
     expect(await screen.findByText("Nobody to call")).toBeTruthy();
+  });
+});
+
+const DASHBOARD = { today: "2026-12-27", checkInsToday: 12, activeMembers: 140, newThisMonth: 6, currency: "INR", revenue: { todayMinor: 0, monthMinor: 0 }, expiring: [], overdue: { count: 0, totalMinor: 0 }, todaysClasses: [] };
+const SUMMARY = { scope: "everyone", toCall: 4, overdue: 1, done: 2, total: 6, next: { id: "l1", name: "Arun Kumar", phone: "+919876543210", dueAt: "2026-12-27T05:30:00.000Z" } };
+
+describe("follow-ups card on the dashboard", () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "queueMicrotask", "hrtime", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback"] });
+    mockPush.mockClear();
+    calls = [];
+    routes = {};
+    failures = {};
+    __resetSessionForTests();
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Owner" }, gym: { ...deskGym, role: "OWNER", permissions: ["leads.manage", "reports.view"] } });
+    mockApi();
+    openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    takeReturnedCall();
+  });
+
+  it("the dashboard shows the follow-ups card and opens the list", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: SUMMARY };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("4 to call")).toBeTruthy();
+    expect(screen.getByText("1 overdue")).toBeTruthy();
+    expect(screen.getByText("2 of 6 done")).toBeTruthy();
+    expect(screen.getByText("Arun Kumar")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Open follow-ups"));
+    expect(mockPush).toHaveBeenCalledWith("/followups");
+  });
+
+  it("Call on the card dials the next lead and opens the list, where the sheet will ask", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: SUMMARY };
+    await show(<DashboardTab />);
+    await fireEvent.press(await screen.findByLabelText("Call Arun Kumar"));
+    expect(mockPush).toHaveBeenCalledWith("/followups");
+    expect(openURL).toHaveBeenCalledWith("tel:+919876543210");
+    expect(takeReturnedCall()).toBe("l1");
+  });
+
+  it("says nobody to call when the day is clear", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: { ...SUMMARY, toCall: 0, overdue: 0, done: 0, total: 0, next: null } };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Nobody to call today")).toBeTruthy();
+    expect(screen.queryByText("0 overdue")).toBeNull();
+    expect(screen.getByText("Open follow-ups")).toBeTruthy();
+  });
+
+  it("no card when the server sends no follow-ups", async () => {
+    routes["GET /staff/dashboard"] = DASHBOARD; // older server: no followUps key
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Check-ins today")).toBeTruthy();
+    expect(screen.queryByText("Open follow-ups")).toBeNull();
+  });
+
+  it("no card when follow-ups are not available (null)", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: null };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Check-ins today")).toBeTruthy();
+    expect(screen.queryByText("Open follow-ups")).toBeNull();
   });
 });
