@@ -121,7 +121,8 @@ never set the device's time zone; the device keeps the clock the gym set on it.
      moved back by hand on the device is corrected at the next comparison after the daily check.
    - **Safety.**
      - If one comparison would take out (block or remove) more than max(5, 10% of the users
-       on the device), nothing is taken out. Unblocks and restores still go ahead. Owners and
+       the device lets in), nothing is taken out. Blocked users don't count, so a device full
+       of blocked ex-members doesn't loosen the hold. Unblocks and restores still go ahead. Owners and
        managers get a `DEVICE_REVIEW` alert and confirm the list under Settings → Devices. The
        confirmation is valid for 30 minutes. This also catches switching a device from delete
        mode to block mode, which takes frozen and no-plan members out at once.
@@ -153,7 +154,8 @@ never set the device's time zone; the device keeps the clock the gym set on it.
 
 8. **Enrolling from the app.**
    - Staff with `checkin.perform` (owner, manager, front desk) press **Add fingerprint** on the
-     member page. The app queues `ADD_USER` (only when the member isn't on the device) and
+     member page. A member whose device ID is linked by hand to someone else can't be enrolled
+     until they get their own ID. The app queues `ADD_USER` (only when the member isn't on the device) and
      `ENROLL_FINGER` with the lowest free finger slot (0–9). The device opens its enroll
      screen; the member presses the same finger 3 times.
    - Members kept out are added in the blocked group, so they can enroll but the gate stays
@@ -174,7 +176,8 @@ never set the device's time zone; the device keeps the clock the gym set on it.
    - At a poll where the last user query is over 20 hours old and the device's local hour is
      1–4 (or it is over 48 hours old), the app queues `DATA QUERY USERINFO`.
    - `USER` lines update name, group, admin flag and when the user was last seen, and correct
-     drift: blocked but listed outside the blocked group → active; active but listed in it →
+     drift: blocked but listed in the normal group → active (a blocked user listed in an
+     earlier blocked group number stays blocked); active but listed in it →
      blocked; removed but listed → active. The next comparison then decides again.
    - `FP` lines record which finger slots are used (PIN and FID only).
    - When the query finishes, users the device didn't list (and that existed before the query
