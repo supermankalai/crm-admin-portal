@@ -40,7 +40,7 @@ export default function InboxScreen() {
     // An online session about to start: its call.
     if (n.live) return void router.push(liveHref(n.live));
     // Only where this role has a screen (e.g. members have no Alerts tab).
-    const route = targetRoute(n.target, gym?.role);
+    const route = targetRoute(n.target, gym?.role, gym, n.type);
     if (route) router.push(route);
   };
 
