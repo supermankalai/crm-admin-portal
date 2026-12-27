@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
+import Link from "next/link";
 import type { Tone } from "@/domain/desk";
 import { cn } from "@/lib/utils";
 import { CountUp } from "./count-up";
 import { GymBuddy } from "./gym-buddy";
 import { HourBars } from "./hour-bars";
 
-export type HeroFigure = { label: string; value: number; currency?: string; note: string; tone: Tone };
+export type HeroFigure = { label: string; value: number; currency?: string; note: string; tone: Tone; link?: { href: string; label: string } };
 
 // Note colours tuned for the dark hero surface.
 const TONE: Record<Tone, string> = {
@@ -61,7 +62,17 @@ export function DeskHero({
                 <dd className="type-fig mt-3 truncate text-[2.75rem] lg:text-[3.25rem]">
                   <CountUp value={f.value} currency={f.currency} />
                 </dd>
-                <dd className={cn("mt-2.5 text-[13px] leading-snug", TONE[f.tone])}>{f.note}</dd>
+                <dd className={cn("mt-2.5 text-[13px] leading-snug", TONE[f.tone])}>
+                  {f.note}
+                  {f.link && (
+                    <>
+                      {" "}
+                      <Link href={f.link.href} className="font-semibold text-hero-foreground underline decoration-white/30 underline-offset-4 hover:decoration-white">
+                        {f.link.label}
+                      </Link>
+                    </>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

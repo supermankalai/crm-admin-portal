@@ -2,11 +2,12 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-export type Pill = { x: number; w: number };
+export type Pill = { x: number; y: number; w: number; h: number };
 
 /**
  * Places an indicator behind the active item of a row (dock, hub tabs, filter chips) so it can
- * slide between items. Items must sit in one positioned container (their offsetParent).
+ * slide between items, also across wrapped lines. Items must sit in one positioned container
+ * (their offsetParent).
  * Re-measures when the row or an item changes size and once the web font has loaded, so the pill
  * never sits off its item.
  */
@@ -16,8 +17,8 @@ export function useSlidingPill(activeKey: string | null) {
 
   const measure = useCallback(() => {
     const el = activeKey ? items.current.get(activeKey) : undefined;
-    const next = el ? { x: el.offsetLeft, w: el.offsetWidth } : null;
-    setPill((prev) => (prev && next && prev.x === next.x && prev.w === next.w ? prev : next));
+    const next = el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null;
+    setPill((prev) => (prev && next && prev.x === next.x && prev.y === next.y && prev.w === next.w && prev.h === next.h ? prev : next));
   }, [activeKey]);
 
   useLayoutEffect(() => {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   cancelMembershipSchema,
   freezeSchema,
+  MEMBER_STATUS_FILTERS,
   memberIdSchema,
   memberImportSchema,
   memberNoteSchema,
@@ -15,6 +16,7 @@ import { memberAppAccessSchema, memberAppInviteSchema } from "@/lib/validation/a
 import { gymAction, type ActionResult } from "@/server/actions/gym-action";
 import { getRequestMeta } from "@/server/security/request-meta";
 import { addMemberNote, createMember, setMemberPhoto, softDeleteMember, updateMember } from "@/server/services/members/commands";
+import { browserList } from "@/server/services/members/browser";
 import { importMembers, previewMemberImport } from "@/server/services/members/import";
 import { cancelMembership, freezeMembership, unfreezeMembership } from "@/server/services/members/memberships";
 import { createMemberAppInvite, setMemberAppAccess } from "@/server/services/member-app-invites";
@@ -24,6 +26,21 @@ const refresh = (slug: string, memberId?: string) => {
   if (memberId) revalidatePath(`/g/${slug}/members/${memberId}`);
   revalidatePath(`/g/${slug}/dashboard`);
 };
+
+/** The members list in the split view: same search, filters and visibility as the page. */
+export const listMembersAction = gymAction(
+  {
+    permission: "members.view",
+    schema: z.object({
+      q: z.string().trim().max(100).optional(),
+      status: z.enum(MEMBER_STATUS_FILTERS).optional(),
+      sort: z.enum(["recent", "name", "number"]).optional(),
+      page: z.number().int().min(1).max(100_000).optional(),
+    }),
+    write: false,
+  },
+  async (ctx, input) => browserList(ctx, input)
+);
 
 export const createMemberAction = gymAction({ permission: "members.create", schema: memberSchema, write: true }, async (ctx, input) => {
   const result = await createMember(ctx, input, await getRequestMeta());

@@ -48,6 +48,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
       value: d.expiring.length,
       note: d.expiring.length === 0 ? "No renewals due this week" : endingSoon ? `${endingSoon} in the next 3 days` : "None in the next 3 days",
       tone: endingSoon ? "warn" : "muted",
+      link: d.expiring.length && hasPermission(ctx, "members.view") ? { href: `${base}/members?status=ending`, label: "See who" } : undefined,
     },
   ];
   const firstName = ctx.user.name.split(" ")[0];

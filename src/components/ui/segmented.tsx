@@ -29,13 +29,13 @@ export function Segmented({
   const Wrapper = links ? "nav" : "div";
 
   return (
-    <Wrapper aria-label={label} role={links ? undefined : "group"} className={cn("max-w-full overflow-x-auto", className)}>
-      <div className="relative flex w-max gap-0.5">
+    <Wrapper aria-label={label} role={links ? undefined : "group"} className={cn("shrink-0", className)}>
+      <div className="relative flex flex-wrap gap-0.5">
         {pill && (
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
-            style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
+            className="absolute top-0 left-0 rounded-full bg-primary transition-[transform,width,height] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
+            style={{ width: pill.w, height: pill.h, transform: `translate(${pill.x}px, ${pill.y}px)` }}
           />
         )}
         {items.map((item) => {
