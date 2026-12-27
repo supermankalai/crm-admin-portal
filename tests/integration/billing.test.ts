@@ -196,6 +196,16 @@ describe("lists", () => {
     expect(payments.totals.netMinor).toBe(payments.totals.grossMinor - payments.totals.refundsMinor);
     expect((await listPayments(ownerB, {})).total).toBe(0);
   });
+
+  it("a method filter counts only that method's refunds", async () => {
+    const all = await listPayments(ownerA, {});
+    expect(all.totals.refundsMinor).toBeGreaterThan(0); // the cash refunds above
+    const card = await listPayments(ownerA, { method: "CARD" });
+    expect(card.totals.refundsMinor).toBe(0);
+    expect(card.totals.netMinor).toBe(card.totals.grossMinor);
+    const cash = await listPayments(ownerA, { method: "CASH" });
+    expect(cash.totals.refundsMinor).toBe(all.totals.refundsMinor);
+  });
 });
 
 describe("check-in", () => {

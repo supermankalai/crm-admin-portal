@@ -26,7 +26,8 @@ export async function listPayments(ctx: TenantContext, filters: PaymentFilters) 
   return inTenant(ctx, async (tx) => {
     const total = await tx.payment.count({ where });
     const gross = (await tx.payment.aggregate({ where: { ...where, status: { not: "VOID" } }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0;
-    const refunds = (await tx.refund.aggregate({ where: { refundedAt: range }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0;
+    // Refunds in the period; with a method filter, only refunds of payments made that way.
+    const refunds = (await tx.refund.aggregate({ where: { refundedAt: range, ...(filters.method ? { payment: { method: filters.method } } : {}) }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0;
     const byMethod = await tx.payment.groupBy({ by: ["method"], where: { ...where, status: { not: "VOID" } }, _sum: { amountMinor: true } });
     const rows = await tx.payment.findMany({
       where,
