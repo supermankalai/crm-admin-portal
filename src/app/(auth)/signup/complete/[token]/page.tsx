@@ -22,7 +22,7 @@ export default async function CompleteSignupPage({ params }: { params: Promise<{
       <div className="grid gap-3 text-sm">
         <p className="text-muted-foreground">This sign-up link isn&apos;t valid any more. It may have been used already, or it expired (links last 7 days).</p>
         <p className="text-muted-foreground">
-          Already finished? <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">Sign in</Link>. Otherwise, reply to the approval email and we&apos;ll send a new link.
+          Already finished? <Link href="/login" className="font-medium text-foreground underline underline-offset-4">Sign in</Link>. Otherwise, reply to the approval email and we&apos;ll send a new link.
         </p>
       </div>
     );

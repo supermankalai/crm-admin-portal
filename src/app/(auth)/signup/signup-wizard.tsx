@@ -122,7 +122,7 @@ export function SignupWizard({ plans, timezones, signedInAs }: { plans: Plan[]; 
           <li
             key={s.key}
             aria-current={i === stepIndex ? "step" : undefined}
-            className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", i === stepIndex && "border-primary bg-primary/5 font-medium", i < stepIndex && "text-muted-foreground")}
+            className={cn("flex items-center gap-2 rounded-full border px-3 py-2", i === stepIndex && "border-primary bg-primary/5 font-medium", i < stepIndex && "text-muted-foreground")}
           >
             <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border text-xs", i < stepIndex && "border-primary bg-primary text-primary-foreground")}>
               {i < stepIndex ? <Check className="size-3.5" aria-hidden /> : i + 1}
@@ -347,7 +347,7 @@ function RequestSent({ sent, gymName }: { sent: Sent; gymName: string }) {
   return (
     <Card>
       <CardContent className="grid gap-3 py-2 text-center" role="status">
-        <MailCheck className="mx-auto size-10 text-primary" aria-hidden />
+        <MailCheck className="mx-auto size-10 text-good-text" aria-hidden />
         {sent.needsConfirmation ? (
           <>
             <h2 className="type-title">Check your inbox</h2>

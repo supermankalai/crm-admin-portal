@@ -1,6 +1,7 @@
 import { BrandMark } from "@/components/layout/brand-mark";
 import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
+import { GymBuddy } from "@/components/desk/gym-buddy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,25 +24,25 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="grid min-h-svh lg:grid-cols-2">
-      <section className="relative hidden flex-col justify-between bg-zinc-950 p-10 text-white lg:flex">
+      <section className="relative isolate m-3 hidden flex-col justify-between overflow-hidden rounded-[26px] bg-hero p-10 text-hero-foreground lg:flex">
+        <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 -z-10 size-[28rem] rounded-full opacity-25 blur-3xl" style={{ background: "var(--brand)" }} />
         <div className="flex items-center gap-2 text-lg font-semibold">
           <BrandMark className="size-9" /> GymPilot
         </div>
-        <div className="space-y-3">
-          <h2 className="type-title sm:text-[2.25rem]">Run every gym from one secure platform.</h2>
-          <p className="max-w-md text-zinc-400">
-            Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.
-          </p>
+        <div className="animate-rise-in">
+          <GymBuddy night={false} className="mb-6 w-72 max-w-full" />
+          <h2 className="type-title max-w-md sm:text-[2.25rem]">Run every gym from one secure platform.</h2>
+          <p className="mt-3 max-w-md text-hero-muted">Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.</p>
         </div>
-        <div className="space-y-1 text-sm text-zinc-500">
+        <div className="space-y-1 text-sm text-hero-muted">
           <p>© {new Date().getFullYear()} GymPilot</p>
-          <PoweredBy className="text-zinc-500" />
-          <LegalLinks className="pt-1 text-zinc-400" />
+          <PoweredBy className="text-hero-muted" />
+          <LegalLinks className="pt-1 text-hero-muted" />
         </div>
       </section>
 
       <section className="relative flex flex-col items-center justify-center p-6">
-        <Card className="w-full max-w-sm">
+        <Card className="w-full max-w-sm animate-rise-in">
           <CardHeader>
             <div className="mb-2 flex items-center gap-2 font-semibold lg:hidden">
               <BrandMark /> GymPilot
@@ -53,14 +54,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </CardHeader>
           <CardContent>
             {noticeText && (
-              <p role="status" className="mb-4 rounded-md bg-primary/10 px-3 py-2 text-sm">
+              <p role="status" className="mb-4 rounded-[14px] bg-primary/[0.06] px-3.5 py-2.5 text-sm">
                 {noticeText}
               </p>
             )}
             <LoginForm callbackUrl={safeRedirectPath(callbackUrl, "/")} />
             <p className="mt-4 text-center text-sm text-muted-foreground">
               New to GymPilot?{" "}
-              <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
+              <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
                 Request a free trial
               </Link>
             </p>

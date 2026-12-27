@@ -14,7 +14,7 @@ export function ConfirmEmailButton({ token }: { token: string }) {
   if (done) {
     return (
       <div className="grid gap-3 text-center" role="status">
-        <CheckCircle2 className="mx-auto size-10 text-emerald-600" aria-hidden />
+        <CheckCircle2 className="mx-auto size-10 text-good-text" aria-hidden />
         <p className="font-medium">Thanks, your email is confirmed.</p>
         <p className="text-sm text-muted-foreground">
           Your request for {done.gymName} is now with our team. We review every request, usually within one working day, and we&apos;ll email {done.email} a link to set up your gym once
