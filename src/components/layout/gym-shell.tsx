@@ -1,7 +1,7 @@
 "use client";
 
 import { gymUrl } from "@/lib/gym-url";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { CommandSearch, type CommandLink } from "@/components/layout/command-search";
+import { useSlidingPill } from "@/components/motion/use-sliding-pill";
 import { PoweredBy } from "@/components/layout/powered-by";
 import { useThemeToggle } from "@/components/layout/theme-toggle";
 import { cn, initials } from "@/lib/utils";
@@ -168,15 +169,8 @@ function AccountMenu({ user, roleLabel, logoutAction }: Pick<ShellProps, "user" 
 
 /** Floating glass dock: one button per hub, with an ink pill that slides to the current hub. */
 function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
-  const refs = useRef<Partial<Record<HubKey, HTMLAnchorElement | null>>>({});
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
   const activeKey = hubs.find((h) => h.active)?.key ?? null;
-
-  useLayoutEffect(() => {
-    const el = activeKey ? refs.current[activeKey] : null;
-    // Measured after layout so the pill can slide between hubs.
-    setPill(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
-  }, [activeKey, hubs.length]);
+  const { register, pill } = useSlidingPill(activeKey);
 
   if (hubs.length < 2) return null;
   return (
@@ -197,9 +191,7 @@ function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
           return (
             <Link
               key={h.key}
-              ref={(el) => {
-                refs.current[h.key] = el;
-              }}
+              ref={register(h.key)}
               href={h.href}
               aria-current={h.active ? "page" : undefined}
               className={cn(
@@ -220,21 +212,33 @@ function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
 
 /** Pages inside the current hub, shown above the page when the hub has more than one. */
 function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
+  const { register, pill } = useSlidingPill(hub.items.find((i) => i.active)?.href ?? null);
   return (
-    <nav aria-label={`${hub.label} pages`} className="mb-7 flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border bg-card p-1 shadow-xs print:hidden">
-      {hub.items.map((i) => (
-        <Link
-          key={i.href}
-          href={i.href}
-          aria-current={i.active ? "page" : undefined}
-          className={cn(
-            "flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-            i.active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
-          )}
-        >
-          {i.label}
-        </Link>
-      ))}
+    <nav aria-label={`${hub.label} pages`} className="mb-7 w-fit max-w-full overflow-x-auto rounded-2xl border bg-card p-1 shadow-xs print:hidden">
+      <div className="relative flex w-max gap-1">
+        {pill && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 rounded-xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
+            style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
+          />
+        )}
+        {hub.items.map((i) => (
+          <Link
+            key={i.href}
+            ref={register(i.href)}
+            href={i.href}
+            aria-current={i.active ? "page" : undefined}
+            className={cn(
+              "relative flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+              i.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              i.active && !pill && "bg-primary"
+            )}
+          >
+            {i.label}
+          </Link>
+        ))}
+      </div>
     </nav>
   );
 }

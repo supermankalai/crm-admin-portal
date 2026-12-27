@@ -14,6 +14,17 @@ type MemberHit = { id: string; name: string; number: string; status: "active" | 
 
 type Option = { id: string; href: string; group: "Members" | "Actions" | "Go to"; render: ReactNode };
 
+/** Consecutive options of the same group, keeping each option's index for the keyboard cursor. */
+function groupOptions(options: Option[]) {
+  const groups: { name: Option["group"]; items: { o: Option; i: number }[] }[] = [];
+  options.forEach((o, i) => {
+    const last = groups.at(-1);
+    if (last && last.name === o.group) last.items.push({ o, i });
+    else groups.push({ name: o.group, items: [{ o, i }] });
+  });
+  return groups;
+}
+
 const STATUS: Record<MemberHit["status"], { label: string; dot: string }> = {
   active: { label: "Active", dot: "bg-good" },
   frozen: { label: "Frozen", dot: "bg-ring" },
@@ -154,7 +165,6 @@ export function CommandSearch({
     document.getElementById(`${listId}-${current}`)?.scrollIntoView({ block: "nearest" });
   }, [current, listId]);
 
-  let lastGroup: Option["group"] | null = null;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={close}>
@@ -193,17 +203,14 @@ export function CommandSearch({
                 Nothing matches &ldquo;{query.trim()}&rdquo;. Try a name, a member number or a page.
               </p>
             )}
-            {options.map((o, i) => {
-              const heading = o.group !== lastGroup ? o.group : null;
-              lastGroup = o.group;
-              return (
-                <div key={o.id} role="presentation">
-                  {heading && (
-                    <p role="presentation" className="type-label px-3 pt-3 pb-1.5 text-muted-foreground">
-                      {heading}
-                    </p>
-                  )}
+            {groupOptions(options).map((g, gi) => (
+              <div key={g.name} role="group" aria-labelledby={`${listId}-g${gi}`}>
+                <p id={`${listId}-g${gi}`} aria-hidden className="type-label px-3 pt-3 pb-1.5 text-muted-foreground">
+                  {g.name}
+                </p>
+                {g.items.map(({ o, i }) => (
                   <div
+                    key={o.id}
                     id={`${listId}-${i}`}
                     role="option"
                     aria-selected={i === current}
@@ -213,9 +220,9 @@ export function CommandSearch({
                   >
                     {o.render}
                   </div>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-wrap justify-between gap-2 border-t px-5 py-3 text-xs text-muted-foreground">
