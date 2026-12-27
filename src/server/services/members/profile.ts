@@ -87,6 +87,7 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
         hasHealthNotes: !!member.healthNotesEnc,
         photoFileId: member.photoFileId,
         gender: member.gender,
+        prospect: member.prospect,
         joinedAt: member.joinedAt,
       },
       status: memberStatusOn(membershipRecords, today),

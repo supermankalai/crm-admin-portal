@@ -223,6 +223,17 @@
   animation: panel-in 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
+/* The membership ring on a member's profile draws round to its value (set --ring-from). */
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: var(--ring-from);
+  }
+}
+
+@utility animate-ring-draw {
+  animation: ring-draw 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both;
+}
+
 /* Clickable cards rise a little on hover. */
 @utility lift {
   transition:

@@ -4,10 +4,11 @@ import { gymBase } from "@/lib/gym-url";
 import { useRef, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Camera, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Camera, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteMemberAction, uploadMemberPhotoAction } from "../actions";
 
 export function MemberActions({
@@ -48,16 +49,9 @@ export function MemberActions({
     });
   };
 
+  // Edit stays a button; the photo and delete sit in a "More" menu, as on the redesign canvas.
   return (
     <div className="flex flex-wrap gap-2">
-      {canUploadPhoto && (
-        <>
-          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="member-photo" onChange={(e) => onFile(e.target.files?.[0])} />
-          <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={uploading}>
-            {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <Camera aria-hidden />} Photo
-          </Button>
-        </>
-      )}
       {canEdit && (
         <Button asChild variant="outline">
           <Link href={`${gymBase(gymSlug)}/members/${memberId}/edit`}>
@@ -65,15 +59,32 @@ export function MemberActions({
           </Link>
         </Button>
       )}
-      {canDelete && (
+      {canUploadPhoto && <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="member-photo" tabIndex={-1} onChange={(e) => onFile(e.target.files?.[0])} />}
+      {(canUploadPhoto || canDelete) && (
         <ConfirmDialog
           title={`Delete ${memberName}?`}
           description="The member is removed from lists and can no longer check in. Their payment and attendance history is kept for your records."
           confirmLabel="Delete member"
           trigger={(open) => (
-            <Button variant="outline" className="text-destructive" onClick={open}>
-              <Trash2 aria-hidden /> Delete
-            </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" className="size-10 rounded-full" aria-label="More actions" disabled={uploading}>
+                  {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <MoreHorizontal aria-hidden />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {canUploadPhoto && (
+                  <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
+                    <Camera aria-hidden /> Change photo
+                  </DropdownMenuItem>
+                )}
+                {canDelete && (
+                  <DropdownMenuItem variant="destructive" onSelect={open}>
+                    <Trash2 aria-hidden /> Delete member
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           onConfirm={async () => {
             const result = await deleteMemberAction(gymSlug, { memberId });
