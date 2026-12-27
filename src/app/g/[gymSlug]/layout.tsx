@@ -33,7 +33,7 @@ export default async function GymLayout({ children, params }: Props) {
   if (can("members.import") && canWrite) actions.push({ label: "Import members from Excel", href: `${base}/members/import`, keywords: ["upload", "csv", "spreadsheet"] });
   if (can("payments.record") && canWrite) actions.push({ label: "Record a payment", href: `${base}/payments/sell`, keywords: ["sell", "renew", "collect", "membership"] });
   if (can("classes.manage") && canWrite) actions.push({ label: "Schedule a class", href: `${base}/classes/new`, keywords: ["new", "session", "add"] });
-  if (can("leads.view") && ctx.plan?.features.marketing) actions.push({ label: "Open the lead board", href: `${base}/marketing/leads`, keywords: ["enquiries", "leads", "follow"] });
+  if (can("leads.view") && ctx.plan?.features.marketing) actions.push({ label: "Open the lead board", href: `${base}/marketing`, keywords: ["enquiries", "leads", "follow"] });
 
   return (
     <GymShell
@@ -45,6 +45,7 @@ export default async function GymLayout({ children, params }: Props) {
       nav={GYM_NAV.filter((item) => can(item.permission) && (!item.feature || ctx.plan?.features[item.feature])).map((item) => ({
         label: item.label,
         hub: item.hub,
+        group: item.group,
         keywords: item.keywords,
         href: `${base}/${item.path}`,
       }))}

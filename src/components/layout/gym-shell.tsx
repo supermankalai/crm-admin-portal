@@ -1,7 +1,7 @@
 "use client";
 
 import { gymUrl } from "@/lib/gym-url";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -56,7 +56,7 @@ export type ShellProps = {
   notifications?: { href: string; unread: number };
   roleLabel: string;
   user: { name: string; email: string; isSuperAdmin: boolean };
-  nav: { label: string; href: string; hub: HubKey | null; keywords?: string[] }[];
+  nav: { label: string; href: string; hub: HubKey | null; keywords?: string[]; group?: string }[];
   /** Quick actions for the command search, already filtered by permission. */
   actions: CommandLink[];
   /** "Add member" in the top bar, when the user may add members. */
@@ -223,20 +223,28 @@ function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] })
             style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
           />
         )}
-        {hub.items.map((i) => (
-          <Link
-            key={i.href}
-            ref={register(i.href)}
-            href={i.href}
-            aria-current={i.active ? "page" : undefined}
-            className={cn(
-              "relative flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              i.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              i.active && !pill && "bg-primary"
+        {hub.items.map((i, n) => (
+          <Fragment key={i.href}>
+            {/* Grow: a quiet label before each group of tabs, with a divider between groups. */}
+            {i.group && i.group !== hub.items[n - 1]?.group && (
+              <>
+                {n > 0 && <span aria-hidden className="mx-1.5 my-2 w-px shrink-0 bg-border" />}
+                <span className="flex items-center pr-1 pl-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{i.group}</span>
+              </>
             )}
-          >
-            {i.label}
-          </Link>
+            <Link
+              ref={register(i.href)}
+              href={i.href}
+              aria-current={i.active ? "page" : undefined}
+              className={cn(
+                "relative flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                i.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                i.active && !pill && "bg-primary"
+              )}
+            >
+              {i.label}
+            </Link>
+          </Fragment>
         ))}
       </div>
     </nav>

@@ -24,15 +24,18 @@ export const HUB_PATHS: Record<HubKey, string[]> = {
   setup: [],
 };
 
-/** A nav page. hub null: reached elsewhere (e.g. Notifications, on the bell). */
-export type HubItem = { label: string; href: string; hub: HubKey | null };
+/**
+ * A nav page. hub null: reached elsewhere (e.g. Notifications, on the bell). group: a label shown
+ * before the first tab of a run of tabs in the same group (Grow: Find members, Talk to members, ...).
+ */
+export type HubItem = { label: string; href: string; hub: HubKey | null; group?: string };
 
 export type Hub = {
   key: HubKey;
   label: string;
   href: string;
   active: boolean;
-  items: { label: string; href: string; active: boolean }[];
+  items: { label: string; href: string; active: boolean; group?: string }[];
 };
 
 function isWithin(pathname: string, href: string): boolean {
@@ -46,7 +49,8 @@ function firstSegment(pathname: string, base: string): string | null {
 }
 
 export function buildHubs(items: HubItem[], pathname: string, base: string): { hubs: Hub[]; current: HubKey | null } {
-  const activeItem = items.find((i) => isWithin(pathname, i.href));
+  // The longest matching link wins, so a page nested in another (marketing/forms in marketing) lights its own tab.
+  const activeItem = items.filter((i) => isWithin(pathname, i.href)).sort((a, b) => b.href.length - a.href.length)[0];
   let current: HubKey | null = activeItem?.hub ?? null;
   if (!activeItem) {
     const seg = firstSegment(pathname, base);
@@ -62,7 +66,7 @@ export function buildHubs(items: HubItem[], pathname: string, base: string): { h
       label: h.label,
       href: own[0].href,
       active: current === h.key,
-      items: own.map((i) => ({ label: i.label, href: i.href, active: i === activeItem })),
+      items: own.map((i) => ({ label: i.label, href: i.href, active: i === activeItem, ...(i.group ? { group: i.group } : {}) })),
     });
   }
   return { hubs, current };

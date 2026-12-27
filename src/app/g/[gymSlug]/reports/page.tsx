@@ -7,6 +7,7 @@ import { Heatmap } from "@/components/charts/heatmap";
 import { LineChart } from "@/components/charts/line-chart";
 import { EmptyState } from "@/components/empty-state";
 import { FigureStrip } from "@/components/figure-strip";
+import { Panel } from "@/components/panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { LinkTabs } from "@/components/link-tabs";
 import { UpgradeNotice } from "@/components/upgrade-notice";
@@ -16,7 +17,6 @@ import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney, formatMoneyFigure } from "@/domain/money";
-import type { ReactNode } from "react";
 import { featureMessage } from "@/domain/plan-limits";
 import { activeHourSpan, busiestSlot, hourLabel, REPORT_KINDS, REPORT_LABELS, resolveRange, type DateRange, type ReportKind } from "@/domain/reports";
 import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
@@ -30,21 +30,6 @@ import { hasPermission, requireGymAccess, type TenantContext } from "@/server/te
 export const metadata: Metadata = { title: "Reports" };
 
 type Search = { tab?: string; range?: string; from?: string; to?: string };
-
-/** One report block: a title and line, then a chart or a table (flush: the table runs edge to edge). */
-function Panel({ title, description, children, flush }: { title?: string; description?: ReactNode; children: ReactNode; flush?: boolean }) {
-  return (
-    <section className="min-w-0 overflow-hidden rounded-[22px] border bg-card shadow-card">
-      {title && (
-        <div className={cn("px-5 pt-5 sm:px-6", flush && "pb-3")}>
-          <h2 className="type-section">{title}</h2>
-          {description && <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>}
-        </div>
-      )}
-      <div className={cn(flush ? "[&_tr>*:first-child]:pl-5 [&_tr>*:last-child]:pr-5 sm:[&_tr>*:first-child]:pl-6 sm:[&_tr>*:last-child]:pr-6" : "px-3 pt-4 pb-5 sm:px-4")}>{children}</div>
-    </section>
-  );
-}
 
 const pctText = (v: number | null) => (v === null ? "No data" : `${v}%`);
 
@@ -153,11 +138,11 @@ async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange })
           { label: "Average payment", value: figure(r.totals.averageMinor) },
         ]}
       />
-      <Panel title={`Net revenue by ${r.grain}`} description="Money received minus refunds given, by the date it happened.">
+      <Panel title={`Net revenue by ${r.grain}`} description="Money received minus refunds given, by the date it happened." body="chart">
         <BarChart data={r.series.map((s) => ({ label: s.label, value: s.netMinor }))} valueLabel="net revenue" format={{ kind: "currency", currency: ctx.gym.currency }} height={260} />
       </Panel>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="By payment method" flush>
+        <Panel title="By payment method" body="flush">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -186,7 +171,7 @@ async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange })
             </TableBody>
           </Table>
         </Panel>
-        <Panel title="By membership plan" flush>
+        <Panel title="By membership plan" body="flush">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -232,14 +217,14 @@ async function Attendance({ ctx, range }: { ctx: TenantContext; range: DateRange
           { label: "Turned away at the door", value: r.totals.denied.toLocaleString("en-IN"), hint: "Expired, frozen or no membership" },
         ]}
       />
-      <Panel title="Check-ins by day and hour" description="Darker cells are busier. Use it to plan staffing and class times.">
+      <Panel title="Check-ins by day and hour" description="Darker cells are busier. Use it to plan staffing and class times." body="chart">
         <div className="px-2">{r.totals.allowed === 0 ? <EmptyState title="No check-ins in this period" /> : <Heatmap grid={r.grid} firstHour={span.first} lastHour={span.last} />}</div>
       </Panel>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Average check-ins per weekday">
+        <Panel title="Average check-ins per weekday" body="chart">
           <BarChart data={r.byWeekday.map((d) => ({ label: d.label, value: d.average }))} valueLabel="check-ins on average" height={220} />
         </Panel>
-        <Panel title="By location" flush>
+        <Panel title="By location" body="flush">
           <Table>
             <TableBody>
               {r.byLocation.map((l) => (
@@ -268,7 +253,7 @@ async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange 
           { label: "Active members now", value: (r.series.at(-1)?.activeAtEnd ?? 0).toLocaleString("en-IN") },
         ]}
       />
-      <Panel title="Monthly retention rate" description={r.currentMonthPartial ? "Completed months only. The current month is in the table, to date." : "Months in the selected range."}>
+      <Panel title="Monthly retention rate" description={r.currentMonthPartial ? "Completed months only. The current month is in the table, to date." : "Months in the selected range."} body="chart">
           {(() => {
             const complete = r.series.filter((m) => !m.partial && m.retentionRate !== null);
             return complete.length === 0 ? (
@@ -278,7 +263,7 @@ async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange 
             );
           })()}
       </Panel>
-      <Panel flush>
+      <Panel body="flush">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -318,10 +303,10 @@ async function Classes({ ctx, range }: { ctx: TenantContext; range: DateRange })
   const pct = (v: number | null) => (v === null ? "None" : `${v}%`);
   return (
     <div className="grid grid-cols-1 gap-6">
-      <Panel title="Bookings by class" description="Confirmed spots (booked, attended or no-show) in classes that went ahead.">
+      <Panel title="Bookings by class" description="Confirmed spots (booked, attended or no-show) in classes that went ahead." body="chart">
         <BarChart data={rows.map((c) => ({ label: c.name, value: c.booked }))} valueLabel="bookings" layout="vertical" height={Math.max(160, rows.length * 40)} />
       </Panel>
-      <Panel flush>
+      <Panel body="flush">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -383,10 +368,10 @@ async function Trainers({ ctx, range }: { ctx: TenantContext; range: DateRange }
           { label: "PT package sales", value: formatMoneyFigure(t.packageRevenueMinor, ctx.gym.currency), hint: `${t.packagesSold} package${t.packagesSold === 1 ? "" : "s"} invoiced${t.anyTrainerPackages ? ` (${t.anyTrainerPackages} for any trainer)` : ""}` },
         ]}
       />
-      <Panel title="PT sessions done by trainer" description="Personal training sessions marked done in this period.">
+      <Panel title="PT sessions done by trainer" description="Personal training sessions marked done in this period." body="chart">
         <BarChart data={r.rows.map((x) => ({ label: x.name, value: x.completed }))} valueLabel="sessions done" layout="vertical" height={Math.max(160, r.rows.length * 40)} />
       </Panel>
-      <Panel flush>
+      <Panel body="flush">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>

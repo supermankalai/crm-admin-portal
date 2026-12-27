@@ -8,7 +8,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { LinkTabs } from "@/components/link-tabs";
-import { MethodBar } from "@/components/money/method-bar";
+import { ShareBar } from "@/components/charts/share-bar";
 import { Pagination } from "@/components/pagination";
 import { StatusDot } from "@/components/status-dot";
 import { TestBadge } from "@/components/test-badge";
@@ -171,7 +171,10 @@ async function PaymentsView({ ctx, sp, base, online }: { ctx: TenantContext; sp:
           </div>
           <div>
             <h2 className="type-label mb-3 text-muted-foreground">By method</h2>
-            <MethodBar items={methods.map((m) => ({ key: m, label: ALL_PAYMENT_METHOD_LABELS[m], amountMinor: result.totals.byMethod[m] ?? 0, amount: figure(result.totals.byMethod[m] ?? 0) }))} />
+            <ShareBar
+              emptyText="No payments in this period"
+              items={methods.map((m) => ({ key: m, label: ALL_PAYMENT_METHOD_LABELS[m], value: result.totals.byMethod[m] ?? 0, display: figure(result.totals.byMethod[m] ?? 0) }))}
+            />
           </div>
         </div>
       </Panel>

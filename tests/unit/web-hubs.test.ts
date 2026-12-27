@@ -64,4 +64,32 @@ describe("buildHubs", () => {
     expect(buildHubs(sub, "/invoices/1", "").current).toBe("money");
     expect(buildHubs(sub, "/", "").current).toBeNull();
   });
+
+  it("lights the longest matching tab when one page sits inside another", () => {
+    const grow: HubItem[] = [
+      { label: "Leads", href: `${base}/marketing`, hub: "grow", group: "Find members" },
+      { label: "Lead forms", href: `${base}/marketing/forms`, hub: "grow", group: "Find members" },
+      { label: "WhatsApp", href: `${base}/marketing/whatsapp`, hub: "grow", group: "Talk to members" },
+    ];
+    const tabs = (path: string) => buildHubs(grow, path, base).hubs[0].items.filter((i) => i.active).map((i) => i.label);
+    expect(tabs(`${base}/marketing/forms`)).toEqual(["Lead forms"]);
+    expect(tabs(`${base}/marketing/whatsapp`)).toEqual(["WhatsApp"]);
+    expect(tabs(`${base}/marketing/leads/abc`)).toEqual(["Leads"]);
+    expect(tabs(`${base}/marketing`)).toEqual(["Leads"]);
+  });
+
+  it("passes tab groups through in nav order", () => {
+    const grow: HubItem[] = [
+      { label: "Leads", href: `${base}/marketing`, hub: "grow", group: "Find members" },
+      { label: "WhatsApp", href: `${base}/marketing/whatsapp`, hub: "grow", group: "Talk to members" },
+      { label: "Shop", href: `${base}/shop`, hub: "grow", group: "Sell more" },
+    ];
+    const hub = buildHubs(grow, `${base}/shop`, base).hubs[0];
+    expect(hub.items.map((i) => [i.label, i.group])).toEqual([
+      ["Leads", "Find members"],
+      ["WhatsApp", "Talk to members"],
+      ["Shop", "Sell more"],
+    ]);
+    expect(hub.href).toBe(`${base}/marketing`);
+  });
 });
