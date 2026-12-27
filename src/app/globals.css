@@ -305,6 +305,43 @@
   animation: bar-reveal 480ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
 }
 
+/* ── Sign-in "gym feed": every 2.5 s the whole stack slides down one place (72 px), a card enters at
+   the top and the bottom one slides out under the container's fade, so cards never overlap.
+   Without animation (reduced motion) each card rests in its slot and the fourth stays hidden. ── */
+.gf-card {
+  transform: translateY(calc(var(--slot) * 72px));
+  animation: gf-cycle 10s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+.gf-card[data-slot="3"] {
+  opacity: 0;
+}
+@keyframes gf-cycle {
+  0% {
+    transform: translateY(-72px);
+    opacity: 0;
+  }
+  5%,
+  25% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  30%,
+  50% {
+    transform: translateY(72px);
+    opacity: 1;
+  }
+  55%,
+  75% {
+    transform: translateY(144px);
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: translateY(216px);
+    opacity: 0;
+  }
+}
+
 /* ── Desk "gym buddy": a 2D athlete doing alternating dumbbell curls (decorative). ── */
 .gb-bob {
   animation: gb-bob 1.8s ease-in-out infinite;

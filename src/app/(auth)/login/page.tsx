@@ -1,7 +1,7 @@
 import { BrandMark } from "@/components/layout/brand-mark";
 import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
-import { GymBuddy } from "@/components/desk/gym-buddy";
+import { GymFeed } from "@/components/auth/gym-feed";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,21 +23,27 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await getSessionUser()) redirect(safeRedirectPath(callbackUrl, "/"));
 
   return (
-    <main className="grid min-h-svh lg:grid-cols-2">
-      <section className="relative isolate m-3 hidden flex-col justify-between overflow-hidden rounded-[26px] bg-hero p-10 text-hero-foreground lg:flex">
+    <main className="grid min-h-svh lg:h-svh lg:grid-cols-2">
+      {/* On large screens the page is exactly one screen tall: the feed takes the space that is left and
+          drops out on short windows, so nothing on the left is ever cut off or needs scrolling. */}
+      <section className="relative isolate m-3 hidden min-h-0 flex-col overflow-hidden rounded-[26px] bg-hero px-10 pt-9 pb-7 text-hero-foreground lg:flex">
         <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 -z-10 size-[28rem] rounded-full opacity-25 blur-3xl" style={{ background: "var(--brand)" }} />
         <div className="flex items-center gap-2 text-lg font-semibold">
           <BrandMark className="size-9" /> GymPilot
         </div>
-        <div className="animate-rise-in">
-          <GymBuddy night={false} className="mb-6 w-72 max-w-full" />
+        <div className="flex min-h-0 flex-1 items-center py-6 [@media(max-height:640px)]:hidden">
+          <GymFeed />
+        </div>
+        <div className="mt-auto animate-rise-in pt-6">
           <h2 className="type-title max-w-md sm:text-[2.25rem]">Run every gym from one secure platform.</h2>
           <p className="mt-3 max-w-md text-hero-muted">Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.</p>
         </div>
-        <div className="space-y-1 text-sm text-hero-muted">
-          <p>© {new Date().getFullYear()} GymPilot</p>
-          <PoweredBy className="text-hero-muted" />
-          <LegalLinks className="pt-1 text-hero-muted" />
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-hero-muted">
+          <div className="flex flex-wrap gap-x-1">
+            <span>© {new Date().getFullYear()} GymPilot.</span>
+            <PoweredBy className="text-hero-muted" />
+          </div>
+          <LegalLinks className="text-hero-muted" />
         </div>
       </section>
 
