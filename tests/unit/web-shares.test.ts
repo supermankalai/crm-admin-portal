@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldShares } from "@/domain/shares";
+import { foldedAway, foldShares } from "@/domain/shares";
 
 const part = (key: string, value: number) => ({ key, label: key[0].toUpperCase() + key.slice(1), value });
 
@@ -30,5 +30,30 @@ describe("foldShares", () => {
     expect(r.filter((p) => p.key === "other")).toEqual([{ key: "other", label: "Other", value: 7 }]);
     expect(r.at(-1)?.key).toBe("other");
     expect(r).toHaveLength(5);
+  });
+
+  it("treats the data's own OTHER key (lead sources, payment methods) as the Other part", () => {
+    const r = foldShares([part("a", 10), { key: "OTHER", label: "Other", value: 6 }, part("b", 5), part("c", 4), part("d", 3), part("e", 1)]);
+    expect(r.filter((p) => p.label === "Other")).toEqual([{ key: "other", label: "Other", value: 7 }]);
+    expect(r.at(-1)?.key).toBe("other");
+  });
+
+  it("puts an OTHER part last even when nothing folds", () => {
+    expect(foldShares([{ key: "OTHER", label: "Other", value: 9 }, part("a", 3)]).map((p) => p.key)).toEqual(["a", "other"]);
+  });
+});
+
+describe("foldedAway", () => {
+  it("lists the parts that went into Other, biggest first", () => {
+    const r = foldedAway([part("a", 31), part("f", 2), part("b", 12), part("c", 9), part("d", 7), part("e", 5)]);
+    expect(r.map((p) => [p.key, p.value])).toEqual([
+      ["e", 5],
+      ["f", 2],
+    ]);
+  });
+
+  it("is empty when nothing folds, and never lists an existing Other part", () => {
+    expect(foldedAway([part("a", 1), part("other", 4)])).toEqual([]);
+    expect(foldedAway([part("a", 9), part("b", 8), part("c", 7), part("d", 6), part("e", 5), { key: "OTHER", label: "Other", value: 4 }]).map((p) => p.key)).toEqual(["e"]);
   });
 });

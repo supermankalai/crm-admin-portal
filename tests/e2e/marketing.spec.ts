@@ -20,9 +20,9 @@ test.describe("marketing", () => {
 
     // The owner opens the join page.
     await loginAndLand(page, OWNER, /\/dashboard/);
-    await page.getByRole("link", { name: "Marketing" }).click();
-    await expect(page.getByRole("heading", { name: "Marketing", level: 1 })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("link", { name: "Lead forms" }).click();
+    await page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Grow" }).click();
+    await expect(page.getByRole("heading", { name: "Leads", level: 1 })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("navigation", { name: "Grow pages" }).getByRole("link", { name: "Lead forms" }).click();
     await expect(page.getByRole("heading", { name: "Lead forms", level: 1 })).toBeVisible({ timeout: 30_000 });
     const open = page.getByLabel(/Join page is open/);
     if (!(await open.isChecked())) {
@@ -68,15 +68,16 @@ test.describe("marketing", () => {
     await expect(desk.getByRole("list", { name: "Lead history" }).getByRole("listitem").filter({ hasText: "automatic" }).filter({ hasText: "Joined" }).first()).toBeVisible();
     await deskCtx.close();
 
-    // The owner's overview counts it.
+    // The owner's Leads page counts it.
     await page.goto("/g/iron-temple/marketing");
     await expect(page.getByText("Where leads come from")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("link", { name: "Instagram" })).toBeVisible();
+    // Exact: the lead board's cards also name their source.
+    await expect(page.getByRole("link", { name: "Instagram", exact: true })).toBeVisible();
   });
 
   test("trainers don't see marketing", async ({ page }) => {
     await loginAndLand(page, TRAINER, /\/dashboard/);
-    await expect(page.getByRole("link", { name: "Marketing" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Main menu" }).getByRole("link", { name: "Grow" })).toHaveCount(0);
     await page.goto("/g/iron-temple/marketing");
     await expect(page.getByRole("heading", { name: /You don't have access to marketing/ })).toBeVisible({ timeout: 30_000 });
   });

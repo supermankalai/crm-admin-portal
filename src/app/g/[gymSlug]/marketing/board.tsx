@@ -84,7 +84,7 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
                 setDragging(null);
                 setOver(null);
               }}
-              className="lift grid gap-1 rounded-[16px] border bg-card p-3 text-sm shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="lift grid min-w-0 grid-cols-1 gap-1 rounded-[16px] border bg-card p-3 text-sm shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate font-semibold">{c.name}</span>
@@ -92,7 +92,7 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
               </span>
               {c.goalLine && <span className="text-[12.5px] text-muted-foreground">{c.goalLine}</span>}
               {c.followUp && (
-                <StatusDot tone={c.overdue ? "bad" : "warn"} className="mt-1.5 font-medium text-foreground">
+                <StatusDot tone={c.overdue ? "bad" : "warn"} className="mt-1.5 font-medium whitespace-normal text-foreground">
                   {c.overdue ? `Overdue, ${c.followUp}` : `Follow up ${c.followUp}`}
                 </StatusDot>
               )}

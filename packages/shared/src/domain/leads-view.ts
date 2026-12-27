@@ -1,5 +1,5 @@
 import { addDays, localDate } from "./dates";
-import { LEAD_GOAL_LABELS, PREFERRED_TIME_LABELS, type LeadGoal, type PreferredTime } from "./marketing";
+import { conversionRate, LEAD_GOAL_LABELS, PREFERRED_TIME_LABELS, type LeadGoal, type PreferredTime } from "./marketing";
 
 /**
  * How long ago a lead came in, as the lead board shows it: "12 min", "3 h" (same day),
@@ -21,4 +21,15 @@ export function leadGoalLine(goal: LeadGoal | null, time: PreferredTime | null):
   const when = time ? `${PREFERRED_TIME_LABELS[time]}s` : null;
   if (goal && when) return `${LEAD_GOAL_LABELS[goal]}, ${when.toLowerCase()}`;
   return goal ? LEAD_GOAL_LABELS[goal] : when;
+}
+
+/** A follow-up time short enough for a board card: "23 Dec, 6:00 pm", with the year only when it isn't this year. */
+export function followUpWhen(due: Date, now: Date, timeZone: string): string {
+  const sameYear = localDate(due, timeZone).slice(0, 4) === localDate(now, timeZone).slice(0, 4);
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }), hour: "numeric", minute: "2-digit", timeZone }).format(due);
+}
+
+/** Joins (or trial visits) as a share of new leads; in words when there were no new leads, never "0%". */
+export function conversionText(part: number, newLeads: number): string {
+  return newLeads > 0 ? `${conversionRate(part, newLeads)}%` : "No new leads";
 }

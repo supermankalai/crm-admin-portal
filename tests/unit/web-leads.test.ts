@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadAge, leadGoalLine } from "@/domain/leads-view";
+import { conversionText, followUpWhen, leadAge, leadGoalLine } from "@/domain/leads-view";
 
 const TZ = "Asia/Kolkata";
 // Wednesday 23 Dec 2026, 15:00 in Kolkata.
@@ -35,5 +35,29 @@ describe("leadGoalLine", () => {
     expect(leadGoalLine("MUSCLE_GAIN", null)).toBe("Build muscle");
     expect(leadGoalLine(null, "EVENING")).toBe("Evenings");
     expect(leadGoalLine(null, null)).toBeNull();
+  });
+});
+
+describe("followUpWhen", () => {
+  it("leaves out the year when the follow-up is this year, so it fits on a board card", () => {
+    // 18:00 on 23 Dec in Kolkata.
+    expect(followUpWhen(new Date("2026-12-23T12:30:00Z"), NOW, TZ)).toBe("23 Dec, 6:00 pm");
+  });
+
+  it("keeps the year for another year, judged in the gym's time zone", () => {
+    expect(followUpWhen(new Date("2027-01-04T04:30:00Z"), NOW, TZ)).toBe("4 Jan 2027, 10:00 am");
+    // 00:30 on 1 Jan 2027 in Kolkata is still 31 Dec in UTC.
+    expect(followUpWhen(new Date("2026-12-31T19:00:00Z"), NOW, TZ)).toBe("1 Jan 2027, 12:30 am");
+  });
+});
+
+describe("conversionText", () => {
+  it("gives a percentage of new leads", () => {
+    expect(conversionText(1, 4)).toBe("25%");
+    expect(conversionText(0, 7)).toBe("0%");
+  });
+
+  it("says so in words when there were no new leads, instead of 0%", () => {
+    expect(conversionText(2, 0)).toBe("No new leads");
   });
 });

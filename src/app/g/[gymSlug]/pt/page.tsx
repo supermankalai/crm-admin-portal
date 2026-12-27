@@ -13,7 +13,7 @@ import { StatusDot } from "@/components/status-dot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatDateTime, localTime } from "@/domain/dates";
 import { PT_GOAL_LABELS } from "@/domain/pt";
-import { foldShares } from "@/domain/shares";
+import { foldedAway, foldShares } from "@/domain/shares";
 import { listTrainers } from "@/server/services/pt/clients";
 import { ptOverview } from "@/server/services/pt/overview";
 import { liveSessionsAvailable } from "@/server/services/live/join";
@@ -37,7 +37,9 @@ export default async function PtOverviewPage({ params }: { params: Promise<{ gym
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
   const client = (id: string) => `${gymBase(slug)}/pt/clients/${id}`;
   const w = o.totals.week;
-  const goals = foldShares(o.goals.map((g) => ({ key: g.goal, label: g.goal === "NONE" ? "No goal set" : PT_GOAL_LABELS[g.goal], value: g.count })));
+  const goalParts = o.goals.map((g) => ({ key: g.goal, label: g.goal === "NONE" ? "No goal set" : PT_GOAL_LABELS[g.goal], value: g.count }));
+  const goals = foldShares(goalParts);
+  const otherGoals = foldedAway(goalParts);
 
   return (
     <>
@@ -153,7 +155,10 @@ export default async function PtOverviewPage({ params }: { params: Promise<{ gym
           {o.goals.length === 0 ? (
             <p className="text-sm text-muted-foreground">No clients yet.</p>
           ) : (
-            <ShareBar items={goals.map((g) => ({ ...g, display: plural(g.value, "client") }))} emptyText="No clients yet." legendColumns={1} />
+            <>
+              <ShareBar items={goals.map((g) => ({ ...g, display: plural(g.value, "client") }))} emptyText="No clients yet." legendColumns={1} />
+              {otherGoals.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Other is {otherGoals.map((g) => `${g.label} (${g.value})`).join(", ")}.</p>}
+            </>
           )}
         </Panel>
         <Panel title="Recently assigned">

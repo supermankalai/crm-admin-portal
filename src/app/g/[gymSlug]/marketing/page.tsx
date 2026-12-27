@@ -15,7 +15,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Segmented } from "@/components/ui/segmented";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatDateTime } from "@/domain/dates";
-import { leadAge, leadGoalLine } from "@/domain/leads-view";
+import { conversionText, followUpWhen, leadAge, leadGoalLine } from "@/domain/leads-view";
 import { conversionRate, LEAD_ACTIVITY_LABELS, LEAD_SOURCE_LABELS, LEAD_SOURCES, LEAD_STAGE_LABELS, LEAD_STAGES, type LeadSource, type LeadStage } from "@/domain/marketing";
 import { formatMoney, formatMoneyFigure } from "@/domain/money";
 import { foldShares } from "@/domain/shares";
@@ -70,7 +70,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
     name: c.name,
     source: c.source,
     assignedTo: c.assignedTo,
-    followUp: c.nextFollowUpAt ? formatDateTime(c.nextFollowUpAt, tz) : null,
+    followUp: c.nextFollowUpAt ? followUpWhen(c.nextFollowUpAt, now, tz) : null,
     overdue: c.overdue,
     autoLabel: c.autoLabel,
     test: c.test,
@@ -81,7 +81,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
 
   const figures: { label: string; value: string; note?: string; hint?: string }[] = [
     { label: "New leads", value: o.leads.toLocaleString("en-IN"), hint: `Last ${days} days` },
-    { label: "Trial visits", value: o.trialVisits.toLocaleString("en-IN"), hint: `${conversionRate(o.trialVisits, o.leads)}% of leads` },
+    { label: "Trial visits", value: o.trialVisits.toLocaleString("en-IN"), hint: o.leads > 0 ? `${conversionRate(o.trialVisits, o.leads)}% of leads` : undefined },
     { label: "Joined", value: o.joined.toLocaleString("en-IN"), note: o.leads > 0 ? `${conversionRate(o.joined, o.leads)}% of leads` : undefined },
     ...(o.revenueMinor !== null ? [{ label: "Revenue from new joins", value: formatMoneyFigure(o.revenueMinor, currency), hint: "First invoice of each new member" }] : []),
   ];
@@ -215,7 +215,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
                       <TableCell className="text-right tabular-nums">{s.leads}</TableCell>
                       <TableCell className="text-right tabular-nums">{s.trialVisits}</TableCell>
                       <TableCell className="text-right tabular-nums">{s.joined}</TableCell>
-                      <TableCell className="text-right tabular-nums">{`${conversionRate(s.joined, s.leads)}%`}</TableCell>
+                      <TableCell className={cn("text-right tabular-nums", s.leads === 0 && "text-muted-foreground")}>{conversionText(s.joined, s.leads)}</TableCell>
                       {showMoney && <TableCell className="text-right tabular-nums">{s.revenueMinor === null ? <span className="text-muted-foreground">None</span> : formatMoney(s.revenueMinor, currency)}</TableCell>}
                     </TableRow>
                   ))}
