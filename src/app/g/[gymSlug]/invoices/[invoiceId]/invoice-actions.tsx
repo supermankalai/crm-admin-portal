@@ -18,7 +18,7 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, recordPaymentSchema, refundSche
 import { recordPaymentAction, refundPaymentAction, voidInvoiceAction } from "../../payments/actions";
 
 function FieldMessage({ message }: { message?: string }) {
-  return message ? <p className="text-sm text-destructive">{message}</p> : null;
+  return message ? <p className="text-[13px] text-bad-text">{message}</p> : null;
 }
 
 export function PrintButton() {

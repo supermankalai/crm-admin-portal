@@ -35,7 +35,7 @@ export default async function SellMembershipPage({ params, searchParams }: { par
   const initialStart = initialMember ? await suggestedStartDate(ctx, initialMember.id) : today;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader title="Sell membership" description="Creates the membership and its invoice together, with an optional payment now." />
       {plans.length === 0 ? (
         <Card>

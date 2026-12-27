@@ -1,24 +1,46 @@
 "use client";
 
 import { gymBase } from "@/lib/gym-url";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { MemberPicker, type PickedMember } from "@/components/members/member-picker";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
-import { addDays } from "@/domain/dates";
-import { calculateTax, formatMoney } from "@/domain/money";
+import { addDays, formatDate } from "@/domain/dates";
+import { calculateTax, formatMoney, formatMoneyFigure, parseMajorToMinor } from "@/domain/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, sellMembershipSchema, type SellMembershipFormValues, type SellMembershipInput } from "@/lib/validation/payments";
+import { cn } from "@/lib/utils";
 import { sellMembershipAction, suggestStartDateAction } from "../actions";
 
 type Plan = { id: string; name: string; type: string; priceMinor: number; durationDays: number; classCredits: number | null };
+
+const TYPE_LABELS: Record<string, string> = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly", CLASS_PACK: "Class pack" };
+const PAY_NOW = [
+  ["full", "Paid in full now"],
+  ["partial", "Part payment now"],
+  ["none", "Invoice only, pay later"],
+] as const;
+
+/** A radio styled as a chip: the input stays in the tab order (arrow keys move between chips). */
+const chip =
+  "relative inline-flex h-9 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50";
+
+function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-4 px-5 py-6 sm:px-7">
+      <div>
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {description && <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function SellForm({
   gymSlug,
@@ -44,12 +66,15 @@ export function SellForm({
     resolver: zodResolver(sellMembershipSchema),
     defaultValues: { memberId: initialMember?.id ?? "", planId: plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "" },
   });
-  const [planId, startDate, payNow, method] = useWatch({ control: form.control, name: ["planId", "startDate", "payNow", "method"] });
+  const [planId, startDate, payNow, method, amount] = useWatch({ control: form.control, name: ["planId", "startDate", "payNow", "method", "amount"] });
   const plan = plans.find((p) => p.id === planId);
   const tax = plan ? calculateTax(plan.priceMinor, taxRateBps) : 0;
   const total = plan ? plan.priceMinor + tax : 0;
   const money = (v: number) => formatMoney(v, currency);
+  const figure = (v: number) => formatMoneyFigure(v, currency);
   const errors = form.formState.errors;
+  const partMinor = payNow === "partial" ? parseMajorToMinor(amount ?? "") : null;
+  const validTo = plan && /^\d{4}-\d{2}-\d{2}$/.test(startDate ?? "") ? addDays(startDate, plan.durationDays - 1) : null;
 
   const pickMember = (m: PickedMember | null) => {
     setMember(m);
@@ -71,129 +96,142 @@ export function SellForm({
         }
         return void toast.error(r.error);
       }
-      toast.success(`Membership sold — invoice INV-${String(r.data.invoiceNumber).padStart(6, "0")}.`);
+      toast.success(`Membership sold. Invoice INV-${String(r.data.invoiceNumber).padStart(6, "0")}.`);
       router.push(`${gymBase(gymSlug)}/invoices/${r.data.invoiceId}`);
     })
   );
 
+  const paying =
+    payNow === "full"
+      ? `Paying ${figure(total)} now by ${PAYMENT_METHOD_LABELS[method ?? "CASH"].toLowerCase()}.`
+      : payNow === "partial"
+        ? partMinor !== null && partMinor > 0
+          ? `Paying ${figure(partMinor)} now by ${PAYMENT_METHOD_LABELS[method ?? "CASH"].toLowerCase()}, ${figure(Math.max(total - partMinor, 0))} later.`
+          : "Enter the amount received now."
+        : "Invoice only. The member pays later.";
+
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4 lg:grid-cols-3">
-      <div className="grid gap-4 lg:col-span-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Member</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-2">
+    <form onSubmit={submit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="divide-y rounded-[22px] border bg-card shadow-card">
+        <Section title="Member">
+          <div className="grid gap-2">
             <MemberPicker gymSlug={gymSlug} value={member} onChange={pickMember} invalid={!!errors.memberId} />
-            {errors.memberId && <p className="text-sm text-destructive">Choose a member</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Membership</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="planId">Plan</Label>
-              <NativeSelect id="planId" {...form.register("planId")}>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {money(p.priceMinor)}
-                  </option>
+            {errors.memberId && <p className="text-[13px] text-bad-text">Choose a member</p>}
+          </div>
+        </Section>
+
+        <Section title="Plan" description="Prices are before tax.">
+          <fieldset className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+            <legend className="sr-only">Plan</legend>
+            {plans.map((p) => (
+              <label
+                key={p.id}
+                className="group relative grid min-w-0 cursor-pointer content-start gap-1 rounded-[16px] border p-3.5 sm:p-4 transition-[border-color,box-shadow] hover:border-foreground/25 has-[:checked]:border-primary has-[:checked]:shadow-[0_0_0_1px_var(--primary)] has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
+              >
+                <input type="radio" value={p.id} className="sr-only" {...form.register("planId")} />
+                <span className="text-xs text-muted-foreground">{TYPE_LABELS[p.type] ?? p.type}</span>
+                <span className="pr-6 font-semibold">{p.name}</span>
+                <span className="type-fig mt-2 text-[1.5rem] sm:text-[1.75rem]">{figure(p.priceMinor)}</span>
+                <span className="text-xs text-muted-foreground">{p.classCredits ? `${p.classCredits} classes in ${p.durationDays} days` : `${p.durationDays} days`}</span>
+                <span
+                  aria-hidden
+                  className="absolute top-3.5 right-3.5 grid size-5 place-content-center rounded-full bg-primary text-primary-foreground opacity-0 transition-opacity group-has-[:checked]:opacity-100"
+                >
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {errors.planId && <p className="text-[13px] text-bad-text">{errors.planId.message}</p>}
+        </Section>
+
+        <Section title="Start date" description="Renewals start the day after the current membership ends.">
+          <div className="grid max-w-56 gap-2">
+            <Label htmlFor="startDate" className="sr-only">
+              Start date
+            </Label>
+            <Input id="startDate" type="date" min={addDays(today, -7)} max={addDays(today, 90)} {...form.register("startDate")} aria-invalid={!!errors.startDate} />
+            {errors.startDate && <p className="text-[13px] text-bad-text">{errors.startDate.message}</p>}
+          </div>
+        </Section>
+
+        <Section title="Payment">
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="sr-only">Payment now</legend>
+            {PAY_NOW.map(([v, label]) => (
+              <label key={v} className={chip}>
+                <input type="radio" value={v} className="sr-only" {...form.register("payNow")} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          {payNow !== "none" && (
+            <div className="grid gap-4">
+              <fieldset className="flex flex-wrap gap-2">
+                <legend className="mb-2 text-sm font-medium">Method</legend>
+                {PAYMENT_METHODS.map((m) => (
+                  <label key={m} className={chip}>
+                    <input type="radio" value={m} className="sr-only" {...form.register("method")} />
+                    {PAYMENT_METHOD_LABELS[m]}
+                  </label>
                 ))}
-              </NativeSelect>
-              {errors.planId && <p className="text-sm text-destructive">{errors.planId.message}</p>}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="startDate">Start date</Label>
-              <Input id="startDate" type="date" min={addDays(today, -7)} max={addDays(today, 90)} {...form.register("startDate")} aria-invalid={!!errors.startDate} />
-              {errors.startDate ? (
-                <p className="text-sm text-destructive">{errors.startDate.message}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground">Renewals start the day after the current membership ends.</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Payment</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <fieldset className="flex flex-wrap gap-4 text-sm">
-              <legend className="sr-only">Payment now</legend>
-              {(
-                [
-                  ["full", "Paid in full now"],
-                  ["partial", "Part payment now"],
-                  ["none", "Invoice only (pay later)"],
-                ] as const
-              ).map(([v, label]) => (
-                <label key={v} className="flex items-center gap-2">
-                  <input type="radio" value={v} {...form.register("payNow")} /> {label}
-                </label>
-              ))}
-            </fieldset>
-            {payNow !== "none" && (
-              <div className="grid gap-4 sm:grid-cols-3">
+              </fieldset>
+              <div className="grid gap-4 sm:grid-cols-2">
                 {payNow === "partial" && (
-                  <div className="grid gap-2">
+                  <div className="grid content-start gap-2">
                     <Label htmlFor="amount">Amount received ({currency})</Label>
                     <Input id="amount" inputMode="decimal" {...form.register("amount")} aria-invalid={!!errors.amount} />
-                    {errors.amount && <p className="text-sm text-destructive">{errors.amount.message}</p>}
+                    {errors.amount && <p className="text-[13px] text-bad-text">{errors.amount.message}</p>}
                   </div>
                 )}
-                <div className="grid gap-2">
-                  <Label htmlFor="method">Method</Label>
-                  <NativeSelect id="method" {...form.register("method")}>
-                    {PAYMENT_METHODS.map((m) => (
-                      <option key={m} value={m}>
-                        {PAYMENT_METHOD_LABELS[m]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="grid gap-2">
+                <div className="grid content-start gap-2">
                   <Label htmlFor="reference">Reference {method === "TRANSFER" ? "" : "(optional)"}</Label>
-                  <Input id="reference" placeholder={method === "TRANSFER" ? "UTR / UPI ref" : method === "CARD" ? "POS slip no." : ""} {...form.register("reference")} aria-invalid={!!errors.reference} />
-                  {errors.reference && <p className="text-sm text-destructive">{errors.reference.message}</p>}
+                  <Input id="reference" placeholder={method === "TRANSFER" ? "UTR or UPI reference" : method === "CARD" ? "POS slip number" : ""} {...form.register("reference")} aria-invalid={!!errors.reference} />
+                  {errors.reference && <p className="text-[13px] text-bad-text">{errors.reference.message}</p>}
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </div>
+          )}
+        </Section>
       </div>
 
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle>Summary</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 text-sm">
-          {plan && (
-            <>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">{plan.name}</span>
-                <span className="tabular-nums">{money(plan.priceMinor)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Tax ({(taxRateBps / 100).toFixed(2)}%)</span>
-                <span className="tabular-nums">{money(tax)}</span>
-              </div>
-              <div className="flex justify-between border-t pt-2 font-semibold">
-                <span>Total</span>
-                <span className="tabular-nums">{money(total)}</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Valid {startDate} – {startDate ? addDays(startDate, plan.durationDays - 1) : ""}
-                {plan.classCredits ? ` · ${plan.classCredits} classes` : ""}
+      <aside aria-label="Summary" className="overflow-hidden rounded-[22px] border bg-card shadow-card lg:sticky lg:top-24">
+        <div className="px-6 pt-6">
+          <p className="type-label text-muted-foreground">Total</p>
+          <p className="type-fig mt-2 text-[2.75rem]">{figure(total)}</p>
+          <p className={cn("mt-2 truncate text-[13px]", member ? "font-medium" : "text-muted-foreground")}>{member ? member.name : "No member chosen yet"}</p>
+        </div>
+        {plan && (
+          <dl className="mt-5 border-t border-dashed px-6 py-4 text-sm">
+            <div className="flex justify-between gap-3 py-1">
+              <dt className="min-w-0 truncate text-muted-foreground">{plan.name}</dt>
+              <dd className="tabular-nums">{money(plan.priceMinor)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 py-1">
+              <dt className="text-muted-foreground">Tax ({(taxRateBps / 100).toFixed(2)}%)</dt>
+              <dd className="tabular-nums">{money(tax)}</dd>
+            </div>
+            <div className="mt-1 flex justify-between gap-3 border-t pt-2 font-semibold">
+              <dt>Total</dt>
+              <dd className="tabular-nums">{money(total)}</dd>
+            </div>
+            {validTo && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Valid {formatDate(startDate)} to {formatDate(validTo)}
+                {plan.classCredits ? `, ${plan.classCredits} classes` : ""}
               </p>
-            </>
-          )}
-          <Button type="submit" className="mt-2" disabled={pending || !plans.length}>
+            )}
+          </dl>
+        )}
+        <div className="grid gap-3 border-t border-dashed px-6 pt-4 pb-6">
+          <p aria-live="polite" className="text-[13px] text-muted-foreground">
+            {paying}
+          </p>
+          <Button type="submit" size="lg" className="w-full" disabled={pending || !plans.length}>
             {pending && <Loader2 className="animate-spin" aria-hidden />} Sell membership
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </aside>
     </form>
   );
 }
