@@ -4,12 +4,17 @@ import {
   cleanDeviceName,
   clockSkewSeconds,
   commandLine,
+  dailyUserQueryDue,
   deviceStatus,
+  doorDecision,
+  enrollmentView,
+  freeFingerId,
   normalizePin,
   normalizeSerial,
   optionsReply,
   parseAttlog,
   parseCommandResults,
+  parseFingerLines,
   parseUserLines,
   pinOwner,
   punchInstant,
@@ -61,8 +66,8 @@ describe("parsing device uploads", () => {
     ].join("\n");
     const r = parseUserLines(body);
     expect(r.users).toEqual([
-      { pin: "1042", name: "Ravi Kumar" },
-      { pin: "55", name: "Old" },
+      { pin: "1042", name: "Ravi Kumar", grp: 1, isAdmin: false },
+      { pin: "55", name: "Old", grp: null, isAdmin: false },
     ]);
     expect(JSON.stringify(r)).not.toContain("SECRET");
     expect(JSON.stringify(r)).not.toContain("FACEDATA");
@@ -108,7 +113,7 @@ describe("what we send", () => {
 
   it("builds commands with a clean name", () => {
     expect(commandLine(7, { kind: "REMOVE_USER", pin: "1042" })).toBe("C:7:DATA DELETE USERINFO PIN=1042");
-    expect(commandLine(8, { kind: "RESTORE_USER", pin: "1042", name: "Ravi\tKumar\nX" })).toBe("C:8:DATA UPDATE USERINFO PIN=1042\tName=Ravi Kumar X\tPri=0");
+    expect(commandLine(8, { kind: "RESTORE_USER", pin: "1042", name: "Ravi\tKumar\nX" })).toBe("C:8:DATA UPDATE USERINFO PIN=1042\tName=Ravi Kumar X\tPri=0\tGrp=1");
     expect(commandLine(9, { kind: "QUERY_USERS" })).toBe("C:9:DATA QUERY USERINFO");
     expect(cleanDeviceName("  A very long member name that goes on  ")).toHaveLength(24);
   });
@@ -156,5 +161,77 @@ describe("validation", () => {
     expect(linkPinSchema.safeParse({ pin: "0055", memberId: "m" }).success && linkPinSchema.parse({ pin: "0055", memberId: "m" }).pin).toBe("55");
     expect(linkPinSchema.safeParse({ pin: "900001", memberId: "m" }).success).toBe(false);
     expect(linkPinSchema.safeParse({ pin: "0", memberId: "m" }).success).toBe(false);
+  });
+});
+
+describe("enrolling and blocked groups", () => {
+  it("builds the lines for adding, blocking, unblocking and enrolling", () => {
+    expect(commandLine(5, { kind: "BLOCK_USER", pin: "7", name: "Ravi K", grp: 100 })).toBe("C:5:DATA UPDATE USERINFO PIN=7\tName=Ravi K\tPri=0\tGrp=100");
+    expect(commandLine(6, { kind: "UNBLOCK_USER", pin: "7", name: "Ravi K", grp: 1 })).toBe("C:6:DATA UPDATE USERINFO PIN=7\tName=Ravi K\tPri=0\tGrp=1");
+    expect(commandLine(7, { kind: "ADD_USER", pin: "7", name: "Ravi K", grp: 100 })).toBe("C:7:DATA UPDATE USERINFO PIN=7\tName=Ravi K\tPri=0\tGrp=100");
+    expect(commandLine(8, { kind: "RESTORE_USER", pin: "7", name: "Ravi K", grp: null })).toBe("C:8:DATA UPDATE USERINFO PIN=7\tName=Ravi K\tPri=0\tGrp=1");
+    expect(commandLine(9, { kind: "ENROLL_FINGER", pin: "7", fid: 2 })).toBe("C:9:ENROLL_FP PIN=7\tFID=2\tRETRY=3\tOVERWRITE=0");
+  });
+
+  it("reads the group and the admin flag from user lines", () => {
+    expect(parseUserLines("USER PIN=5\tName=A\tPri=14\tGrp=100\nPIN=6\tName=B\tPri=0").users).toEqual([
+      { pin: "5", name: "A", grp: 100, isAdmin: true },
+      { pin: "6", name: "B", grp: null, isAdmin: false },
+    ]);
+  });
+
+  it("reads only the PIN and finger slot from fingerprint lines", () => {
+    const r = parseFingerLines("FP PIN=5\tFID=3\tSize=9\tValid=1\tTMP=SECRET\nFP PIN=x\tFID=1\nFP PIN=6\tFID=12\nFACE PIN=7\tFID=0");
+    expect(r).toEqual([{ pin: "5", fid: 3 }]);
+    expect(JSON.stringify(r)).not.toContain("SECRET");
+  });
+
+  it("picks the lowest free finger slot", () => {
+    expect(freeFingerId([])).toBe(0);
+    expect(freeFingerId([0, 1, 3])).toBe(2);
+    expect(freeFingerId([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])).toBeNull();
+  });
+
+  it("decides in, out or delete for each device user", () => {
+    const base = { removeExpired: true, blockMode: true, deleted: false, override: "AUTO" as const, result: "ALLOWED" as const, endedOn: null, today: "2026-12-27", graceDays: 0 };
+    expect(doorDecision({ ...base, removeExpired: false, deleted: true })).toBe("in");
+    expect(doorDecision({ ...base, deleted: true })).toBe("delete");
+    expect(doorDecision({ ...base, blockMode: false, deleted: true })).toBe("delete");
+    expect(doorDecision({ ...base, override: "ALWAYS_ALLOW", result: "DENIED_EXPIRED", endedOn: "2026-12-01" })).toBe("in");
+    expect(doorDecision({ ...base, override: "BLOCKED" })).toBe("out");
+    expect(doorDecision({ ...base, result: "DENIED_FROZEN" })).toBe("out");
+    expect(doorDecision({ ...base, result: "DENIED_NO_MEMBERSHIP" })).toBe("out");
+    expect(doorDecision({ ...base, result: "DENIED_EXPIRED", endedOn: "2026-12-26", graceDays: 3 })).toBe("in");
+    expect(doorDecision({ ...base, result: "DENIED_EXPIRED", endedOn: "2026-12-20", graceDays: 3 })).toBe("out");
+    expect(doorDecision({ ...base, blockMode: false, result: "DENIED_FROZEN" })).toBe("in");
+    expect(doorDecision({ ...base, blockMode: false, result: "DENIED_NO_MEMBERSHIP" })).toBe("in");
+    expect(doorDecision({ ...base, blockMode: false, result: "DENIED_EXPIRED", endedOn: "2026-12-22" })).toBe("out");
+  });
+
+  it("describes an enrollment for the member page", () => {
+    const now = new Date("2026-12-27T10:00:00Z");
+    const ago = (s: number) => new Date(now.getTime() - s * 1000);
+    expect(enrollmentView({ status: "QUEUED", returnCode: null, sentAt: null }, now).state).toBe("sending");
+    expect(enrollmentView({ status: "SENT", returnCode: null, sentAt: ago(20) }, now)).toMatchObject({ state: "waiting", secondsLeft: 40 });
+    expect(enrollmentView({ status: "SENT", returnCode: null, sentAt: ago(90) }, now)).toMatchObject({ state: "waiting", secondsLeft: 0 });
+    expect(enrollmentView({ status: "DONE", returnCode: 0, sentAt: ago(70) }, now).state).toBe("done");
+    expect(enrollmentView({ status: "FAILED", returnCode: 6, sentAt: ago(70) }, now).state).toBe("not_finished");
+    const refused = enrollmentView({ status: "FAILED", returnCode: -1, sentAt: ago(5) }, now);
+    expect(refused.state).toBe("failed");
+    expect(refused.message).toContain("code -1");
+    expect(enrollmentView({ status: "FAILED", returnCode: null, sentAt: null }, now).message).toMatch(/didn't pick it up/);
+    expect(enrollmentView({ status: "FAILED", returnCode: null, sentAt: ago(200) }, now).message).toMatch(/didn't answer/);
+  });
+
+  it("asks for the user list again once a day, at night when it can", () => {
+    const tz = "Asia/Kolkata";
+    const at230 = new Date("2026-12-27T21:00:00Z"); // 02:30 IST on the 28th
+    const at1400 = new Date("2026-12-27T08:30:00Z"); // 14:00 IST
+    const hoursBefore = (d: Date, h: number) => new Date(d.getTime() - h * 3_600_000);
+    expect(dailyUserQueryDue(null, at1400, tz)).toBe(true);
+    expect(dailyUserQueryDue(hoursBefore(at230, 21), at230, tz)).toBe(true);
+    expect(dailyUserQueryDue(hoursBefore(at1400, 21), at1400, tz)).toBe(false);
+    expect(dailyUserQueryDue(hoursBefore(at1400, 49), at1400, tz)).toBe(true);
+    expect(dailyUserQueryDue(hoursBefore(at230, 2), at230, tz)).toBe(false);
   });
 });

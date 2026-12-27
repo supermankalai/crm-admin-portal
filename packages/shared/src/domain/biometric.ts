@@ -7,7 +7,8 @@ import { diffDays, type DateString } from "./dates";
  * See docs/BIOMETRIC_ATTENDANCE.md.
  *
  * Fingerprint and face data never reach the database: we don't ask the device for it (TransFlag),
- * and if a device sends it anyway, only the PIN on those lines is read.
+ * and if a device sends it anyway, only the PIN (and, on fingerprint lines, the finger slot) is
+ * read. The template itself is never parsed.
  */
 
 /** Staff PINs start here (900001, 900002…), so they never clash with member numbers. */
@@ -26,6 +27,19 @@ export const COMMAND_MAX_ATTEMPTS = 3;
 export const COMMANDS_PER_POLL = 10;
 /** The longest grace period an owner can set before expired members are removed. */
 export const MAX_GRACE_DAYS = 30;
+/** Device access groups (Grp). Group 1 is every device's default "let in" group. */
+export const MIN_GROUP = 1;
+export const MAX_GROUP = 999;
+/** Finger slots on a device: FID 0–9. */
+export const MAX_FINGERS = 10;
+/** An enroll request the device hasn't picked up this long after it was made is dropped. */
+export const ENROLL_PICKUP_MS = 2 * 60_000;
+/** An enroll request the device took but hasn't answered this long after is given up. */
+export const ENROLL_ANSWER_MS = 3 * 60_000;
+/** How long the device keeps its enroll screen open waiting for the finger. */
+export const ENROLL_SCREEN_SECONDS = 60;
+/** A device must have called this recently before staff can start an enrollment on it. */
+export const DEVICE_READY_MS = 2 * 60_000;
 /** Punches older than this don't move a device's "clock looks wrong" reading (backlogs). */
 const SKEW_SAMPLE_MAX_AGE_MS = 5 * 60_000;
 
@@ -92,7 +106,7 @@ function keyValues(text: string): Map<string, string> {
   return out;
 }
 
-export type ParsedUser = { pin: string; name: string };
+export type ParsedUser = { pin: string; name: string; grp: number | null; isAdmin: boolean };
 
 /** Lines that carry fingerprint, face, palm or photo data. Only their PIN is ever read. */
 const BIOMETRIC_LINE = /^(FP|FACE|FVEIN|BIODATA|BIOPHOTO|USERPIC|PALM)\s/i;
@@ -112,9 +126,37 @@ export function parseUserLines(body: string): { users: ParsedUser[]; lines: numb
     const kv = keyValues(rest);
     const pin = normalizePin(kv.get("PIN") ?? "");
     if (!pin) continue;
-    users.push({ pin, name: cleanDeviceName(kv.get("Name") ?? "") });
+    const grp = intOrNull(kv.get("Grp"));
+    users.push({ pin, name: cleanDeviceName(kv.get("Name") ?? ""), grp: grp !== null && grp >= MIN_GROUP && grp <= MAX_GROUP ? grp : null, isAdmin: (intOrNull(kv.get("Pri")) ?? 0) !== 0 });
   }
   return { users, lines: all.length };
+}
+
+/**
+ * Which finger slots a device holds for whom, from `FP PIN=… FID=… … TMP=…` lines (sent after an
+ * enrollment, and with the user list). Only PIN and FID are read; the template is never touched.
+ */
+export function parseFingerLines(body: string): { pin: string; fid: number }[] {
+  const out: { pin: string; fid: number }[] = [];
+  for (const line of lines(body)) {
+    if (!/^FP\s/i.test(line)) continue;
+    let pinRaw: string | undefined;
+    let fidRaw: string | undefined;
+    for (const part of line.replace(/^FP\s+/i, "").split("\t")) {
+      if (/^PIN=/i.test(part)) pinRaw = part.slice(4);
+      else if (/^FID=/i.test(part)) fidRaw = part.slice(4);
+    }
+    const pin = normalizePin(pinRaw ?? "");
+    const fid = intOrNull(fidRaw);
+    if (pin && fid !== null && fid >= 0 && fid < MAX_FINGERS) out.push({ pin, fid });
+  }
+  return out;
+}
+
+/** The lowest free finger slot (0–9), or null when all ten are used. */
+export function freeFingerId(used: number[]): number | null {
+  for (let fid = 0; fid < MAX_FINGERS; fid++) if (!used.includes(fid)) return fid;
+  return null;
 }
 
 export type CommandResult = { seq: number; returnCode: number };
@@ -189,20 +231,29 @@ export function optionsReply(serial: string, stamps: { attlog: string; operlog: 
   ].join("\n");
 }
 
-export type DeviceCommandKind = "QUERY_USERS" | "REMOVE_USER" | "RESTORE_USER";
+export type DeviceCommandKind = "QUERY_USERS" | "REMOVE_USER" | "RESTORE_USER" | "ADD_USER" | "ENROLL_FINGER" | "BLOCK_USER" | "UNBLOCK_USER";
 
 /**
- * One queued command as the device expects it: `C:<seq>:<command>`. Removing a user is the only
- * revocation every eSSL firmware accepts, and it erases their fingerprints and face on the device.
+ * One queued command as the device expects it: `C:<seq>:<command>`.
+ * - Adding, restoring, blocking and unblocking all write the user with a group (Grp). A group with
+ *   no time period keeps them out while their fingerprint stays (proven on an eSSL F22).
+ * - Removing a user erases their fingerprints and face on the device.
+ * - ENROLL_FP opens the device's enroll screen; it answers once the finger is enrolled (Return=0)
+ *   or after a timeout or ESC (Return=6).
  */
-export function commandLine(seq: number, cmd: { kind: DeviceCommandKind; pin?: string | null; name?: string | null }): string {
+export function commandLine(seq: number, cmd: { kind: DeviceCommandKind; pin?: string | null; name?: string | null; grp?: number | null; fid?: number | null }): string {
   switch (cmd.kind) {
     case "QUERY_USERS":
       return `C:${seq}:DATA QUERY USERINFO`;
     case "REMOVE_USER":
       return `C:${seq}:DATA DELETE USERINFO PIN=${cmd.pin}`;
     case "RESTORE_USER":
-      return `C:${seq}:DATA UPDATE USERINFO PIN=${cmd.pin}\tName=${cleanDeviceName(cmd.name ?? "")}\tPri=0`;
+    case "ADD_USER":
+    case "BLOCK_USER":
+    case "UNBLOCK_USER":
+      return `C:${seq}:DATA UPDATE USERINFO PIN=${cmd.pin}\tName=${cleanDeviceName(cmd.name ?? "")}\tPri=0\tGrp=${cmd.grp ?? MIN_GROUP}`;
+    case "ENROLL_FINGER":
+      return `C:${seq}:ENROLL_FP PIN=${cmd.pin}\tFID=${cmd.fid ?? 0}\tRETRY=3\tOVERWRITE=0`;
   }
 }
 
@@ -223,6 +274,82 @@ export function shouldRemoveFromDevice(
   if (decision.result !== "DENIED_EXPIRED") return false;
   if (endedOn === null) return true; // cancelled
   return diffDays(endedOn, today) > graceDays;
+}
+
+export type DoorOverride = "AUTO" | "ALWAYS_ALLOW" | "BLOCKED";
+export type CheckInResult = "ALLOWED" | "DENIED_EXPIRED" | "DENIED_FROZEN" | "DENIED_NO_MEMBERSHIP";
+
+/**
+ * What a device should do with one member: let them in, keep them out (blocked group, or removal
+ * on devices without one), or delete them (deleted members). In order:
+ * 1. The device doesn't manage the door (removeExpired off): always in.
+ * 2. Deleted members are deleted from the device in both modes.
+ * 3. An owner's override wins: Always allow / Block now.
+ * 4. Blocked-group devices follow the check-in rules (expired after the grace days, frozen, not
+ *    started, no plan): blocking keeps the fingerprint, so nothing is lost.
+ * 5. Devices that can only remove keep part 1's rule: only ended memberships (after grace).
+ */
+export function doorDecision(i: {
+  removeExpired: boolean;
+  blockMode: boolean;
+  deleted: boolean;
+  override: DoorOverride;
+  result: CheckInResult;
+  endedOn: DateString | null;
+  today: DateString;
+  graceDays: number;
+}): "in" | "out" | "delete" {
+  if (!i.removeExpired) return "in";
+  if (i.deleted) return "delete";
+  if (i.override === "ALWAYS_ALLOW") return "in";
+  if (i.override === "BLOCKED") return "out";
+  const ended = shouldRemoveFromDevice({ result: i.result }, i.endedOn, i.today, i.graceDays);
+  if (!i.blockMode) return ended ? "out" : "in";
+  if (i.result === "ALLOWED") return "in";
+  if (i.result === "DENIED_EXPIRED") return ended ? "out" : "in";
+  return "out";
+}
+
+export type EnrollState = "sending" | "waiting" | "done" | "not_finished" | "failed";
+
+/** An enroll request as the member page shows it. */
+export function enrollmentView(
+  c: { status: "QUEUED" | "SENT" | "DONE" | "FAILED"; returnCode: number | null; sentAt: Date | null },
+  now: Date
+): { state: EnrollState; secondsLeft: number | null; message: string } {
+  switch (c.status) {
+    case "QUEUED":
+      return { state: "sending", secondsLeft: null, message: "Sending to the device…" };
+    case "SENT": {
+      const elapsed = c.sentAt ? Math.floor((now.getTime() - c.sentAt.getTime()) / 1000) : 0;
+      return { state: "waiting", secondsLeft: Math.max(0, ENROLL_SCREEN_SECONDS - elapsed), message: "Waiting for the finger. Ask them to press the same finger on the device 3 times." };
+    }
+    case "DONE":
+      return { state: "done", secondsLeft: null, message: "Fingerprint added." };
+    case "FAILED":
+      if (c.returnCode === 6) return { state: "not_finished", secondsLeft: null, message: "Not finished: no finger in time, or cancelled on the device." };
+      if (c.returnCode !== null) return { state: "failed", secondsLeft: null, message: `The device refused (code ${c.returnCode}).` };
+      return c.sentAt
+        ? { state: "failed", secondsLeft: null, message: "The device didn't answer. Check it's on, then try again." }
+        : { state: "failed", secondsLeft: null, message: "The device didn't pick it up. Check it's on and connected, then try again." };
+  }
+}
+
+/** Night hours (device-local) for the daily user-list check: 01:00–04:59. */
+const QUERY_NIGHT_FROM = 1;
+const QUERY_NIGHT_TO = 5;
+
+/**
+ * Is it time to ask the device for its full user list again? Once a day, at night when the device
+ * is quiet (after 20 hours), or at any hour once 48 hours have passed (a device off at night).
+ */
+export function dailyUserQueryDue(lastQueriedAt: Date | null, now: Date, timeZone: string): boolean {
+  if (!lastQueriedAt) return true;
+  const hours = (now.getTime() - lastQueriedAt.getTime()) / 3_600_000;
+  if (hours >= 48) return true;
+  if (hours < 20) return false;
+  const hour = new TZDate(now.getTime(), timeZone).getHours();
+  return hour >= QUERY_NIGHT_FROM && hour < QUERY_NIGHT_TO;
 }
 
 /**
