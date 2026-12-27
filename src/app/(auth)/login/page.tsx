@@ -25,23 +25,26 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="grid min-h-svh lg:h-svh lg:grid-cols-2">
-      {/* On large screens the page is exactly one screen tall: the feature cards take the space that is
-          left and drop out on short windows, so nothing on the left is ever cut off or needs scrolling. */}
-      <section className="relative isolate m-3 hidden min-h-0 flex-col overflow-hidden rounded-[26px] bg-hero px-10 pt-9 pb-7 text-hero-foreground lg:flex">
+      {/* On large screens the page is exactly one screen tall. On shorter windows (short:) the type and
+          spacing tighten and two feature cards show instead of three; only below 470 px (tiny:) do the
+          cards and the gym step aside, so nothing on the left is ever cut off or needs scrolling. */}
+      <section className="relative isolate m-3 hidden min-h-0 flex-col overflow-hidden rounded-[26px] bg-hero px-10 pt-9 pb-7 text-hero-foreground short:pt-7 short:pb-5 lg:flex">
         <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 -z-10 size-[28rem] rounded-full opacity-25 blur-3xl" style={{ background: "var(--brand)" }} />
-        <div className="flex items-center gap-2 text-lg font-semibold">
-          <BrandMark className="size-9" /> GymPilot
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* The gym fills the space above the headline, beside and behind the cards, and never runs under the text. */}
+          <GymScene className="absolute right-0 bottom-0 -z-10 h-full max-h-[640px] w-full tiny:hidden" />
+          <div className="flex items-center gap-2 text-lg font-semibold">
+            <BrandMark className="size-9" /> GymPilot
+          </div>
+          <div className="flex min-h-0 flex-1 items-center py-6 short:py-3 tiny:hidden">
+            <FeatureCards className="short:h-[132px]" />
+          </div>
         </div>
-        <div className="relative flex min-h-0 flex-1 items-center py-6 [@media(max-height:640px)]:hidden">
-          {/* The gym sits behind the cards in this band only, so it never runs under the headline. */}
-          <GymScene className="absolute inset-x-0 top-1/2 -z-10 h-full max-h-[600px] w-full -translate-y-1/2" />
-          <FeatureCards />
+        <div className="mt-auto animate-rise-in pt-6 short:pt-4">
+          <h2 className="type-title max-w-md sm:text-[2.25rem] short:text-[1.75rem]">Run every gym from one secure platform.</h2>
+          <p className="mt-3 max-w-md text-hero-muted short:mt-2 short:text-sm">Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.</p>
         </div>
-        <div className="mt-auto animate-rise-in pt-6">
-          <h2 className="type-title max-w-md sm:text-[2.25rem]">Run every gym from one secure platform.</h2>
-          <p className="mt-3 max-w-md text-hero-muted">Members, memberships, payments, check-ins and classes, with each gym&apos;s data kept strictly separate.</p>
-        </div>
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-hero-muted">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-hero-muted short:mt-5">
           <div className="flex flex-wrap gap-x-1">
             <span>© {new Date().getFullYear()} GymPilot.</span>
             <PoweredBy className="text-hero-muted" />

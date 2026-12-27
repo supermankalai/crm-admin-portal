@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Window height, for screens that must fit without scrolling (the sign-in panel). */
+@custom-variant short (@media (max-height: 760px));
+@custom-variant tiny (@media (max-height: 470px));
 
 /*
  * GymPilot web look (docs/superpowers/specs/2026-12-27-web-redesign-design.md):
@@ -314,6 +317,16 @@
 }
 .gf-card[data-slot="3"] {
   opacity: 0;
+}
+/* Older cards fade towards the bottom, where they slide out; with two cards (short windows) the
+   fade starts lower so the second stays readable. */
+.gf-fade {
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+}
+@media (max-height: 760px) {
+  .gf-fade {
+    mask-image: linear-gradient(to bottom, #000 62%, transparent);
+  }
 }
 @keyframes gf-cycle {
   0% {

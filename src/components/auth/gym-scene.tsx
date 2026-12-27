@@ -42,7 +42,7 @@ function Dumbbell({ x, y, s }: { x: number; y: number; s: number }) {
  */
 export function GymScene({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 440 520" preserveAspectRatio="xMaxYMid meet" overflow="visible" className={cn("pointer-events-none", className)} aria-hidden focusable="false">
+    <svg viewBox="0 0 440 520" preserveAspectRatio="xMaxYMax meet" overflow="visible" className={cn("pointer-events-none", className)} aria-hidden focusable="false">
       <defs>
         <linearGradient id="gs-beam" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="var(--brand)" stopOpacity="0.2" />

@@ -10,12 +10,6 @@ const FEATURES = [
   { icon: IndianRupee, title: "Memberships, invoices and dues", detail: "Know who to call before they lapse", chip: "bg-brand/20 text-brand", motion: "gf-icon-flip" },
 ] as const;
 
-/** Older cards fade towards the bottom, where they slide out. */
-const FADE: CSSProperties = {
-  maskImage: "linear-gradient(to bottom, #000 45%, transparent)",
-  WebkitMaskImage: "linear-gradient(to bottom, #000 45%, transparent)",
-};
-
 /**
  * The sign-in page's feature cards. Every 2.5 s the stack slides down a place: a card enters at the
  * top and the oldest slides out under the fade (globals.css, .gf-*). Each icon has its own small
@@ -24,7 +18,7 @@ const FADE: CSSProperties = {
  */
 export function FeatureCards({ className }: { className?: string }) {
   return (
-    <div aria-hidden className={cn("relative h-[204px] w-full max-w-[400px] overflow-hidden", className)} style={FADE}>
+    <div aria-hidden className={cn("gf-fade relative h-[204px] w-full max-w-[400px] overflow-hidden", className)}>
       {FEATURES.map((f, i) => (
         <div
           key={f.title}
