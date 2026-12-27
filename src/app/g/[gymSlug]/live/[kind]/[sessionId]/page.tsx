@@ -2,11 +2,10 @@ import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { DeliveryBadge } from "@/components/live/live-ui";
-import { Button } from "@/components/ui/button";
+import { StatusDot } from "@/components/status-dot";
 import { formatDate, localDate, localTime } from "@/domain/dates";
 import { hasVideoRoom, joinTiming, joinWindow, LIVE_JOIN_MESSAGES } from "@/domain/live";
 import { liveSessionInfo, liveSessionsAvailable } from "@/server/services/live/join";
@@ -21,7 +20,7 @@ export default async function LiveCallPage({ params }: { params: Promise<{ gymSl
   if (kind !== "class" && kind !== "pt") notFound();
   const ctx = await requireGymAccess(gymSlug);
   if (!hasPermission(ctx, "schedule.view")) return <AccessDenied what="live calls" />;
-  if (!liveSessionsAvailable(ctx)) return <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">{LIVE_JOIN_MESSAGES.notInPlan}</p>;
+  if (!liveSessionsAvailable(ctx)) return <p className="rounded-[22px] border bg-card p-6 text-sm text-muted-foreground shadow-card">{LIVE_JOIN_MESSAGES.notInPlan}</p>;
   const s = await liveSessionInfo(ctx, kind, sessionId);
   if (!s) notFound();
 
@@ -44,22 +43,17 @@ export default async function LiveCallPage({ params }: { params: Promise<{ gymSl
 
   return (
     <>
-      <PageHeader
-        title={s.title}
-        description={`${formatDate(localDate(s.startsAt, tz), tz, "long")} · ${localTime(s.startsAt, tz)}–${localTime(s.endsAt, tz)}`}
-        actions={
-          <Button asChild variant="ghost">
-            <Link href={back}>
-              <ChevronLeft aria-hidden /> Back
-            </Link>
-          </Button>
-        }
-      />
-      <div className="mb-3">
-        <DeliveryBadge mode={s.deliveryMode} />
-      </div>
+      <Link href={back} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> {kind === "class" ? "Class" : "PT sessions"}
+      </Link>
+      <PageHeader title={s.title} description={`${formatDate(localDate(s.startsAt, tz), tz, "long")}, ${localTime(s.startsAt, tz)}–${localTime(s.endsAt, tz)}`} />
+      {s.deliveryMode !== "IN_PERSON" && (
+        <div className="-mt-2 mb-4">
+          <StatusDot tone="info">{s.deliveryMode === "ONLINE" ? "Online" : "Hybrid"}</StatusDot>
+        </div>
+      )}
       {blocked ? (
-        <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">{blocked}</p>
+        <p className="rounded-[22px] border bg-card p-6 text-sm text-muted-foreground shadow-card">{blocked}</p>
       ) : (
         <LiveRoom gymSlug={gymSlug} kind={kind} sessionId={s.id} isHost={kind === "class"} opensAt={timing === "too_early" ? joinWindow(s.startsAt, s.endsAt).opensAt.toISOString() : null} backHref={back} />
       )}

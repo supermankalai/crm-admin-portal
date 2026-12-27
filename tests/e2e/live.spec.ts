@@ -47,7 +47,7 @@ test.describe("live sessions", () => {
     await page.getByLabel("Capacity").fill("40");
     await page.getByRole("button", { name: "Schedule" }).click();
     await expect(page.getByText("Class scheduled.")).toBeVisible();
-    await expect(page.getByText(/· Online/).first()).toBeVisible();
+    await expect(page.getByText("Online", { exact: true }).first()).toBeVisible();
 
     const row = await testDb(async (db, schema) => {
       const r = await db.query(`SELECT "roomId", "deliveryMode", capacity FROM "${schema}"."ClassSession" WHERE capacity = 40 AND "deliveryMode" = 'ONLINE' ORDER BY "createdAt" DESC LIMIT 1`);
