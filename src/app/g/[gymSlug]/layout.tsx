@@ -46,6 +46,7 @@ export default async function GymLayout({ children, params }: Props) {
         label: item.label,
         hub: item.hub,
         group: item.group,
+        icon: item.icon,
         keywords: item.keywords,
         href: `${base}/${item.path}`,
       }))}

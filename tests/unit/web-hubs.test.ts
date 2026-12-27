@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildHubs, HUBS, type HubItem } from "@/domain/hubs";
+import { buildHubs, HUBS, tabScrollLeft, tabStrips, type HubItem } from "@/domain/hubs";
+import { GYM_NAV } from "@/components/layout/nav-config";
 
 const base = "/g/x";
 const item = (label: string, path: string, hub: HubItem["hub"]): HubItem => ({ label, href: `${base}/${path}`, hub });
@@ -91,5 +92,71 @@ describe("buildHubs", () => {
       ["Shop", "Sell more"],
     ]);
     expect(hub.href).toBe(`${base}/marketing`);
+  });
+});
+
+describe("tab icons", () => {
+  it("passes each tab's icon through", () => {
+    const grow: HubItem[] = [
+      { label: "Leads", href: `${base}/marketing`, hub: "grow", icon: "leads" },
+      { label: "Shop", href: `${base}/shop`, hub: "grow" },
+    ];
+    const hub = buildHubs(grow, `${base}/shop`, base).hubs[0];
+    expect(hub.items.map((i) => i.icon)).toEqual(["leads", undefined]);
+    expect("icon" in hub.items[1]).toBe(false);
+  });
+
+  it("gives every page in a hub its own icon", () => {
+    const byHub = new Map<string, string[]>();
+    for (const i of GYM_NAV) if (i.hub) byHub.set(i.hub, [...(byHub.get(i.hub) ?? []), i.icon]);
+    for (const [hub, icons] of byHub) expect(new Set(icons).size, hub).toBe(icons.length);
+  });
+});
+
+describe("tabStrips", () => {
+  const t = (label: string, group?: string) => ({ label, ...(group ? { group } : {}) });
+
+  it("puts each run of the same group in its own strip, in nav order", () => {
+    const strips = tabStrips([t("Leads", "Find"), t("Forms", "Find"), t("WhatsApp", "Talk"), t("Shop", "Sell"), t("Studio", "Sell")]);
+    expect(strips.map((s) => [s.group, s.items.map((i) => i.label)])).toEqual([
+      ["Find", ["Leads", "Forms"]],
+      ["Talk", ["WhatsApp"]],
+      ["Sell", ["Shop", "Studio"]],
+    ]);
+  });
+
+  it("keeps a hub without groups in one strip", () => {
+    const strips = tabStrips([t("Payments"), t("Plans"), t("Reports")]);
+    expect(strips).toHaveLength(1);
+    expect(strips[0].group).toBeUndefined();
+    expect(strips[0].items.map((i) => i.label)).toEqual(["Payments", "Plans", "Reports"]);
+  });
+
+  it("starts a new strip when a group comes back after another", () => {
+    const strips = tabStrips([t("A", "x"), t("B", "y"), t("C", "x")]);
+    expect(strips.map((s) => s.group)).toEqual(["x", "y", "x"]);
+  });
+
+  it("returns no strips for no tabs", () => {
+    expect(tabStrips([])).toEqual([]);
+  });
+});
+
+describe("tabScrollLeft", () => {
+  const view = { scrollLeft: 0, width: 360 };
+
+  it("leaves the row alone when the open tab is in view", () => {
+    expect(tabScrollLeft(view, { left: 100, width: 90 })).toBe(0);
+    expect(tabScrollLeft({ scrollLeft: 50, width: 360 }, { left: 60, width: 90 })).toBe(50);
+  });
+
+  it("scrolls right so a tab past the right edge shows, with a margin", () => {
+    // Studio at 880..980 in a 360 px wide row: its right edge plus 16 px lines up with the view's right edge.
+    expect(tabScrollLeft(view, { left: 880, width: 100 })).toBe(980 + 16 - 360);
+  });
+
+  it("scrolls left so a tab before the left edge shows, never below 0", () => {
+    expect(tabScrollLeft({ scrollLeft: 600, width: 360 }, { left: 300, width: 90 })).toBe(300 - 16);
+    expect(tabScrollLeft({ scrollLeft: 600, width: 360 }, { left: 4, width: 90 })).toBe(0);
   });
 });

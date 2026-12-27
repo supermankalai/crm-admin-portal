@@ -1,29 +1,49 @@
 "use client";
 
 import { gymUrl } from "@/lib/gym-url";
-import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
   Building2,
+  CalendarClock,
   CalendarDays,
+  ChartColumn,
   Check,
   ChevronDown,
+  Clapperboard,
+  ClipboardList,
+  CreditCard,
+  Dumbbell,
+  FileText,
   House,
+  ImageIcon,
   KeyRound,
+  LayoutDashboard,
   LogOut,
+  Megaphone,
+  MessageCircle,
   Moon,
   Plus,
+  Receipt,
+  ScrollText,
   Search,
+  Settings,
   ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Sun,
+  Tag,
   TrendingUp,
+  UserCog,
+  UserPlus,
   Users,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
-import { buildHubs, type HubKey } from "@/domain/hubs";
+import { buildHubs, tabScrollLeft, tabStrips, type HubKey } from "@/domain/hubs";
+import type { NavIcon } from "@/components/layout/nav-config";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +68,32 @@ const HUB_ICONS: Record<HubKey, typeof House> = {
   setup: SlidersHorizontal,
 };
 
+/** The icon on each page's tab. Pages in one hub never share an icon. */
+const TAB_ICONS: Record<NavIcon, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  members: Users,
+  payments: CreditCard,
+  plans: Tag,
+  reports: ChartColumn,
+  classes: CalendarDays,
+  schedule: CalendarClock,
+  pt: Dumbbell,
+  workouts: ClipboardList,
+  leads: UserPlus,
+  forms: FileText,
+  ads: Megaphone,
+  whatsapp: MessageCircle,
+  announcements: Bell,
+  banners: ImageIcon,
+  shop: ShoppingBag,
+  studio: Clapperboard,
+  staff: UserCog,
+  settings: Settings,
+  billing: Receipt,
+  audit: ScrollText,
+  notifications: Bell,
+};
+
 export type ShellProps = {
   gym: { slug: string; name: string; brandColor: string; logoUrl?: string | null };
   /** Prefix for this gym's links ("" on its own subdomain). */
@@ -56,7 +102,7 @@ export type ShellProps = {
   notifications?: { href: string; unread: number };
   roleLabel: string;
   user: { name: string; email: string; isSuperAdmin: boolean };
-  nav: { label: string; href: string; hub: HubKey | null; keywords?: string[]; group?: string }[];
+  nav: { label: string; href: string; hub: HubKey | null; keywords?: string[]; group?: string; icon?: NavIcon }[];
   /** Quick actions for the command search, already filtered by permission. */
   actions: CommandLink[];
   /** "Add member" in the top bar, when the user may add members. */
@@ -210,41 +256,68 @@ function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
   );
 }
 
-/** Pages inside the current hub, shown above the page when the hub has more than one. */
+/**
+ * Pages inside the current hub, shown above the page when the hub has more than one. Each group of
+ * tabs (Grow) gets its own strip; screen readers hear the group's name. The ink pill slides to the
+ * open tab, also across strips. When the row doesn't fit (phones) it scrolls sideways, and the open
+ * tab is scrolled into view.
+ */
 function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
-  const { register, pill } = useSlidingPill(hub.items.find((i) => i.active)?.href ?? null);
+  const activeHref = hub.items.find((i) => i.active)?.href ?? null;
+  const { register, pill } = useSlidingPill(activeHref);
+  const rowRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const show = () => {
+      const row = rowRef.current;
+      const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!row || !tab) return;
+      row.scrollLeft = tabScrollLeft({ scrollLeft: row.scrollLeft, width: row.clientWidth }, { left: tab.offsetLeft, width: tab.offsetWidth });
+    };
+    show();
+    // Tabs widen once the web font loads; check again then.
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) show();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeHref]);
+
   return (
-    <nav aria-label={`${hub.label} pages`} className="mb-7 w-fit max-w-full overflow-x-auto rounded-2xl border bg-card p-1 shadow-xs print:hidden">
-      <div className="relative flex w-max gap-1">
+    <nav ref={rowRef} aria-label={`${hub.label} pages`} className="mb-6.5 w-fit max-w-full overflow-x-auto pb-0.5 print:hidden">
+      {/* One positioned box around every strip, so the pill can slide from one strip to the next. */}
+      <div className="relative flex w-max gap-3">
         {pill && (
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
-            style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
+            className="absolute left-0 rounded-xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
+            style={{ top: pill.y, height: pill.h, width: pill.w, transform: `translateX(${pill.x}px)` }}
           />
         )}
-        {hub.items.map((i, n) => (
-          <Fragment key={i.href}>
-            {/* Grow: a quiet label before each group of tabs, with a divider between groups. */}
-            {i.group && i.group !== hub.items[n - 1]?.group && (
-              <>
-                {n > 0 && <span aria-hidden className="mx-1.5 my-2 w-px shrink-0 bg-border" />}
-                <span className="flex items-center pr-1 pl-2 text-xs font-medium whitespace-nowrap text-muted-foreground">{i.group}</span>
-              </>
-            )}
-            <Link
-              ref={register(i.href)}
-              href={i.href}
-              aria-current={i.active ? "page" : undefined}
-              className={cn(
-                "relative flex h-9 items-center rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                i.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                i.active && !pill && "bg-primary"
-              )}
-            >
-              {i.label}
-            </Link>
-          </Fragment>
+        {tabStrips(hub.items).map((strip) => (
+          <div key={strip.items[0].href} role={strip.group ? "group" : undefined} aria-label={strip.group} className="flex gap-1 rounded-2xl border bg-card p-1 shadow-xs">
+            {strip.items.map((i) => {
+              const Icon = i.icon ? TAB_ICONS[i.icon as NavIcon] : undefined;
+              return (
+                <Link
+                  key={i.href}
+                  ref={register(i.href)}
+                  href={i.href}
+                  aria-current={i.active ? "page" : undefined}
+                  className={cn(
+                    "relative flex h-9 items-center gap-2 rounded-xl pr-3.5 pl-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                    i.active ? "text-primary-foreground" : "text-foreground hover:bg-accent",
+                    i.active && !pill && "bg-primary"
+                  )}
+                >
+                  {Icon && <Icon className="size-4 shrink-0 opacity-85" strokeWidth={1.75} aria-hidden />}
+                  {i.label}
+                </Link>
+              );
+            })}
+          </div>
         ))}
       </div>
     </nav>

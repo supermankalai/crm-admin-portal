@@ -2,7 +2,10 @@ import type { Permission } from "@/domain/permissions";
 import type { HubKey } from "@/domain/hubs";
 import type { FeatureKey } from "@/domain/plan-limits";
 
-/** Icons are referenced by name so the (server-filtered) nav can be passed to a client component. */
+/**
+ * Icons are referenced by name so the (server-filtered) nav can be passed to a client component.
+ * Each page in a hub has its own icon (shown on its tab).
+ */
 export type NavIcon =
   | "dashboard"
   | "members"
@@ -19,7 +22,10 @@ export type NavIcon =
   | "announcements"
   | "workouts"
   | "pt"
-  | "marketing"
+  | "leads"
+  | "forms"
+  | "ads"
+  | "whatsapp"
   | "shop"
   | "studio"
   | "banners";
@@ -27,7 +33,7 @@ export type NavIcon =
 /**
  * `feature`: shown only when the gym's plan includes it. `hub`: its group in the dock (null:
  * reached elsewhere, e.g. Notifications on the bell). `keywords`: extra words for command search.
- * `group`: a label for a run of tabs inside a hub (Grow).
+ * `group`: a run of tabs inside a hub (Grow); each run gets its own strip, and screen readers hear the name.
  */
 export type NavItem = { label: string; path: string; icon: NavIcon; permission: Permission; hub: HubKey | null; feature?: FeatureKey; keywords?: string[]; group?: string };
 
@@ -45,10 +51,10 @@ export const GYM_NAV: NavItem[] = [
   { label: "My schedule", path: "schedule", icon: "schedule", permission: "schedule.view", hub: "classes", keywords: ["calendar", "my classes"] },
   { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "clients", "trainer"] },
   { label: "Workout plans", path: "workouts", icon: "workouts", permission: "workouts.manage", hub: "classes", keywords: ["exercise", "routine"] },
-  { label: "Leads", path: "marketing", icon: "marketing", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["marketing", "enquiries", "lead board", "follow up", "trial"] },
-  { label: "Lead forms", path: "marketing/forms", icon: "marketing", permission: "marketing.manage", hub: "grow", feature: "marketing", group: "Find members", keywords: ["join page", "qr", "poster", "marketing"] },
-  { label: "Meta ads", path: "marketing/meta", icon: "marketing", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["facebook", "instagram", "ads", "marketing"] },
-  { label: "WhatsApp", path: "marketing/whatsapp", icon: "marketing", permission: "leads.view", hub: "grow", feature: "marketing", group: "Talk to members", keywords: ["messages", "reminders", "templates"] },
+  { label: "Leads", path: "marketing", icon: "leads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["marketing", "enquiries", "lead board", "follow up", "trial"] },
+  { label: "Lead forms", path: "marketing/forms", icon: "forms", permission: "marketing.manage", hub: "grow", feature: "marketing", group: "Find members", keywords: ["join page", "qr", "poster", "marketing"] },
+  { label: "Meta ads", path: "marketing/meta", icon: "ads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["facebook", "instagram", "ads", "marketing"] },
+  { label: "WhatsApp", path: "marketing/whatsapp", icon: "whatsapp", permission: "leads.view", hub: "grow", feature: "marketing", group: "Talk to members", keywords: ["messages", "reminders", "templates"] },
   { label: "Announcements", path: "announcements", icon: "announcements", permission: "announcements.manage", hub: "grow", group: "Talk to members", keywords: ["notice", "news"] },
   { label: "Home banners", path: "banners", icon: "banners", permission: "banners.manage", hub: "grow", group: "Talk to members", keywords: ["app", "home"] },
   { label: "Shop", path: "shop", icon: "shop", permission: "shop.orders", hub: "grow", feature: "shop", group: "Sell more", keywords: ["products", "orders", "store"] },

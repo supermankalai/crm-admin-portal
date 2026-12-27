@@ -25,17 +25,18 @@ export const HUB_PATHS: Record<HubKey, string[]> = {
 };
 
 /**
- * A nav page. hub null: reached elsewhere (e.g. Notifications, on the bell). group: a label shown
- * before the first tab of a run of tabs in the same group (Grow: Find members, Talk to members, ...).
+ * A nav page. hub null: reached elsewhere (e.g. Notifications, on the bell). group: the run of tabs
+ * it belongs to (Grow: Find members, Talk to members, ...); each run gets its own strip. icon: the
+ * key of the icon shown on its tab.
  */
-export type HubItem = { label: string; href: string; hub: HubKey | null; group?: string };
+export type HubItem = { label: string; href: string; hub: HubKey | null; group?: string; icon?: string };
 
 export type Hub = {
   key: HubKey;
   label: string;
   href: string;
   active: boolean;
-  items: { label: string; href: string; active: boolean; group?: string }[];
+  items: { label: string; href: string; active: boolean; group?: string; icon?: string }[];
 };
 
 function isWithin(pathname: string, href: string): boolean {
@@ -66,8 +67,36 @@ export function buildHubs(items: HubItem[], pathname: string, base: string): { h
       label: h.label,
       href: own[0].href,
       active: current === h.key,
-      items: own.map((i) => ({ label: i.label, href: i.href, active: i === activeItem, ...(i.group ? { group: i.group } : {}) })),
+      items: own.map((i) => ({
+        label: i.label,
+        href: i.href,
+        active: i === activeItem,
+        ...(i.group ? { group: i.group } : {}),
+        ...(i.icon ? { icon: i.icon } : {}),
+      })),
     });
   }
   return { hubs, current };
+}
+
+/** A hub's tabs split into strips: each run of tabs with the same group, in nav order. */
+export function tabStrips<T extends { group?: string }>(items: T[]): { group?: string; items: T[] }[] {
+  const strips: { group?: string; items: T[] }[] = [];
+  for (const item of items) {
+    const last = strips.at(-1);
+    if (last && last.group === item.group) last.items.push(item);
+    else strips.push({ ...(item.group ? { group: item.group } : {}), items: [item] });
+  }
+  return strips;
+}
+
+/**
+ * Where to scroll a row of tabs so the open tab shows, with `margin` px beside it. Positions are in
+ * the row's own coordinates. Unchanged when the tab is already in view.
+ */
+export function tabScrollLeft(view: { scrollLeft: number; width: number }, tab: { left: number; width: number }, margin = 16): number {
+  const right = tab.left + tab.width;
+  if (right > view.scrollLeft + view.width) return right + margin - view.width;
+  if (tab.left < view.scrollLeft) return Math.max(0, tab.left - margin);
+  return view.scrollLeft;
 }
