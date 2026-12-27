@@ -10,6 +10,8 @@ import * as getrequestRoute from "@/app/iclock/getrequest/route";
 import { addDays, fromDateString, localDate } from "@/domain/dates";
 import type { DeviceCommandKind } from "@/generated/prisma/client";
 import { approveRemovals, enrollmentStatus, memberDeviceAccess, saveDevice, setDoorAccess, startEnrollment } from "@/server/services/biometric/devices";
+import { listMembers } from "@/server/services/members/list";
+import { memberFilterCounts } from "@/server/services/members/overview";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { createTwoGyms, type World } from "../support/fixtures";
@@ -407,5 +409,25 @@ describe("enrolling from the member page", () => {
     await setDoorAccess(ownerA, { memberId: riya, access: "AUTO", note: "ignored" }, meta);
     expect((await memberDeviceAccess(ownerA, riya))?.door).toEqual({ access: "AUTO", note: null });
     expect((await poll()).text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=70\tName=Riya Test\tPri=0\tGrp=1$/);
+  });
+});
+
+describe("the No fingerprint filter", () => {
+  it("lists active members who aren't enrolled on any active device", async () => {
+    const missing = await member(80, "Nofp", "active");
+    const riya = (await getOwnerDb().member.findFirstOrThrow({ where: { gymId: w.gymA.id, memberNumber: 70 } })).id;
+    const expired = (await getOwnerDb().member.findFirstOrThrow({ where: { gymId: w.gymA.id, memberNumber: 72 } })).id;
+    const list = await listMembers(ownerA, { status: "nofinger" });
+    const ids = list.rows.map((r) => r.id);
+    expect(ids).toContain(missing);
+    expect(ids).not.toContain(riya); // two fingers on the device
+    expect(ids).not.toContain(expired); // not active
+    expect((await memberFilterCounts(ownerA)).nofinger).toBe(list.total);
+  });
+
+  it("isn't offered when the gym has no active device", async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { isActive: false } });
+    expect((await memberFilterCounts(ownerA)).nofinger).toBeNull();
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { isActive: true } });
   });
 });

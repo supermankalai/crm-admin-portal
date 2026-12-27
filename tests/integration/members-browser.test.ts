@@ -97,7 +97,7 @@ describe("members list for the split view", () => {
 
   it("counts each filter chip exactly as the list shows it", async () => {
     const c = await memberFilterCounts(ownerA);
-    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1 });
+    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1, nofinger: null });
     for (const key of ["active", "ending", "expired", "frozen", "none", "trial"] as const) {
       expect((await listMembers(ownerA, { status: key })).total, key).toBe(c[key]);
     }
@@ -105,7 +105,7 @@ describe("members list for the split view", () => {
   });
 
   it("shows a trainer only their own clients", async () => {
-    expect(await memberFilterCounts(trainerA)).toEqual({ all: 1, active: 1, ending: 1, expired: 0, frozen: 0, none: 0, trial: 0 });
+    expect(await memberFilterCounts(trainerA)).toEqual({ all: 1, active: 1, ending: 1, expired: 0, frozen: 0, none: 0, trial: 0, nofinger: null });
     const o = await membersOverview(trainerA);
     expect(o.ending.map((e) => e.name)).toEqual(["Arjun Kumar"]);
     expect(o.joined.map((j) => j.name)).toEqual(["Arjun Kumar"]);

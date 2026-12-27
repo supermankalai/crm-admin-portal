@@ -26,7 +26,7 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: "name", label: "Name (A–Z)" },
   { key: "number", label: "Member number" },
 ];
-const CHIPS: { key: keyof FilterCounts; label: string }[] = [
+const CHIPS: { key: Exclude<keyof FilterCounts, "nofinger">; label: string }[] = [
   { key: "all", label: "All" },
   { key: "active", label: "Active" },
   { key: "ending", label: "Ending" },
@@ -182,6 +182,8 @@ export function MembersBrowser({
   const empty = counts.all === 0 && counts.trial === 0;
   const chips: { key: string; label: string; count: number }[] = CHIPS.map((c) => ({ key: c.key, label: c.label, count: counts[c.key] }));
   if (filters.status === "inactive") chips.push({ key: "inactive", label: "Inactive", count: counts.expired + counts.frozen + counts.none });
+  // Only with a biometric device: active members still to enroll.
+  if (counts.nofinger !== null) chips.push({ key: "nofinger", label: "No fingerprint", count: counts.nofinger });
   const left = list ? list.total - list.rows.length : 0;
 
   return (

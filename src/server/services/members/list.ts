@@ -4,6 +4,7 @@ import { toDateString } from "@/domain/dates";
 import { currentMembership, memberStatusOn } from "@/domain/membership";
 import { parseMemberSearch } from "@/domain/member-search";
 import { phoneBlindIndex } from "@/server/crypto";
+import { enrolledMemberIds } from "@/server/services/biometric/enrolled";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MemberStatusFilter } from "@/lib/validation/members";
@@ -48,9 +49,10 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
   const today = todayFor(ctx);
   const page = Math.max(1, filters.page ?? 1);
   // Trial visitors (prospects) only appear under their own filter.
-  const where: Prisma.MemberWhereInput = { AND: [visibilityWhere(ctx), filters.includeProspects ? {} : { prospect: filters.status === "trial" }, statusWhere(filters.status, today), searchWhere(ctx, filters.q)] };
+  const base: Prisma.MemberWhereInput[] = [visibilityWhere(ctx), filters.includeProspects ? {} : { prospect: filters.status === "trial" }, statusWhere(filters.status, today), searchWhere(ctx, filters.q)];
 
   return inTenant(ctx, async (tx) => {
+    const where: Prisma.MemberWhereInput = { AND: filters.status === "nofinger" ? [...base, { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] : base };
     const total = await tx.member.count({ where });
     const rows = await tx.member.findMany({
       where,

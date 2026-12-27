@@ -1,11 +1,13 @@
 import "server-only";
 import { addDays, dayBounds, diffDays, fromDateString, localDate, localTime, toDateString } from "@/domain/dates";
+import { enrolledMemberIds, fingerprintFilterAvailable } from "@/server/services/biometric/enrolled";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MemberStatusFilter } from "@/lib/validation/members";
 import { assertMemberVisible, membershipFilters, statusWhere, todayFor, visibilityWhere } from "./shared";
 
-export type FilterCounts = Record<"all" | "active" | "ending" | "expired" | "frozen" | "none" | "trial", number>;
+/** nofinger is null when the gym has no biometric device (the chip isn't shown). */
+export type FilterCounts = Record<"all" | "active" | "ending" | "expired" | "frozen" | "none" | "trial", number> & { nofinger: number | null };
 
 /**
  * One count per filter chip on the members list, built from the same filters as the list itself
@@ -25,7 +27,12 @@ export async function memberFilterCounts(ctx: TenantContext): Promise<FilterCoun
     const frozen = await count("frozen");
     const none = await count("none");
     const trial = await count("trial");
-    return { all, active, ending, expired, frozen, none, trial };
+    const nofinger = (await fingerprintFilterAvailable(ctx, tx))
+      ? await tx.member.count({
+          where: { AND: [visibilityWhere(ctx), { prospect: false }, statusWhere("nofinger", today), { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] },
+        })
+      : null;
+    return { all, active, ending, expired, frozen, none, trial, nofinger };
   });
 }
 
