@@ -1,22 +1,22 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Download } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { BarChart } from "@/components/charts/bar-chart";
 import { Heatmap } from "@/components/charts/heatmap";
 import { LineChart } from "@/components/charts/line-chart";
 import { EmptyState } from "@/components/empty-state";
+import { FigureStrip } from "@/components/figure-strip";
 import { PageHeader } from "@/components/layout/page-header";
 import { LinkTabs } from "@/components/link-tabs";
-import { StatTile } from "@/components/stat-tile";
 import { UpgradeNotice } from "@/components/upgrade-notice";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Segmented } from "@/components/ui/segmented";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatMoney } from "@/domain/money";
+import { formatMoney, formatMoneyFigure } from "@/domain/money";
+import type { ReactNode } from "react";
 import { featureMessage } from "@/domain/plan-limits";
 import { activeHourSpan, busiestSlot, hourLabel, REPORT_KINDS, REPORT_LABELS, resolveRange, type DateRange, type ReportKind } from "@/domain/reports";
 import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
@@ -29,7 +29,24 @@ import { hasPermission, requireGymAccess, type TenantContext } from "@/server/te
 
 export const metadata: Metadata = { title: "Reports" };
 
-type Search = { tab?: string; from?: string; to?: string };
+type Search = { tab?: string; range?: string; from?: string; to?: string };
+
+/** One report block: a title and line, then a chart or a table (flush: the table runs edge to edge). */
+function Panel({ title, description, children, flush }: { title?: string; description?: ReactNode; children: ReactNode; flush?: boolean }) {
+  return (
+    <section className="min-w-0 overflow-hidden rounded-[22px] border bg-card shadow-card">
+      {title && (
+        <div className={cn("px-5 pt-5 sm:px-6", flush && "pb-3")}>
+          <h2 className="type-section">{title}</h2>
+          {description && <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>}
+        </div>
+      )}
+      <div className={cn(flush ? "[&_tr>*:first-child]:pl-5 [&_tr>*:last-child]:pr-5 sm:[&_tr>*:first-child]:pl-6 sm:[&_tr>*:last-child]:pr-6" : "px-3 pt-4 pb-5 sm:px-4")}>{children}</div>
+    </section>
+  );
+}
+
+const pctText = (v: number | null) => (v === null ? "No data" : `${v}%`);
 
 export default async function ReportsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<Search> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
@@ -51,12 +68,14 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   const qs = (t: ReportKind, r: DateRange = range) => `${base}?tab=${t}&from=${r.from}&to=${r.to}`;
   const canExport = hasPermission(ctx, "reports.export");
   const exportAllowed = canExport && hasFeature(ctx, "csvExport");
+  const presets = rangePresets(ctx);
+  const activePreset = sp.range === "custom" ? "custom" : (presets.find((p) => p.from === range.from && p.to === range.to)?.label ?? "custom");
 
   return (
     <>
       <PageHeader
         title="Reports"
-        description={`${describeRange(range)} · times in ${ctx.gym.timezone}`}
+        description={`${describeRange(range)}, times in ${ctx.gym.timezone}`}
         actions={
           canExport &&
           (exportAllowed ? (
@@ -78,35 +97,38 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
-      <form className="mb-4 flex flex-wrap items-end gap-3" action={base}>
-        <input type="hidden" name="tab" value={tab} />
-        <div className="grid gap-1.5">
-          <Label htmlFor="report-from">From</Label>
-          <Input id="report-from" name="from" type="date" defaultValue={range.from} max={range.to} className="w-40" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="report-to">To</Label>
-          <Input id="report-to" name="to" type="date" defaultValue={range.to} max={todayFor(ctx)} className="w-40" />
-        </div>
-        <Button type="submit" variant="secondary">
-          Apply
-        </Button>
-        <nav aria-label="Quick ranges" className="flex flex-wrap gap-1">
-          {rangePresets(ctx).map((p) => {
-            const active = p.from === range.from && p.to === range.to;
-            return (
-              <Button key={p.label} asChild size="sm" variant={active ? "default" : "ghost"}>
-                <Link href={qs(tab, p)} aria-current={active ? "true" : undefined}>
-                  {p.label}
-                </Link>
-              </Button>
-            );
-          })}
-        </nav>
-      </form>
+      <div className="mb-6 grid gap-3">
+        <Segmented
+          label="Period"
+          className="min-w-0 shrink"
+          items={[...presets.map((p) => ({ key: p.label, label: p.label, href: qs(tab, p) })), { key: "custom", label: "Custom", href: `${qs(tab)}&range=custom` }]}
+          active={activePreset}
+        />
+        {activePreset === "custom" && (
+          <form className="flex flex-wrap items-end gap-3" action={base}>
+            <input type="hidden" name="tab" value={tab} />
+            <input type="hidden" name="range" value="custom" />
+            <div className="grid gap-1.5">
+              <Label htmlFor="report-from" className="text-xs">
+                From
+              </Label>
+              <Input id="report-from" name="from" type="date" defaultValue={range.from} max={range.to} className="w-40" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="report-to" className="text-xs">
+                To
+              </Label>
+              <Input id="report-to" name="to" type="date" defaultValue={range.to} max={todayFor(ctx)} className="w-40" />
+            </div>
+            <Button type="submit" variant="secondary">
+              Show
+            </Button>
+          </form>
+        )}
+      </div>
 
       <LinkTabs label="Reports" active={tab} tabs={REPORT_KINDS.map((k) => ({ key: k, label: REPORT_LABELS[k], href: qs(k) }))} />
-      <div className="mt-4">
+      <div key={tab} className="mt-6 animate-page-in">
         {tab === "revenue" && <Revenue ctx={ctx} range={range} />}
         {tab === "attendance" && <Attendance ctx={ctx} range={range} />}
         {tab === "retention" && <Retention ctx={ctx} range={range} />}
@@ -120,28 +142,22 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
 async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange }) {
   const r = await revenueReport(ctx, range);
   const money = (v: number) => formatMoney(v, ctx.gym.currency);
+  const figure = (v: number) => formatMoneyFigure(v, ctx.gym.currency);
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Net revenue" value={money(r.totals.netMinor)} hint="Received minus refunds" />
-        <StatTile label="Received" value={money(r.totals.receivedMinor)} hint={`${r.totals.payments.toLocaleString("en-IN")} payments`} />
-        <StatTile label="Refunded" value={money(r.totals.refundsMinor)} />
-        <StatTile label="Average payment" value={money(r.totals.averageMinor)} />
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Net revenue by {r.grain}</CardTitle>
-          <CardDescription>Money received minus refunds given, by the date it happened.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <BarChart data={r.series.map((s) => ({ label: s.label, value: s.netMinor }))} valueLabel="net revenue" format={{ kind: "currency", currency: ctx.gym.currency }} height={260} />
-        </CardContent>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-        <Card className="gap-0 pb-0">
-          <CardHeader className="pb-4">
-            <CardTitle>By payment method</CardTitle>
-          </CardHeader>
+    <div className="grid grid-cols-1 gap-6">
+      <FigureStrip
+        items={[
+          { label: "Net revenue", value: figure(r.totals.netMinor), hint: "Received minus refunds", lead: true },
+          { label: "Received", value: figure(r.totals.receivedMinor), hint: `${r.totals.payments.toLocaleString("en-IN")} payments` },
+          { label: "Refunded", value: figure(r.totals.refundsMinor) },
+          { label: "Average payment", value: figure(r.totals.averageMinor) },
+        ]}
+      />
+      <Panel title={`Net revenue by ${r.grain}`} description="Money received minus refunds given, by the date it happened.">
+        <BarChart data={r.series.map((s) => ({ label: s.label, value: s.netMinor }))} valueLabel="net revenue" format={{ kind: "currency", currency: ctx.gym.currency }} height={260} />
+      </Panel>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="By payment method" flush>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -169,11 +185,8 @@ async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange })
               ))}
             </TableBody>
           </Table>
-        </Card>
-        <Card className="gap-0 pb-0">
-          <CardHeader className="pb-4">
-            <CardTitle>By membership plan</CardTitle>
-          </CardHeader>
+        </Panel>
+        <Panel title="By membership plan" flush>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -199,7 +212,7 @@ async function Revenue({ ctx, range }: { ctx: TenantContext; range: DateRange })
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </Panel>
       </div>
     </div>
   );
@@ -210,33 +223,23 @@ async function Attendance({ ctx, range }: { ctx: TenantContext; range: DateRange
   const busiest = busiestSlot(r.grid);
   const span = activeHourSpan(r.grid);
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Check-ins" value={r.totals.allowed.toLocaleString("en-IN")} hint={`${r.totals.perDay} per day on average`} />
-        <StatTile label="Members who visited" value={r.totals.members.toLocaleString("en-IN")} />
-        <StatTile label="Busiest time" value={busiest ? `${busiest.day} ${hourLabel(busiest.hour)}` : "—"} hint={busiest ? `${busiest.n} check-ins in that hour` : undefined} />
-        <StatTile label="Denied at the door" value={r.totals.denied.toLocaleString("en-IN")} hint="Expired, frozen or no membership" />
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Check-ins by day and hour</CardTitle>
-          <CardDescription>Darker cells are busier. Use it to plan staffing and class times.</CardDescription>
-        </CardHeader>
-        <CardContent>{r.totals.allowed === 0 ? <EmptyState title="No check-ins in this period" /> : <Heatmap grid={r.grid} firstHour={span.first} lastHour={span.last} />}</CardContent>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-        <Card>
-          <CardHeader>
-            <CardTitle>Average check-ins per weekday</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <BarChart data={r.byWeekday.map((d) => ({ label: d.label, value: d.average }))} valueLabel="check-ins on average" height={220} />
-          </CardContent>
-        </Card>
-        <Card className="gap-0 pb-0">
-          <CardHeader className="pb-4">
-            <CardTitle>By location</CardTitle>
-          </CardHeader>
+    <div className="grid grid-cols-1 gap-6">
+      <FigureStrip
+        items={[
+          { label: "Check-ins", value: r.totals.allowed.toLocaleString("en-IN"), hint: `${r.totals.perDay} per day on average`, lead: true },
+          { label: "Members who visited", value: r.totals.members.toLocaleString("en-IN") },
+          { label: "Busiest time", value: busiest ? `${busiest.day} ${hourLabel(busiest.hour)}` : "None yet", hint: busiest ? `${busiest.n} check-ins in that hour` : undefined },
+          { label: "Turned away at the door", value: r.totals.denied.toLocaleString("en-IN"), hint: "Expired, frozen or no membership" },
+        ]}
+      />
+      <Panel title="Check-ins by day and hour" description="Darker cells are busier. Use it to plan staffing and class times.">
+        <div className="px-2">{r.totals.allowed === 0 ? <EmptyState title="No check-ins in this period" /> : <Heatmap grid={r.grid} firstHour={span.first} lastHour={span.last} />}</div>
+      </Panel>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Average check-ins per weekday">
+          <BarChart data={r.byWeekday.map((d) => ({ label: d.label, value: d.average }))} valueLabel="check-ins on average" height={220} />
+        </Panel>
+        <Panel title="By location" flush>
           <Table>
             <TableBody>
               {r.byLocation.map((l) => (
@@ -247,7 +250,7 @@ async function Attendance({ ctx, range }: { ctx: TenantContext; range: DateRange
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </Panel>
       </div>
     </div>
   );
@@ -255,20 +258,17 @@ async function Attendance({ ctx, range }: { ctx: TenantContext; range: DateRange
 
 async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange }) {
   const r = await retentionReport(ctx, range);
-  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const pct = (v: number | null) => (v === null ? "None" : `${v}%`);
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatTile label="Average monthly retention" value={pct(r.averageRetention)} hint="Members active at the start of a month who were still active at its end" />
-        <StatTile label="Average monthly churn" value={pct(r.averageChurn)} hint="Members who lapsed during the month" />
-        <StatTile label="Active members now" value={(r.series.at(-1)?.activeAtEnd ?? 0).toLocaleString("en-IN")} />
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Monthly retention rate</CardTitle>
-          <CardDescription>{r.currentMonthPartial ? "Completed months only. The current month is in the table, to date." : "Months in the selected range."}</CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="grid grid-cols-1 gap-6">
+      <FigureStrip
+        items={[
+          { label: "Average monthly retention", value: pctText(r.averageRetention), hint: "Members active at the start of a month who were still active at its end", lead: true },
+          { label: "Average monthly churn", value: pctText(r.averageChurn), hint: "Members who lapsed during the month" },
+          { label: "Active members now", value: (r.series.at(-1)?.activeAtEnd ?? 0).toLocaleString("en-IN") },
+        ]}
+      />
+      <Panel title="Monthly retention rate" description={r.currentMonthPartial ? "Completed months only. The current month is in the table, to date." : "Months in the selected range."}>
           {(() => {
             const complete = r.series.filter((m) => !m.partial && m.retentionRate !== null);
             return complete.length === 0 ? (
@@ -277,9 +277,8 @@ async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange 
               <LineChart data={complete.map((m) => ({ label: m.label, value: m.retentionRate! }))} valueLabel="% retained" />
             );
           })()}
-        </CardContent>
-      </Card>
-      <Card className="gap-0 pb-0">
+      </Panel>
+      <Panel flush>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -308,7 +307,7 @@ async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange 
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
     </div>
   );
 }
@@ -316,19 +315,13 @@ async function Retention({ ctx, range }: { ctx: TenantContext; range: DateRange 
 async function Classes({ ctx, range }: { ctx: TenantContext; range: DateRange }) {
   const rows = await classReport(ctx, range);
   if (rows.length === 0) return <EmptyState title="No classes in this period" description="Schedule classes to see how popular each one is." />;
-  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const pct = (v: number | null) => (v === null ? "None" : `${v}%`);
   return (
-    <div className="grid gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Bookings by class</CardTitle>
-          <CardDescription>Confirmed spots (booked, attended or no-show) in classes that went ahead.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <BarChart data={rows.map((c) => ({ label: c.name, value: c.booked }))} valueLabel="bookings" layout="vertical" height={Math.max(160, rows.length * 40)} />
-        </CardContent>
-      </Card>
-      <Card className="gap-0 pb-0">
+    <div className="grid grid-cols-1 gap-6">
+      <Panel title="Bookings by class" description="Confirmed spots (booked, attended or no-show) in classes that went ahead.">
+        <BarChart data={rows.map((c) => ({ label: c.name, value: c.booked }))} valueLabel="bookings" layout="vertical" height={Math.max(160, rows.length * 40)} />
+      </Panel>
+      <Panel flush>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -369,7 +362,7 @@ async function Classes({ ctx, range }: { ctx: TenantContext; range: DateRange })
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
     </div>
   );
 }
@@ -378,26 +371,22 @@ async function Trainers({ ctx, range }: { ctx: TenantContext; range: DateRange }
   const r = await trainerReport(ctx, range);
   if (r.rows.length === 0) return <EmptyState title="No trainers" description="Invite staff with the Trainer role to see personal training here." />;
   const money = (v: number) => formatMoney(v, ctx.gym.currency);
-  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const pct = (v: number | null) => (v === null ? "None" : `${v}%`);
   const t = r.totals;
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="PT clients now" value={t.clients} hint="Open trainer assignments" />
-        <StatTile label="PT sessions done" value={t.completed} hint={`${t.noShows} no-show${t.noShows === 1 ? "" : "s"} · ${t.cancelled} cancelled`} />
-        <StatTile label="No-show rate" value={pct(t.noShowRate)} hint="Of sessions that were due to happen" />
-        <StatTile label="PT package sales" value={money(t.packageRevenueMinor)} hint={`${t.packagesSold} package${t.packagesSold === 1 ? "" : "s"} invoiced${t.anyTrainerPackages ? ` (${t.anyTrainerPackages} for any trainer)` : ""}`} />
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>PT sessions done by trainer</CardTitle>
-          <CardDescription>Personal training sessions marked done in this period.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <BarChart data={r.rows.map((x) => ({ label: x.name, value: x.completed }))} valueLabel="sessions done" layout="vertical" height={Math.max(160, r.rows.length * 40)} />
-        </CardContent>
-      </Card>
-      <Card className="gap-0 pb-0">
+    <div className="grid grid-cols-1 gap-6">
+      <FigureStrip
+        items={[
+          { label: "PT clients now", value: t.clients.toLocaleString("en-IN"), hint: "Open trainer assignments", lead: true },
+          { label: "PT sessions done", value: t.completed.toLocaleString("en-IN"), hint: `${t.noShows} no-show${t.noShows === 1 ? "" : "s"}, ${t.cancelled} cancelled` },
+          { label: "No-show rate", value: pctText(t.noShowRate), hint: "Of sessions that were due to happen" },
+          { label: "PT package sales", value: formatMoneyFigure(t.packageRevenueMinor, ctx.gym.currency), hint: `${t.packagesSold} package${t.packagesSold === 1 ? "" : "s"} invoiced${t.anyTrainerPackages ? ` (${t.anyTrainerPackages} for any trainer)` : ""}` },
+        ]}
+      />
+      <Panel title="PT sessions done by trainer" description="Personal training sessions marked done in this period.">
+        <BarChart data={r.rows.map((x) => ({ label: x.name, value: x.completed }))} valueLabel="sessions done" layout="vertical" height={Math.max(160, r.rows.length * 40)} />
+      </Panel>
+      <Panel flush>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -435,7 +424,7 @@ async function Trainers({ ctx, range }: { ctx: TenantContext; range: DateRange }
             </TableBody>
           </Table>
         </div>
-      </Card>
+      </Panel>
     </div>
   );
 }
