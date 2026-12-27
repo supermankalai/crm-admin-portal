@@ -13,13 +13,14 @@ type Options = { staff: { id: string; name: string }[]; plans: { id: string; nam
  * "Add enquiry" in the top bar: the Add lead form, from any page. Its staff and plan lists load the
  * first time it is pressed, so other pages don't pay for them.
  */
-export function AddEnquiryButton({ gymSlug }: { gymSlug: string }) {
+export function AddEnquiryButton({ gymSlug, timezone }: { gymSlug: string; timezone: string }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [loading, setLoading] = useState(false);
 
   return (
     <LeadDialog
       gymSlug={gymSlug}
+      timezone={timezone}
       staff={options?.staff ?? []}
       plans={options?.plans ?? []}
       canAssignOthers={options?.canAssignOthers ?? false}

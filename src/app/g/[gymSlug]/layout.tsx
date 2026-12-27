@@ -54,7 +54,7 @@ export default async function GymLayout({ children, params }: Props) {
       }))}
       actions={actions}
       addMemberHref={can("members.create") && canWrite ? `${base}/members/new` : undefined}
-      headerActions={showAddEnquiry(ctx.permissions, { marketing: !!ctx.plan?.features.marketing, writable: canWrite }) ? <AddEnquiryButton gymSlug={ctx.gym.slug} /> : undefined}
+      headerActions={showAddEnquiry(ctx.permissions, { marketing: !!ctx.plan?.features.marketing, writable: canWrite }) ? <AddEnquiryButton gymSlug={ctx.gym.slug} timezone={ctx.gym.timezone} /> : undefined}
       canSearchMembers={can("members.view")}
       gyms={gyms.map(({ gym, role }) => ({ slug: gym.slug, name: gym.name, brandColor: gym.brandColor, roleLabel: ROLE_LABELS[role] }))}
       banner={

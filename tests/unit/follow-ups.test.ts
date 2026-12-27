@@ -7,6 +7,7 @@ import {
   defaultScope,
   defaultTime,
   dueChip,
+  firstFollowUpDueAt,
   lastContactText,
   laterToday,
   nextStepText,
@@ -116,5 +117,16 @@ describe("requests", () => {
     expect(leadInputSchema.parse({ ...base, followUp: { dueAt: "2026-12-28T11:00", note: "" } }).followUp).toEqual({ dueAt: "2026-12-28T11:00", note: "Follow up" });
     expect(leadInputSchema.safeParse({ ...base, followUp: { dueAt: "tomorrow", note: "" } }).success).toBe(false);
     expect("followUp" in leadUpdateSchema.parse({ ...base, leadId: "l1" })).toBe(false);
+  });
+});
+
+describe("the web's first follow-up", () => {
+  it("builds the due time from a choice, a picked date and a time", () => {
+    expect(firstFollowUpDueAt("TODAY", "2026-12-27", null, "18:00")).toBe("2026-12-27T18:00");
+    expect(firstFollowUpDueAt("TOMORROW", "2026-12-27", null, "11:00")).toBe("2026-12-28T11:00");
+    expect(firstFollowUpDueAt("IN_3_DAYS", "2026-12-30", null, "11:00")).toBe("2027-01-02T11:00");
+    expect(firstFollowUpDueAt("NEXT_WEEK", "2026-12-27", null, "09:30")).toBe("2027-01-03T09:30");
+    expect(firstFollowUpDueAt("PICK", "2026-12-27", "2027-01-15", "11:00")).toBe("2027-01-15T11:00");
+    expect(firstFollowUpDueAt("PICK", "2026-12-27", null, "11:00")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { diffDays, fromDateString, localDate, localTime, type DateString } from "./dates";
+import { addDays, diffDays, fromDateString, localDate, localTime, type DateString } from "./dates";
 import type { LeadStage } from "./marketing";
 import type { GymRole } from "./permissions";
 
@@ -50,6 +50,16 @@ export const NEXT_CHOICE_LABELS: Record<NextChoice, string> = {
   PICK: "Pick a date",
 };
 export const DAY_OFFSETS = { TODAY: 0, TOMORROW: 1, IN_3_DAYS: 3, NEXT_WEEK: 7 } as const;
+
+/** The web Add lead form's choices for the first follow-up, in order. */
+export const FIRST_FOLLOW_UP_CHOICES = ["TODAY", "TOMORROW", "IN_3_DAYS", "NEXT_WEEK", "PICK"] as const;
+export type FirstFollowUpChoice = (typeof FIRST_FOLLOW_UP_CHOICES)[number];
+
+/** "YYYY-MM-DDTHH:mm" for the chosen day and time; null when "Pick a date" has no date yet. */
+export function firstFollowUpDueAt(choice: FirstFollowUpChoice, today: DateString, picked: DateString | null, time: string): string | null {
+  const date = choice === "PICK" ? picked : addDays(today, DAY_OFFSETS[choice]);
+  return date ? `${date}T${time}` : null;
+}
 
 export type FollowUpDay = "overdue" | "today" | "tomorrow";
 export type FollowUpScope = "mine" | "everyone";
