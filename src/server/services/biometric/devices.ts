@@ -1,14 +1,27 @@
 import "server-only";
 import type { z } from "zod";
-import { deviceStatus, memberPin, STAFF_PIN_BASE } from "@/domain/biometric";
-import type { deviceActiveSchema, deviceIdSchema, deviceSchema, linkPinSchema, unlinkPinSchema } from "@/lib/validation/biometric";
+import {
+  DEVICE_READY_MS,
+  deviceStatus,
+  doorDecision,
+  ENROLL_ANSWER_MS,
+  ENROLL_PICKUP_MS,
+  enrollmentView,
+  freeFingerId,
+  memberPin,
+  STAFF_PIN_BASE,
+  type DoorOverride,
+} from "@/domain/biometric";
+import { evaluateCheckIn } from "@/domain/checkin";
+import { localDate } from "@/domain/dates";
+import type { deviceActiveSchema, deviceIdSchema, deviceSchema, doorAccessSchema, enrollSchema, enrollStatusSchema, linkPinSchema, unlinkPinSchema } from "@/lib/validation/biometric";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { ConflictError, FeatureNotInPlanError, NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
-import { planDeviceAccess, queueCommand, syncDeviceAccess } from "./access";
-import { checkInFromPunch, resolvePins } from "./punches";
+import { endedOn, planDeviceAccess, queueCommand, syncDeviceAccess } from "./access";
+import { checkInFromPunch, membershipsOf, resolvePins } from "./punches";
 
 /** The owner side of biometric devices: Settings → Devices, linking PINs, the member page. */
 
@@ -57,15 +70,16 @@ export async function listDevices(ctx: TenantContext, now = new Date()) {
     const rows = await tx.accessDevice.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], select: deviceSelect });
     const devices = [];
     for (const d of rows) {
-      const [onDevice, removed, needsEnroll, pending] = await Promise.all([
-        tx.deviceUser.count({ where: { deviceId: d.id, access: { in: ["ACTIVE", "RESTORING", "REMOVING"] } } }),
+      const [onDevice, removed, blocked, needsEnroll, pending] = await Promise.all([
+        tx.deviceUser.count({ where: { deviceId: d.id, access: { in: ["ACTIVE", "RESTORING", "REMOVING", "BLOCKING", "BLOCKED", "UNBLOCKING"] } } }),
         tx.deviceUser.count({ where: { deviceId: d.id, access: "REMOVED" } }),
+        tx.deviceUser.count({ where: { deviceId: d.id, access: "BLOCKED" } }),
         tx.deviceUser.count({ where: { deviceId: d.id, needsEnroll: true } }),
         tx.deviceCommand.count({ where: { deviceId: d.id, status: { in: ["QUEUED", "SENT"] } } }),
       ]);
       const plan = d.removalHeldAt ? await planDeviceAccess(tx, ctx.gym.id, { ...d, timezone: ctx.gym.timezone }, now) : null;
       const held = plan ? [...plan.block, ...plan.remove].map((r) => ({ name: r.name, pin: r.pin, memberId: r.memberId })) : [];
-      devices.push({ ...d, status: d.isActive ? deviceStatus(d.lastSeenAt, now) : ("off" as const), counts: { onDevice, removed, needsEnroll, pending }, held });
+      devices.push({ ...d, status: d.isActive ? deviceStatus(d.lastSeenAt, now) : ("off" as const), counts: { onDevice, removed, blocked, needsEnroll, pending }, held });
     }
 
     // Device users whose PIN matches nobody (staff PINs are part 2 and listed separately there).
@@ -92,12 +106,20 @@ export async function saveDevice(ctx: TenantContext, input: z.infer<typeof devic
   return inTenant(ctx, async (tx) => {
     const location = await tx.location.findFirst({ where: { id: input.locationId, isActive: true }, select: { id: true } });
     if (!location) throw new ValidationError("Choose a location.", { locationId: ["Choose a location."] });
-    const settings = { name: input.name, locationId: input.locationId, allowedIp: input.allowedIp, removeExpired: input.removeExpired, removeGraceDays: input.removeGraceDays };
+    const settings = {
+      name: input.name,
+      locationId: input.locationId,
+      allowedIp: input.allowedIp,
+      removeExpired: input.removeExpired,
+      removeGraceDays: input.removeGraceDays,
+      blockGroup: input.blockGroup,
+      allowGroup: input.allowGroup,
+    };
 
     if (input.deviceId) {
       const found = await tx.accessDevice.findUnique({
         where: { id: input.deviceId },
-        select: { serialNumber: true, name: true, locationId: true, allowedIp: true, removeExpired: true, removeGraceDays: true },
+        select: { serialNumber: true, name: true, locationId: true, allowedIp: true, removeExpired: true, removeGraceDays: true, blockGroup: true, allowGroup: true },
       });
       if (!found) throw new NotFoundError("Device not found.");
       const { serialNumber, ...before } = found;
@@ -198,22 +220,181 @@ export async function unlinkPin(ctx: TenantContext, input: z.infer<typeof unlink
   });
 }
 
-/** The member page's "Device ID" card: the PIN to type on the device, and where they're enrolled. Null when the gym has no devices. */
-export async function memberDeviceAccess(ctx: TenantContext, memberId: string) {
+// ── Enrolling from the member page, and door overrides ──
+
+/** How long a finished enrollment still shows on the member's card. */
+const ENROLL_SHOWN_MS = 10 * 60_000;
+
+type EnrollRow = { status: "QUEUED" | "SENT" | "DONE" | "FAILED"; returnCode: number | null; sentAt: Date | null; createdAt: Date };
+
+/**
+ * An enroll request as it stands now. The device drops stale requests only when it polls, so one
+ * on a device that went quiet is shown as failed here once its time is up.
+ */
+function enrollNow(c: EnrollRow, now: Date) {
+  const stale =
+    (c.status === "QUEUED" && now.getTime() - c.createdAt.getTime() > ENROLL_PICKUP_MS) ||
+    (c.status === "SENT" && !!c.sentAt && now.getTime() - c.sentAt.getTime() > ENROLL_ANSWER_MS);
+  return enrollmentView(stale ? { ...c, status: "FAILED" } : c, now);
+}
+
+const isReady = (lastSeenAt: Date | null, now: Date) => !!lastSeenAt && now.getTime() - lastSeenAt.getTime() <= DEVICE_READY_MS;
+
+function enrollGuard(ctx: TenantContext) {
+  assertCan(ctx, "checkin.perform");
+  if (!biometricAvailable(ctx)) throw new FeatureNotInPlanError(NOT_IN_PLAN);
+}
+
+/**
+ * Staff press "Add fingerprint": the member is written to the device (unless they're on it) and the
+ * device opens its enroll screen for the next free finger slot. Members who are kept out go into
+ * the blocked group; a device that can only remove refuses them, as it would delete them again.
+ */
+export async function startEnrollment(ctx: TenantContext, input: z.infer<typeof enrollSchema>, meta: RequestMeta, now = new Date()) {
+  enrollGuard(ctx);
+  assertWritable(ctx);
+  return inTenant(ctx, async (tx) => {
+    const device = await tx.accessDevice.findFirst({
+      where: { id: input.deviceId, isActive: true },
+      select: { id: true, lastSeenAt: true, blockGroup: true, allowGroup: true, removeExpired: true, removeGraceDays: true },
+    });
+    if (!device) throw new NotFoundError("Device not found.");
+    const member = await tx.member.findFirst({
+      where: { id: input.memberId, deletedAt: null },
+      select: { id: true, firstName: true, lastName: true, memberNumber: true, prospect: true, doorAccess: true, biometricLinks: { select: { pin: true } } },
+    });
+    if (!member) throw new NotFoundError("Member not found.");
+    if (member.prospect) throw new ValidationError("Make them a member before adding a fingerprint.");
+    const pin = member.biometricLinks[0]?.pin ?? memberPin(member.memberNumber);
+    if (Number(pin) >= STAFF_PIN_BASE) throw new ValidationError(`Device IDs from ${STAFF_PIN_BASE} up are for staff. Link this member to another device ID first.`);
+
+    // One enroll screen at a time on a device. Pressing again for the same member returns theirs.
+    const pending = await tx.deviceCommand.findFirst({
+      where: {
+        deviceId: device.id,
+        kind: "ENROLL_FINGER",
+        OR: [
+          { status: "QUEUED", createdAt: { gte: new Date(now.getTime() - ENROLL_PICKUP_MS) } },
+          { status: "SENT", sentAt: { gte: new Date(now.getTime() - ENROLL_ANSWER_MS) } },
+        ],
+      },
+      select: { id: true, pin: true, fid: true, grp: true },
+    });
+    if (pending?.pin === pin) return { commandId: pending.id, fid: pending.fid ?? 0, blocked: false };
+    if (pending) throw new ConflictError("The device is busy with another enrollment. Try again in a minute.");
+    if (!isReady(device.lastSeenAt, now)) throw new ConflictError("The device looks offline. Check it's on and connected, then try again.");
+
+    const records = (await membershipsOf(tx, ctx.gym.id, [member.id])).get(member.id) ?? [];
+    const today = localDate(now, ctx.gym.timezone);
+    const decision = doorDecision({
+      removeExpired: device.removeExpired,
+      blockMode: device.blockGroup !== null,
+      deleted: false,
+      override: member.doorAccess,
+      result: evaluateCheckIn(records, today).result,
+      endedOn: endedOn(records),
+      today,
+      graceDays: device.removeGraceDays,
+    });
+    if (decision !== "in" && device.blockGroup === null) {
+      throw new ValidationError(
+        member.doorAccess === "BLOCKED"
+          ? "This member is blocked at the door. Set their door access back to automatic first."
+          : "Renew their membership first. This device removes members whose plan has ended."
+      );
+    }
+    const blocked = decision !== "in";
+
+    const where = { deviceId_pin: { deviceId: device.id, pin } };
+    const user = await tx.deviceUser.findUnique({ where, select: { access: true, fingerIds: true } });
+    const fid = freeFingerId(user?.fingerIds ?? []);
+    if (fid === null) throw new ValidationError("All 10 finger slots are used on this device.");
+    if (!user || user.access === "REMOVED" || user.access === "REMOVING") {
+      const grp = blocked && device.blockGroup !== null ? device.blockGroup : device.allowGroup;
+      await queueCommand(tx, ctx.gym.id, device.id, { kind: "ADD_USER", pin, name: `${member.firstName} ${member.lastName}`, grp });
+    }
+    const cmd = await queueCommand(tx, ctx.gym.id, device.id, { kind: "ENROLL_FINGER", pin, fid });
+    await recordAudit(tx, ctx, { action: "device.enroll_start", entityType: "Member", entityId: member.id, changes: { deviceId: device.id, pin, fid } }, meta);
+    return { commandId: cmd.id, fid, blocked };
+  });
+}
+
+/** Where an enrollment stands, for the member page while it waits (read-only). */
+export async function enrollmentStatus(ctx: TenantContext, input: z.infer<typeof enrollStatusSchema>, now = new Date()) {
+  enrollGuard(ctx);
+  return inTenant(ctx, async (tx) => {
+    const cmd = await tx.deviceCommand.findFirst({ where: { id: input.commandId, kind: "ENROLL_FINGER" }, select: { status: true, returnCode: true, sentAt: true, createdAt: true } });
+    if (!cmd) throw new NotFoundError("That enrollment wasn't found.");
+    return enrollNow(cmd, now);
+  });
+}
+
+/** Owners and managers override the door for one member on every device: always allow, or block now. */
+export async function setDoorAccess(ctx: TenantContext, input: z.infer<typeof doorAccessSchema>, meta: RequestMeta, now = new Date()) {
+  assertCan(ctx, "members.edit");
+  if (!biometricAvailable(ctx)) throw new FeatureNotInPlanError(NOT_IN_PLAN);
+  assertWritable(ctx);
+  return inTenant(ctx, async (tx) => {
+    const member = await tx.member.findFirst({ where: { id: input.memberId, deletedAt: null }, select: { id: true, doorAccess: true, doorAccessNote: true } });
+    if (!member) throw new NotFoundError("Member not found.");
+    const note = input.access === "AUTO" ? null : input.note;
+    if (member.doorAccess === input.access && member.doorAccessNote === note) return { changed: false };
+    await tx.member.update({ where: { id: member.id }, data: { doorAccess: input.access, doorAccessNote: note, doorAccessSetAt: now }, select: { id: true } });
+    // Every device applies it at its next call instead of within the usual 2 minutes.
+    await tx.accessDevice.updateMany({ where: { isActive: true }, data: { accessSyncedAt: null } });
+    await recordAudit(
+      tx,
+      ctx,
+      { action: "member.door_access", entityType: "Member", entityId: member.id, changes: { before: { access: member.doorAccess, note: member.doorAccessNote }, after: { access: input.access, note } } },
+      meta
+    );
+    return { changed: true };
+  });
+}
+
+export type MemberDeviceAccess = NonNullable<Awaited<ReturnType<typeof memberDeviceAccess>>>;
+
+/**
+ * The member page's "Fingerprint" card: their device ID, the owner's door override, and for each
+ * active device whether they're on it, blocked, how many fingers, and the latest enrollment.
+ * Null when the gym has no devices.
+ */
+export async function memberDeviceAccess(ctx: TenantContext, memberId: string, now = new Date()) {
   if (!biometricAvailable(ctx) || !hasPermission(ctx, "members.view")) return null;
   return inTenant(ctx, async (tx) => {
-    const devices = await tx.accessDevice.count({ where: { isActive: true } });
-    if (!devices) return null;
-    const member = await tx.member.findUnique({ where: { id: memberId }, select: { memberNumber: true, biometricLinks: { select: { pin: true } } } });
+    const devices = await tx.accessDevice.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, lastSeenAt: true, blockGroup: true } });
+    if (!devices.length) return null;
+    const member = await tx.member.findUnique({ where: { id: memberId }, select: { memberNumber: true, doorAccess: true, doorAccessNote: true, biometricLinks: { select: { pin: true } } } });
     if (!member) return null;
     const link = member.biometricLinks[0]?.pin ?? null;
     const pin = link ?? memberPin(member.memberNumber);
-    const enrolled = await tx.deviceUser.findMany({
-      where: { pin, device: { isActive: true } },
-      orderBy: { device: { name: "asc" } },
-      select: { access: true, needsEnroll: true, lastPunchAt: true, removedAt: true, device: { select: { name: true } } },
+    const ids = devices.map((d) => d.id);
+    const users = await tx.deviceUser.findMany({
+      where: { pin, deviceId: { in: ids } },
+      select: { deviceId: true, access: true, needsEnroll: true, fingerIds: true, lastPunchAt: true, removedAt: true },
     });
-    return { pin, linked: link !== null, enrolled: enrolled.map((e) => ({ device: e.device.name, access: e.access, needsEnroll: e.needsEnroll, lastPunchAt: e.lastPunchAt, removedAt: e.removedAt })) };
+    const enrolls = await tx.deviceCommand.findMany({
+      where: { pin, kind: "ENROLL_FINGER", deviceId: { in: ids }, createdAt: { gte: new Date(now.getTime() - ENROLL_SHOWN_MS) } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, deviceId: true, status: true, returnCode: true, sentAt: true, createdAt: true },
+    });
+    return {
+      pin,
+      linked: link !== null,
+      door: { access: member.doorAccess as DoorOverride, note: member.doorAccessNote },
+      devices: devices.map((d) => {
+        const u = users.find((x) => x.deviceId === d.id);
+        const e = enrolls.find((x) => x.deviceId === d.id);
+        return {
+          deviceId: d.id,
+          name: d.name,
+          ready: isReady(d.lastSeenAt, now),
+          blockMode: d.blockGroup !== null,
+          user: u ? { access: u.access, needsEnroll: u.needsEnroll, fingers: u.fingerIds.length, lastPunchAt: u.lastPunchAt, removedAt: u.removedAt } : null,
+          enrollment: e ? { commandId: e.id, ...enrollNow(e, now) } : null,
+        };
+      }),
+    };
   });
 }
 

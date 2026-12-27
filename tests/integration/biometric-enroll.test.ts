@@ -9,7 +9,7 @@ import * as devicecmdRoute from "@/app/iclock/devicecmd/route";
 import * as getrequestRoute from "@/app/iclock/getrequest/route";
 import { addDays, fromDateString, localDate } from "@/domain/dates";
 import type { DeviceCommandKind } from "@/generated/prisma/client";
-import { approveRemovals, saveDevice } from "@/server/services/biometric/devices";
+import { approveRemovals, enrollmentStatus, memberDeviceAccess, saveDevice, setDoorAccess, startEnrollment } from "@/server/services/biometric/devices";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { createTwoGyms, type World } from "../support/fixtures";
@@ -28,6 +28,7 @@ const u = (x: { id: string; name: string; email: string | null }) => ({ id: x.id
 
 let w: World;
 let ownerA: TenantContext;
+let deskA: TenantContext;
 let deviceA: string;
 let membershipPlanA: string;
 
@@ -102,6 +103,7 @@ beforeAll(async () => {
   const locationA = (await db.location.create({ data: { gymId: w.gymA.id, name: "Main" } })).id;
   membershipPlanA = (await db.membershipPlan.create({ data: { gymId: w.gymA.id, name: "Monthly", type: "MONTHLY", priceMinor: 100, durationDays: 30 } })).id;
   ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
+  deskA = (await resolveTenant(u(w.users.deskA), "gym-a"))!;
   deviceA = (await saveDevice(ownerA, { name: "Main entrance", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).deviceId;
   await db.accessDevice.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
 });
@@ -298,5 +300,112 @@ describe("the blocked group", () => {
     // Blocked by the owner: removed, as this device can't block.
     expect(p).toContain("DATA DELETE USERINFO PIN=24");
     await answer(p);
+  });
+});
+
+describe("enrolling from the member page", () => {
+  /** Answer whatever the device has waiting until nothing is left. */
+  async function drain() {
+    for (let i = 0; i < 5; i++) {
+      const p = await sync();
+      if (p === "OK") return;
+      await answer(p);
+    }
+  }
+  const ready = () => getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { lastSeenAt: new Date() } });
+  let riya: string;
+
+  beforeAll(async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: null } });
+    await drain();
+    riya = await member(70, "Riya", "active");
+  });
+
+  it("front desk enrolls a member: the device gets the user, then the enroll screen, and the card shows it done", async () => {
+    await ready();
+    const started = await startEnrollment(deskA, { memberId: riya, deviceId: deviceA }, meta);
+    expect(started).toMatchObject({ fid: 0, blocked: false });
+    expect((await enrollmentStatus(deskA, { commandId: started.commandId })).state).toBe("sending");
+    const p = await poll();
+    expect(p.text.split("\n")).toEqual([
+      expect.stringMatching(/^C:\d+:DATA UPDATE USERINFO PIN=70\tName=Riya Test\tPri=0\tGrp=1$/),
+      expect.stringMatching(/^C:\d+:ENROLL_FP PIN=70\tFID=0\tRETRY=3\tOVERWRITE=0$/),
+    ]);
+    const waiting = await enrollmentStatus(deskA, { commandId: started.commandId });
+    expect(waiting.state).toBe("waiting");
+    expect(waiting.secondsLeft).toBeGreaterThan(50);
+    await answer(p.text);
+    expect((await enrollmentStatus(deskA, { commandId: started.commandId })).state).toBe("done");
+    const card = await memberDeviceAccess(deskA, riya);
+    expect(card?.devices[0]).toMatchObject({ name: "Main entrance", ready: true, blockMode: false, user: { access: "ACTIVE", fingers: 1, needsEnroll: false }, enrollment: { state: "done" } });
+    expect(await getOwnerDb().auditLog.count({ where: { gymId: w.gymA.id, action: "device.enroll_start", entityId: riya } })).toBe(1);
+  });
+
+  it("a second finger uses the next slot and doesn't add the user again", async () => {
+    await ready();
+    expect((await startEnrollment(deskA, { memberId: riya, deviceId: deviceA }, meta)).fid).toBe(1);
+    const p = await poll();
+    expect(p.text).toMatch(/^C:\d+:ENROLL_FP PIN=70\tFID=1\tRETRY=3\tOVERWRITE=0$/);
+    await answer(p.text);
+    expect((await memberDeviceAccess(deskA, riya))?.devices[0].user?.fingers).toBe(2);
+  });
+
+  it("refuses while the device is busy or offline, and for trial visitors and deleted members", async () => {
+    const db = getOwnerDb();
+    await ready();
+    const other = await member(71, "Busy", "active");
+    const first = await startEnrollment(deskA, { memberId: other, deviceId: deviceA }, meta);
+    await expect(startEnrollment(deskA, { memberId: riya, deviceId: deviceA }, meta)).rejects.toThrow(/busy with another enrollment/);
+    // Pressing again for the same member while it's waiting returns the same request.
+    expect((await startEnrollment(deskA, { memberId: other, deviceId: deviceA }, meta)).commandId).toBe(first.commandId);
+    await answer((await poll()).text, 6);
+    expect((await enrollmentStatus(deskA, { commandId: first.commandId })).state).toBe("not_finished");
+
+    await db.accessDevice.update({ where: { id: deviceA }, data: { lastSeenAt: new Date(Date.now() - 5 * 60_000) } });
+    await expect(startEnrollment(deskA, { memberId: riya, deviceId: deviceA }, meta)).rejects.toThrow(/looks offline/);
+    await ready();
+
+    const trial = await member(73, "Trial", "none");
+    await db.member.update({ where: { id: trial }, data: { prospect: true } });
+    await expect(startEnrollment(deskA, { memberId: trial, deviceId: deviceA }, meta)).rejects.toThrow(/Make them a member/);
+    const gone = await member(74, "Gone", "active");
+    await db.member.update({ where: { id: gone }, data: { deletedAt: new Date() } });
+    await expect(startEnrollment(deskA, { memberId: gone, deviceId: deviceA }, meta)).rejects.toThrow(/not found/i);
+  });
+
+  it("a device that removes refuses an expired member; one with a blocked group adds them into it", async () => {
+    await ready();
+    const exp = await member(72, "Exp", "expired");
+    await expect(startEnrollment(deskA, { memberId: exp, deviceId: deviceA }, meta)).rejects.toThrow(/Renew their membership first/);
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 100 } });
+    expect(await startEnrollment(deskA, { memberId: exp, deviceId: deviceA }, meta)).toMatchObject({ blocked: true, fid: 0 });
+    const p = await poll();
+    expect(p.text).toContain("DATA UPDATE USERINFO PIN=72\tName=Exp Test\tPri=0\tGrp=100");
+    await answer(p.text);
+    expect(await deviceUser("72")).toMatchObject({ access: "BLOCKED", fingerIds: [0] });
+    await drain();
+  });
+
+  it("trainers can't enroll, and front desk can't change door access", async () => {
+    const db = getOwnerDb();
+    const user = await db.user.create({ data: { email: "coach.a@test.example", name: "Coach A", passwordHash: "$argon2id$placeholder" } });
+    await db.staffMember.create({ data: { gymId: w.gymA.id, userId: user.id, role: "TRAINER" } });
+    const coach = (await resolveTenant(u({ ...user, email: user.email }), "gym-a"))!;
+    await expect(startEnrollment(coach, { memberId: riya, deviceId: deviceA }, meta)).rejects.toThrow(/permission/);
+    await expect(setDoorAccess(deskA, { memberId: riya, access: "BLOCKED", note: null }, meta)).rejects.toThrow(/permission/);
+  });
+
+  it("an owner's door override is saved, audited and applied at the next poll", async () => {
+    expect(await setDoorAccess(ownerA, { memberId: riya, access: "BLOCKED", note: "Dues pending" }, meta)).toEqual({ changed: true });
+    expect(await setDoorAccess(ownerA, { memberId: riya, access: "BLOCKED", note: "Dues pending" }, meta)).toEqual({ changed: false });
+    expect(await getOwnerDb().auditLog.count({ where: { gymId: w.gymA.id, action: "member.door_access", entityId: riya } })).toBe(1);
+    expect((await memberDeviceAccess(ownerA, riya))?.door).toEqual({ access: "BLOCKED", note: "Dues pending" });
+    const p = await poll();
+    expect(p.text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=70\tName=Riya Test\tPri=0\tGrp=100$/);
+    await answer(p.text);
+
+    await setDoorAccess(ownerA, { memberId: riya, access: "AUTO", note: "ignored" }, meta);
+    expect((await memberDeviceAccess(ownerA, riya))?.door).toEqual({ access: "AUTO", note: null });
+    expect((await poll()).text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=70\tName=Riya Test\tPri=0\tGrp=1$/);
   });
 });

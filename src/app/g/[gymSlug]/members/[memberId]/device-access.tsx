@@ -16,7 +16,8 @@ const STATE = {
 } as const;
 
 /** "Device ID" on the member page: the number to enroll them under, and where they're enrolled. */
-export function DeviceAccess({ access, timeZone }: { access: Access; timeZone: string }) {
+export function DeviceAccess({ access: card, timeZone }: { access: Access; timeZone: string }) {
+  const access = { ...card, enrolled: card.devices.flatMap((d) => (d.user ? [{ device: d.name, ...d.user }] : [])) };
   return (
     <div className="grid gap-1">
       <dt className="flex items-center gap-1 text-xs text-muted-foreground">

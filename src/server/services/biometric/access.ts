@@ -33,7 +33,7 @@ export async function queueCommand(tx: Tx, gymId: string, deviceId: string, cmd:
 }
 
 /** The day the member's access ended, for the grace period; null when it ended outright (cancelled). */
-function endedOn(records: MembershipRecord[]): DateString | null {
+export function endedOn(records: MembershipRecord[]): DateString | null {
   const last = [...records].sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
   if (!last || last.status === "CANCELLED" || last.status === "EXPIRED") return null;
   return last.endDate;

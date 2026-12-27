@@ -229,10 +229,10 @@ describe("removing expired members from the door", () => {
     const p = await poll();
     expect(p.text).toMatch(/^C:\d+:DATA DELETE USERINFO PIN=2$/);
     let access = await memberDeviceAccess(ownerA, ed);
-    expect(access?.enrolled[0].access).toBe("REMOVING");
+    expect(access?.devices[0].user?.access).toBe("REMOVING");
     await answer(p.text);
     access = await memberDeviceAccess(ownerA, ed);
-    expect(access).toMatchObject({ pin: "2", linked: false, enrolled: [{ device: "Main entrance", access: "REMOVED" }] });
+    expect(access).toMatchObject({ pin: "2", linked: false, devices: [{ name: "Main entrance", user: { access: "REMOVED" } }] });
     expect((await poll()).text).toBe("OK"); // nothing more to do (within the sync interval)
 
     // Renewal: added back, and flagged to enroll again.
@@ -242,10 +242,10 @@ describe("removing expired members from the door", () => {
     const back = await poll();
     expect(back.text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=2\tName=Ed Test\tPri=0\tGrp=1$/);
     await answer(back.text);
-    expect((await memberDeviceAccess(ownerA, ed))?.enrolled[0]).toMatchObject({ access: "ACTIVE", needsEnroll: true });
+    expect((await memberDeviceAccess(ownerA, ed))?.devices[0].user).toMatchObject({ access: "ACTIVE", needsEnroll: true });
     // Their first punch afterwards proves they enrolled again.
     await upload("ATTLOG", `2\t${local(minutesAgo(0))}\t0\t1`);
-    expect((await memberDeviceAccess(ownerA, ed))?.enrolled[0].needsEnroll).toBe(false);
+    expect((await memberDeviceAccess(ownerA, ed))?.devices[0].user?.needsEnroll).toBe(false);
   });
 
   it("a refused removal is retried only after a day", async () => {
@@ -254,7 +254,7 @@ describe("removing expired members from the door", () => {
     const p = await poll();
     expect(p.text).toContain("DATA DELETE USERINFO PIN=3");
     await answer(p.text, -1004);
-    expect((await memberDeviceAccess(ownerA, id))?.enrolled[0].access).toBe("ACTIVE");
+    expect((await memberDeviceAccess(ownerA, id))?.devices[0].user?.access).toBe("ACTIVE");
     await forceSync();
     expect((await poll()).text).toBe("OK");
   });
@@ -293,7 +293,7 @@ describe("removing expired members from the door", () => {
     await db.deviceCommand.updateMany({ where: { deviceId: deviceA, pin: "4" }, data: { sentAt: new Date(Date.now() - 11 * 60_000) } });
     expect((await poll()).text).toBe("OK");
     expect((await db.deviceCommand.findFirstOrThrow({ where: { deviceId: deviceA, pin: "4" } })).status).toBe("FAILED");
-    expect((await memberDeviceAccess(ownerA, id))?.enrolled[0].access).toBe("ACTIVE");
+    expect((await memberDeviceAccess(ownerA, id))?.devices[0].user?.access).toBe("ACTIVE");
   });
 });
 
