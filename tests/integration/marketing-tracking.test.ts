@@ -62,7 +62,7 @@ beforeAll(async () => {
   await db().membership.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: monthlyId, startDate: fromDateString(addDays(today(), -5)), endDate: fromDateString(addDays(today(), 25)), priceMinor: 200000 } });
   owner = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
   desk = (await resolveTenant(u(w.users.deskA), "gym-a"))!;
-  await saveDevice(owner, { name: "Door", serialNumber: SERIAL, locationId, allowedIp: null, removeExpired: false, removeGraceDays: 0 }, meta);
+  await saveDevice(owner, { name: "Door", serialNumber: SERIAL, locationId, allowedIp: null, removeExpired: false, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta);
   await db().accessDevice.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
 });
 

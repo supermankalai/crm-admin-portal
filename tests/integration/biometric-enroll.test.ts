@@ -1,0 +1,176 @@
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as cdataAspx from "@/app/iclock/cdata.aspx/route";
+import * as devicecmdAspx from "@/app/iclock/devicecmd.aspx/route";
+import * as getrequestAspx from "@/app/iclock/getrequest.aspx/route";
+import * as cdataRoute from "@/app/iclock/cdata/route";
+import * as devicecmdRoute from "@/app/iclock/devicecmd/route";
+import * as getrequestRoute from "@/app/iclock/getrequest/route";
+import type { DeviceCommandKind } from "@/generated/prisma/client";
+import { saveDevice } from "@/server/services/biometric/devices";
+import { resolveTenant } from "@/server/tenant/resolve";
+import type { TenantContext } from "@/server/tenant/types";
+import { createTwoGyms, type World } from "../support/fixtures";
+import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
+
+/**
+ * Biometric part 1b: enrolling from the app, blocked device groups, the daily user check
+ * (docs/superpowers/specs/2026-12-27-biometric-enroll-block-design.md). The device is driven
+ * through the real /iclock routes, as in biometric.test.ts.
+ */
+
+const meta = { ip: "127.0.0.1", userAgent: "vitest" };
+const TZ = "Asia/Kolkata";
+const SERIAL = "JJA1260500543";
+const u = (x: { id: string; name: string; email: string | null }) => ({ id: x.id, name: x.name, email: x.email ?? "", isSuperAdmin: false });
+
+let w: World;
+let ownerA: TenantContext;
+let deviceA: string;
+
+function req(path: string, init: { method?: string; body?: string } = {}) {
+  return new NextRequest(`http://localhost${path}`, { method: init.method ?? "GET", body: init.body, headers: { "x-forwarded-for": "203.0.113.7" } });
+}
+/** The F22 calls the .aspx paths; most firmware calls the plain ones. Both are served. */
+let aspx = false;
+async function hello() {
+  const r = await (aspx ? cdataAspx : cdataRoute).GET(req(`/iclock/cdata${aspx ? ".aspx" : ""}?SN=${SERIAL}&options=all&pushver=2.4.1`));
+  return { status: r.status, text: await r.text() };
+}
+async function upload(table: string, body: string) {
+  const r = await (aspx ? cdataAspx : cdataRoute).POST(req(`/iclock/cdata${aspx ? ".aspx" : ""}?SN=${SERIAL}&table=${table}`, { method: "POST", body }));
+  return { status: r.status, text: await r.text() };
+}
+async function poll() {
+  const r = await (aspx ? getrequestAspx : getrequestRoute).GET(req(`/iclock/getrequest${aspx ? ".aspx" : ""}?SN=${SERIAL}&INFO=Ver%208.0.4.3,854,359,15288,192.168.31.100`));
+  return { status: r.status, text: await r.text() };
+}
+async function results(body: string) {
+  const r = await (aspx ? devicecmdAspx : devicecmdRoute).POST(req(`/iclock/devicecmd${aspx ? ".aspx" : ""}?SN=${SERIAL}`, { method: "POST", body }));
+  return { status: r.status, text: await r.text() };
+}
+/** Answer every command in a poll reply with the given return code. */
+async function answer(reply: string, code = 0) {
+  const seqs = [...reply.matchAll(/^C:(\d+):/gm)].map((m) => m[1]);
+  if (seqs.length) await results(seqs.map((s) => `ID=${s}&Return=${code}&CMD=DATA`).join("\n"));
+  return seqs.length;
+}
+const device = () => getOwnerDb().accessDevice.findUniqueOrThrow({ where: { id: deviceA } });
+const deviceUser = (pin: string) => getOwnerDb().deviceUser.findUnique({ where: { deviceId_pin: { deviceId: deviceA, pin } } });
+
+/** Queue a command the way the app does (next sequence number), as the database owner. */
+async function queue(kind: DeviceCommandKind, data: { pin?: string; name?: string; grp?: number; fid?: number; status?: "QUEUED" | "SENT"; createdAt?: Date; sentAt?: Date; attempts?: number } = {}) {
+  const db = getOwnerDb();
+  const { nextCommandSeq } = await db.accessDevice.update({ where: { id: deviceA }, data: { nextCommandSeq: { increment: 1 } } });
+  return db.deviceCommand.create({ data: { gymId: w.gymA.id, deviceId: deviceA, seq: nextCommandSeq - 1, kind, ...data } });
+}
+
+beforeAll(async () => {
+  await truncateAll();
+  w = await createTwoGyms();
+  const db = getOwnerDb();
+  const plan = await db.platformPlan.update({ where: { code: "TEST" }, data: { maxMembers: 500, maxLocations: 3 } });
+  await db.gym.update({ where: { id: w.gymA.id }, data: { status: "ACTIVE", timezone: TZ } });
+  await db.gymSubscription.create({ data: { gymId: w.gymA.id, planId: plan.id, status: "ACTIVE", currentPeriodStart: new Date(Date.now() - 86_400_000), currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000) } });
+  const locationA = (await db.location.create({ data: { gymId: w.gymA.id, name: "Main" } })).id;
+  ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
+  deviceA = (await saveDevice(ownerA, { name: "Main entrance", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).deviceId;
+  await db.accessDevice.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
+});
+
+afterAll(disconnectAll);
+
+describe("the device side", () => {
+  // Door syncing is covered below; here the device only reports, so nobody is moved.
+  beforeAll(() => getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { removeExpired: false } }));
+  afterAll(() => getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { removeExpired: true } }));
+
+  it("/iclock/cdata.aspx, getrequest.aspx and devicecmd.aspx work like the plain paths", async () => {
+    aspx = true;
+    try {
+      const h = await hello();
+      expect(h.status).toBe(200);
+      expect(h.text).toContain(`GET OPTION FROM: ${SERIAL}`);
+      const p = await poll();
+      expect(p.text).toMatch(/^C:1:DATA QUERY USERINFO$/);
+      expect(await answer(p.text)).toBe(1);
+      expect((await getOwnerDb().deviceCommand.findFirstOrThrow({ where: { deviceId: deviceA, seq: 1 } })).status).toBe("DONE");
+      expect((await upload("OPERLOG", "OPLOG 4\t1\t2026-12-27 16:53:00\t0\t0\t0\t0")).text).toBe("OK");
+    } finally {
+      aspx = false;
+    }
+  });
+
+  it("user lines record group, admin flag and when they were seen, and nothing of the fingerprint", async () => {
+    const r = await upload("OPERLOG", ["USER PIN=1\tName=Alice A\tPri=0\tGrp=1", "USER PIN=9\tName=Boss\tPri=14\tGrp=1", "FP PIN=1\tFID=2\tSize=1816\tValid=1\tTMP=SECRETTEMPLATE"].join("\n"));
+    expect(r.text).toBe("OK");
+    expect(await deviceUser("1")).toMatchObject({ grp: 1, fingerIds: [2], isAdmin: false, access: "ACTIVE" });
+    expect((await deviceUser("1"))?.seenAt).not.toBeNull();
+    expect(await deviceUser("9")).toMatchObject({ isAdmin: true, grp: 1 });
+    const all = await getOwnerDb().deviceUser.findMany({ where: { deviceId: deviceA } });
+    expect(JSON.stringify(all)).not.toContain("SECRET");
+  });
+
+  it("a user listed in the blocked group is BLOCKED; listed outside it again, ACTIVE", async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 100 } });
+    await upload("OPERLOG", "USER PIN=1\tName=Alice A\tPri=0\tGrp=100");
+    expect(await deviceUser("1")).toMatchObject({ access: "BLOCKED", grp: 100 });
+    await upload("OPERLOG", "USER PIN=1\tName=Alice A\tPri=0\tGrp=1");
+    expect(await deviceUser("1")).toMatchObject({ access: "ACTIVE", grp: 1 });
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: null } });
+  });
+
+  it("a full user query marks users it didn't list as gone, but not ones added after it was sent", async () => {
+    const db = getOwnerDb();
+    await db.deviceUser.create({ data: { gymId: w.gymA.id, deviceId: deviceA, pin: "50", name: "Gone", fingerIds: [0], seenAt: new Date(Date.now() - 3_600_000) } });
+    await queue("QUERY_USERS");
+    const p = await poll();
+    expect(p.text).toMatch(/DATA QUERY USERINFO/);
+    const sent = await db.deviceCommand.findFirstOrThrow({ where: { deviceId: deviceA, kind: "QUERY_USERS", status: "SENT" } });
+    // Added to the device after the query went out (an enrollment), so not in its answer.
+    await db.deviceUser.create({ data: { gymId: w.gymA.id, deviceId: deviceA, pin: "51", name: "New", createdAt: new Date(sent.sentAt!.getTime() + 1000) } });
+    await upload("OPERLOG", "USER PIN=1\tName=Alice A\tPri=0\tGrp=1\nUSER PIN=9\tName=Boss\tPri=14\tGrp=1");
+    await answer(p.text);
+    expect(await deviceUser("50")).toMatchObject({ access: "REMOVED", fingerIds: [] });
+    expect((await deviceUser("50"))?.removedAt).not.toBeNull();
+    expect(await deviceUser("51")).toMatchObject({ access: "ACTIVE" });
+    expect(await deviceUser("1")).toMatchObject({ access: "ACTIVE", fingerIds: [2] });
+  });
+
+  it("asks for the user list again once a day", async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { usersQueriedAt: new Date(Date.now() - 49 * 3_600_000) } });
+    const p = await poll();
+    expect(p.text).toMatch(/DATA QUERY USERINFO/);
+    expect((await device()).usersQueriedAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    await answer(p.text, -1002); // refused: nothing is marked gone
+    expect((await poll()).text).toBe("OK");
+    expect(await deviceUser("1")).toMatchObject({ access: "ACTIVE" });
+  });
+
+  it("an enroll result 0 records the finger; 6 records not finished", async () => {
+    await queue("ADD_USER", { pin: "60", name: "Enroll Me", grp: 1 });
+    await queue("ENROLL_FINGER", { pin: "60", fid: 0 });
+    const p = await poll();
+    expect(p.text.split("\n")).toEqual([expect.stringMatching(/^C:\d+:DATA UPDATE USERINFO PIN=60\tName=Enroll Me\tPri=0\tGrp=1$/), expect.stringMatching(/^C:\d+:ENROLL_FP PIN=60\tFID=0\tRETRY=3\tOVERWRITE=0$/)]);
+    await answer(p.text);
+    expect(await deviceUser("60")).toMatchObject({ access: "ACTIVE", fingerIds: [0], needsEnroll: false, grp: 1 });
+
+    const second = await queue("ENROLL_FINGER", { pin: "60", fid: 1 });
+    const p2 = await poll();
+    expect(p2.text).toContain("ENROLL_FP PIN=60\tFID=1");
+    await answer(p2.text, 6);
+    expect(await getOwnerDb().deviceCommand.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({ status: "FAILED", returnCode: 6 });
+    expect((await deviceUser("60"))?.fingerIds).toEqual([0]);
+  });
+
+  it("drops an enroll request the device didn't pick up in 2 minutes, and never resends one it didn't answer", async () => {
+    const stale = await queue("ENROLL_FINGER", { pin: "60", fid: 2, createdAt: new Date(Date.now() - 3 * 60_000) });
+    const unanswered = await queue("ENROLL_FINGER", { pin: "61", fid: 0, status: "SENT", sentAt: new Date(Date.now() - 4 * 60_000), attempts: 1 });
+    const p = await poll();
+    expect(p.text).not.toContain("ENROLL_FP");
+    const db = getOwnerDb();
+    expect(await db.deviceCommand.findUniqueOrThrow({ where: { id: stale.id } })).toMatchObject({ status: "FAILED", returnCode: null, sentAt: null });
+    expect(await db.deviceCommand.findUniqueOrThrow({ where: { id: unanswered.id } })).toMatchObject({ status: "FAILED", returnCode: null, attempts: 1 });
+  });
+});
+

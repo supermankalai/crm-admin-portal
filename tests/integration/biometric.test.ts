@@ -94,8 +94,8 @@ beforeAll(async () => {
   ownerA = (await resolveTenant(u(w.users.ownerA), "gym-a"))!;
   ownerB = (await resolveTenant(u(w.users.ownerB), "gym-b"))!;
   // Registered 2 days ago, so the punches below aren't "before setup".
-  deviceA = (await saveDevice(ownerA, { name: "Main entrance", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0 }, meta)).deviceId;
-  await saveDevice(ownerB, { name: "B door", serialNumber: SERIAL_B, locationId: locationB, allowedIp: null, removeExpired: true, removeGraceDays: 0 }, meta);
+  deviceA = (await saveDevice(ownerA, { name: "Main entrance", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).deviceId;
+  await saveDevice(ownerB, { name: "B door", serialNumber: SERIAL_B, locationId: locationB, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta);
   await db.accessDevice.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
 });
 
@@ -108,9 +108,9 @@ describe("connecting", () => {
   });
 
   it("serial numbers are unique across gyms", async () => {
-    await expect(saveDevice(ownerB, { name: "Copy", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0 }, meta)).rejects.toThrow(/location|already registered/i);
+    await expect(saveDevice(ownerB, { name: "Copy", serialNumber: SERIAL, locationId: locationA, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).rejects.toThrow(/location|already registered/i);
     const locationB = (await getOwnerDb().location.findFirstOrThrow({ where: { gymId: w.gymB.id } })).id;
-    await expect(saveDevice(ownerB, { name: "Copy", serialNumber: SERIAL, locationId: locationB, allowedIp: null, removeExpired: true, removeGraceDays: 0 }, meta)).rejects.toThrow(/already registered/);
+    await expect(saveDevice(ownerB, { name: "Copy", serialNumber: SERIAL, locationId: locationB, allowedIp: null, removeExpired: true, removeGraceDays: 0, blockGroup: null, allowGroup: 1 }, meta)).rejects.toThrow(/already registered/);
   });
 
   it("replies with options and asks for the user list once", async () => {
@@ -240,7 +240,7 @@ describe("removing expired members from the door", () => {
     await getOwnerDb().membership.create({ data: { gymId: w.gymA.id, memberId: ed, planId: membershipPlanA, startDate: fromDateString(today), endDate: fromDateString(addDays(today, 30)), priceMinor: 100 } });
     await forceSync();
     const back = await poll();
-    expect(back.text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=2\tName=Ed Test\tPri=0$/);
+    expect(back.text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=2\tName=Ed Test\tPri=0\tGrp=1$/);
     await answer(back.text);
     expect((await memberDeviceAccess(ownerA, ed))?.enrolled[0]).toMatchObject({ access: "ACTIVE", needsEnroll: true });
     // Their first punch afterwards proves they enrolled again.

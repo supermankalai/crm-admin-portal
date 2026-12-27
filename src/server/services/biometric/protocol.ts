@@ -6,11 +6,15 @@ import {
   COMMAND_RESEND_AFTER_MS,
   commandLine,
   COMMANDS_PER_POLL,
+  dailyUserQueryDue,
+  ENROLL_ANSWER_MS,
+  ENROLL_PICKUP_MS,
   FUTURE_TOLERANCE_MS,
   normalizeSerial,
   optionsReply,
   parseAttlog,
   parseCommandResults,
+  parseFingerLines,
   parseUserLines,
   punchInstant,
 } from "@/domain/biometric";
@@ -101,7 +105,7 @@ export async function deviceUpload(call: DeviceCall & { table: string | null; st
         await recordPunches(tx, d, call.body, now);
         if (stamp) await tx.accessDevice.update({ where: { id: d.id }, data: { attlogStamp: stamp }, select: { id: true } });
       } else if (table === "OPERLOG" || table === "USERINFO" || table === "USER") {
-        await recordUsers(tx, d, call.body);
+        await recordUsers(tx, d, call.body, now);
         if (stamp && table === "OPERLOG") await tx.accessDevice.update({ where: { id: d.id }, data: { operlogStamp: stamp }, select: { id: true } });
       }
       // Anything else (photos, templates, options) is acknowledged and dropped.
@@ -173,16 +177,38 @@ async function recordPunches(tx: Tx, d: Admitted, body: string, now: Date) {
   }
 }
 
-async function recordUsers(tx: Tx, d: Admitted, body: string) {
+/**
+ * Users the device listed (its user list, or a user changed on it): name, group, admin flag, when
+ * seen, and the finger slots from FP lines (PIN and FID only). A user moved between groups by hand
+ * on the device takes the state the group says; the next sync then decides again.
+ */
+async function recordUsers(tx: Tx, d: Admitted, body: string, now: Date) {
+  const { blockGroup } = await tx.accessDevice.findUniqueOrThrow({ where: { id: d.id }, select: { blockGroup: true } });
   for (const u of parseUserLines(body).users) {
-    await tx.deviceUser.upsert({
-      where: { deviceId_pin: { deviceId: d.id, pin: u.pin } },
-      create: { gymId: d.gymId, deviceId: d.id, pin: u.pin, name: u.name },
-      update: { name: u.name },
-      select: { id: true },
-    });
-    // Someone added back on the device by hand is on it again (the next sync decides if they stay).
-    await tx.deviceUser.updateMany({ where: { gymId: d.gymId, deviceId: d.id, pin: u.pin, access: "REMOVED" }, data: { access: "ACTIVE", removedAt: null } });
+    const where = { deviceId_pin: { deviceId: d.id, pin: u.pin } };
+    const existing = await tx.deviceUser.findUnique({ where, select: { access: true } });
+    const inBlocked = u.grp === null ? null : blockGroup !== null && u.grp === blockGroup;
+    const listed = { name: u.name, isAdmin: u.isAdmin, seenAt: now, ...(u.grp !== null ? { grp: u.grp } : {}) };
+    if (!existing) {
+      await tx.deviceUser.create({ data: { gymId: d.gymId, deviceId: d.id, pin: u.pin, ...listed, access: inBlocked ? "BLOCKED" : "ACTIVE" }, select: { id: true } });
+      continue;
+    }
+    let access = existing.access;
+    const wasRemoved = access === "REMOVED";
+    // Someone added back on the device by hand is on it again.
+    if (wasRemoved) access = inBlocked ? "BLOCKED" : "ACTIVE";
+    else if (access === "BLOCKED" && inBlocked === false) access = "ACTIVE";
+    else if (access === "ACTIVE" && inBlocked === true) access = "BLOCKED";
+    await tx.deviceUser.update({ where, data: { ...listed, access, ...(wasRemoved ? { removedAt: null } : {}) }, select: { id: true } });
+  }
+  for (const f of parseFingerLines(body)) {
+    const where = { deviceId_pin: { deviceId: d.id, pin: f.pin } };
+    const user = await tx.deviceUser.findUnique({ where, select: { fingerIds: true } });
+    if (!user) {
+      await tx.deviceUser.create({ data: { gymId: d.gymId, deviceId: d.id, pin: f.pin, fingerIds: [f.fid], seenAt: now }, select: { id: true } });
+    } else if (!user.fingerIds.includes(f.fid)) {
+      await tx.deviceUser.update({ where, data: { fingerIds: [...user.fingerIds, f.fid].sort((a, b) => a - b) }, select: { id: true } });
+    }
   }
 }
 
@@ -199,25 +225,55 @@ export async function devicePoll(call: DeviceCall & { info: string | null }, now
       const device = await tx.accessDevice.update({
         where: { id: d.id },
         data: { lastSeenAt: now, lastIp: call.ip, ...deviceInfo(call.info) },
-        select: { accessSyncedAt: true, removeExpired: true, removeGraceDays: true, removalApprovedAt: true, removalHeldAt: true },
+        select: { accessSyncedAt: true, removeExpired: true, removeGraceDays: true, removalApprovedAt: true, removalHeldAt: true, blockGroup: true, allowGroup: true, usersQueriedAt: true },
       });
+      const { usersQueriedAt, ...syncSettings } = device;
       if (!device.accessSyncedAt || now.getTime() - device.accessSyncedAt.getTime() >= ACCESS_SYNC_INTERVAL_MS) {
-        await syncDeviceAccess(tx, d.gymId, { id: d.id, timezone: d.timezone, ...device }, now);
+        await syncDeviceAccess(tx, d.gymId, { id: d.id, timezone: d.timezone, ...syncSettings }, now);
       }
+
+      // Once a day the device lists its users again, so changes made on it by hand are seen.
+      if (dailyUserQueryDue(usersQueriedAt, now, d.timezone)) {
+        const waiting = await tx.deviceCommand.count({ where: { gymId: d.gymId, deviceId: d.id, kind: "QUERY_USERS", status: { in: ["QUEUED", "SENT"] } } });
+        if (!waiting) await queueCommand(tx, d.gymId, d.id, { kind: "QUERY_USERS" });
+        await tx.accessDevice.update({ where: { id: d.id }, data: { usersQueriedAt: now }, select: { id: true } });
+      }
+
+      // An enroll screen must never open long after someone asked for it: requests the device
+      // didn't pick up in time, or took and never answered, are dropped and never sent again.
+      await tx.deviceCommand.updateMany({
+        where: {
+          gymId: d.gymId,
+          deviceId: d.id,
+          kind: "ENROLL_FINGER",
+          OR: [
+            { status: "QUEUED", createdAt: { lt: new Date(now.getTime() - ENROLL_PICKUP_MS) } },
+            { status: "SENT", sentAt: { lt: new Date(now.getTime() - ENROLL_ANSWER_MS) } },
+          ],
+        },
+        data: { status: "FAILED", doneAt: now },
+      });
 
       // Commands sent three times without an answer are given up.
       const resendBefore = new Date(now.getTime() - COMMAND_RESEND_AFTER_MS);
-      const abandoned = await tx.deviceCommand.findMany({ where: { gymId: d.gymId, deviceId: d.id, status: "SENT", sentAt: { lt: resendBefore }, attempts: { gte: COMMAND_MAX_ATTEMPTS } }, select: { id: true, kind: true, pin: true } });
+      const abandoned = await tx.deviceCommand.findMany({
+        where: { gymId: d.gymId, deviceId: d.id, status: "SENT", sentAt: { lt: resendBefore }, attempts: { gte: COMMAND_MAX_ATTEMPTS } },
+        select: { id: true, kind: true, pin: true, grp: true, fid: true, sentAt: true },
+      });
       for (const c of abandoned) {
         await tx.deviceCommand.update({ where: { id: c.id }, data: { status: "FAILED", doneAt: now }, select: { id: true } });
         await applyCommandOutcome(tx, d.gymId, d.id, c, false, now);
       }
 
       const due = await tx.deviceCommand.findMany({
-        where: { gymId: d.gymId, deviceId: d.id, OR: [{ status: "QUEUED" }, { status: "SENT", sentAt: { lt: resendBefore }, attempts: { lt: COMMAND_MAX_ATTEMPTS } }] },
+        where: {
+          gymId: d.gymId,
+          deviceId: d.id,
+          OR: [{ status: "QUEUED" }, { status: "SENT", kind: { not: "ENROLL_FINGER" }, sentAt: { lt: resendBefore }, attempts: { lt: COMMAND_MAX_ATTEMPTS } }],
+        },
         orderBy: { seq: "asc" },
         take: COMMANDS_PER_POLL,
-        select: { id: true, seq: true, kind: true, pin: true, name: true },
+        select: { id: true, seq: true, kind: true, pin: true, name: true, grp: true, fid: true },
       });
       if (due.length === 0) return "OK";
       await tx.deviceCommand.updateMany({ where: { id: { in: due.map((c) => c.id) } }, data: { status: "SENT", sentAt: now, attempts: { increment: 1 } } });
@@ -234,7 +290,10 @@ export async function deviceResults(call: DeviceCall & { body: string }, now = n
   return asDevice(d, async (tx) => {
     await tx.accessDevice.update({ where: { id: d.id }, data: { lastSeenAt: now, lastIp: call.ip }, select: { id: true } });
     for (const r of parseCommandResults(call.body)) {
-      const cmd = await tx.deviceCommand.findUnique({ where: { deviceId_seq: { deviceId: d.id, seq: r.seq } }, select: { id: true, gymId: true, status: true, kind: true, pin: true } });
+      const cmd = await tx.deviceCommand.findUnique({
+        where: { deviceId_seq: { deviceId: d.id, seq: r.seq } },
+        select: { id: true, gymId: true, status: true, kind: true, pin: true, grp: true, fid: true, sentAt: true },
+      });
       if (!cmd || cmd.gymId !== d.gymId || cmd.status === "DONE" || cmd.status === "FAILED") continue;
       const ok = r.returnCode === 0;
       await tx.deviceCommand.update({ where: { id: cmd.id }, data: { status: ok ? "DONE" : "FAILED", returnCode: r.returnCode, doneAt: now }, select: { id: true } });

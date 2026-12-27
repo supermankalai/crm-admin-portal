@@ -10,6 +10,9 @@ const STATE = {
   REMOVING: { label: "Being removed", variant: "warning" },
   REMOVED: { label: "Removed", variant: "danger" },
   RESTORING: { label: "Being added back", variant: "info" },
+  BLOCKING: { label: "Being blocked", variant: "warning" },
+  BLOCKED: { label: "Blocked", variant: "danger" },
+  UNBLOCKING: { label: "Being unblocked", variant: "info" },
 } as const;
 
 /** "Device ID" on the member page: the number to enroll them under, and where they're enrolled. */
