@@ -3,6 +3,7 @@ import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
 import { FeatureCards } from "@/components/auth/feature-cards";
 import { GymScene } from "@/components/auth/gym-scene";
+import { PublicNav } from "@/components/public/public-nav";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -53,35 +54,41 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      <section className="relative flex flex-col items-center justify-center p-6">
-        <Card className="w-full max-w-sm animate-rise-in">
-          <CardHeader>
-            <div className="mb-2 flex items-center gap-2 font-semibold lg:hidden">
-              <BrandMark /> GymPilot
-            </div>
-            <CardTitle>
-              <h1 className="type-title">Sign in</h1>
-            </CardTitle>
-            <CardDescription>Use your staff or platform account.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {noticeText && (
-              <p role="status" className="mb-4 rounded-[14px] bg-primary/[0.06] px-3.5 py-2.5 text-sm">
-                {noticeText}
+      <section className="relative flex min-h-svh flex-col p-4 sm:p-6 lg:min-h-0">
+        {/* For first-time visitors: what GymPilot is, help, and a demo. */}
+        <PublicNav current="signin" brand="small-screens" className="animate-rise-in" />
+        <div className="flex flex-1 flex-col items-center justify-center py-6">
+          <Card className="w-full max-w-sm animate-rise-in">
+            <CardHeader>
+              <CardTitle>
+                <h1 className="type-title">Sign in</h1>
+              </CardTitle>
+              <CardDescription>Use your staff or platform account.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {noticeText && (
+                <p role="status" className="mb-4 rounded-[14px] bg-primary/[0.06] px-3.5 py-2.5 text-sm">
+                  {noticeText}
+                </p>
+              )}
+              <LoginForm callbackUrl={safeRedirectPath(callbackUrl, "/")} />
+              <p className="mt-4 text-center text-sm text-muted-foreground">
+                New to GymPilot?{" "}
+                <Link href="/signup" className="font-medium whitespace-nowrap text-foreground underline underline-offset-4">
+                  Request a free trial
+                </Link>{" "}
+                or{" "}
+                <Link href="/demo" className="font-medium whitespace-nowrap text-foreground underline underline-offset-4">
+                  book a demo
+                </Link>
+                .
               </p>
-            )}
-            <LoginForm callbackUrl={safeRedirectPath(callbackUrl, "/")} />
-            <p className="mt-4 text-center text-sm text-muted-foreground">
-              New to GymPilot?{" "}
-              <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
-                Request a free trial
-              </Link>
-            </p>
-          </CardContent>
-        </Card>
-        <div className="mt-6 flex flex-col items-center gap-2 text-muted-foreground lg:hidden">
-          <LegalLinks className="justify-center" />
-          <PoweredBy />
+            </CardContent>
+          </Card>
+          <div className="mt-6 flex flex-col items-center gap-2 text-muted-foreground lg:hidden">
+            <LegalLinks className="justify-center" />
+            <PoweredBy />
+          </div>
         </div>
       </section>
     </main>

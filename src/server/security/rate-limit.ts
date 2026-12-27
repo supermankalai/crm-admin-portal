@@ -19,6 +19,10 @@ export const RATE_LIMITS = {
   get signupPerIp() {
     return { name: "signup:ip", limit: getEnv().RATE_LIMIT_SIGNUP_PER_IP, windowSeconds: 60 * 60 };
   },
+  /** Book a demo: the same allowance as trial requests, counted separately. */
+  get demoPerIp() {
+    return { name: "demo:ip", limit: getEnv().RATE_LIMIT_SIGNUP_PER_IP, windowSeconds: 60 * 60 };
+  },
   // Mobile API (identifiers are hashed into the key; never stored in clear).
   otpRequestPerIdentifier: { name: "otp:request:id", limit: 5, windowSeconds: 15 * 60 },
   otpRequestPerIp: { name: "otp:request:ip", limit: 20, windowSeconds: 15 * 60 },

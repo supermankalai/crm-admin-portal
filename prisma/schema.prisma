@@ -239,6 +239,7 @@ model User {
   deletionRequests  AccountDeletionRequest[]
   trialRequestsMade TrialRequest[]           @relation("TrialRequester")
   trialReviews      TrialRequest[]           @relation("TrialReviewer")
+  demosContacted    DemoRequest[]            @relation("DemoContactedBy")
 }
 
 model PasswordResetToken {
@@ -1677,6 +1678,37 @@ model TrialRequest {
 
   @@index([status, createdAt])
   @@index([email])
+}
+
+// ─────────────────────────── Demo requests (Book a demo, from the public pages) ───────────────────────────
+
+enum DemoRequestStatus {
+  NEW
+  CONTACTED
+}
+
+/// Someone asked for a demo. Nothing else is created: the team calls back to fix a time, then
+/// marks it contacted. Created only through demo_request_create; platform admins read and update.
+model DemoRequest {
+  id            String            @id @default(cuid(2))
+  contactName   String
+  gymName       String
+  phone         String
+  email         String
+  city          String
+  /// "Morning", "Afternoon", "Evening" or "Any time".
+  bestTime      String
+  message       String?
+  status        DemoRequestStatus @default(NEW)
+  contactedAt   DateTime?         @db.Timestamptz(3)
+  contactedById String?
+  ip            String?
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  contactedBy User? @relation("DemoContactedBy", fields: [contactedById], references: [id])
+
+  @@index([status, createdAt])
 }
 
 // ─────────────────────────── Biometric devices (docs/BIOMETRIC_ATTENDANCE.md) ───────────────────────────

@@ -329,3 +329,30 @@ The same as part 3: no middle dots or spaced dashes, missing values said in word
 
 - Unit: `tests/unit/web-setup.test.ts` (`humanizeEnum`, `gymStatusView`, `subscriptionStatusView`,
   `periodText`, `usageSummary` including at, over and a limit of 0).
+
+## Sign-in page: About, Help and Book a demo (2026-12-27)
+
+Design: `docs/superpowers/specs/2026-12-27-signin-help-demo-design.md`.
+
+- **Public bar** (`src/components/public/public-nav.tsx`) above the sign-in card: *About GymPilot*,
+  *Help* and a *Book a demo* button. On phones it also carries the GymPilot mark (the card no longer
+  does); on large screens the mark stays on the dark panel. Under the card: "Request a free trial or
+  book a demo".
+- **/about**, **/help**, **/demo** (`src/app/(public)`) share `PublicPage`: the bar with the mark
+  and *Sign in*, and a footer with the company, info@aatralx.com (`LEGAL.helpEmail`), the legal
+  links and the credit. They are main-site pages (`SHARED_PATHS`): on a gym subdomain they redirect
+  to gympilot.aatralx.com.
+- **About** names features only, grouped (front desk, money, classes and training, the members'
+  app, growing the gym, for owners). Nothing about WhatsApp or lead ads until Meta approves them.
+- **Help** is a list of questions (`<details>`), each answer checked against the app. Staff have no
+  web "forgot password" yet, so that answer says to write to info@aatralx.com.
+- **Book a demo** saves a `DemoRequest` through `demo_request_create` (SECURITY DEFINER; RLS
+  forced; platform admins read and update only). A second press with the same email within a day
+  returns the first request. Limited to 5 an hour per network (`RATE_LIMITS.demoPerIp`). The team is
+  emailed at `TRIAL_REQUEST_NOTIFY_EMAIL` (if set) and the visitor gets an acknowledgement; both best
+  effort.
+- **Platform admin, Demo requests**: *To call* and *Contacted* tabs, a count of new ones on the
+  admin nav, *Mark contacted* (records who and when) and *Back to new*. Audit actions:
+  `demo_request.create`, `demo_request.contacted`, `demo_request.reopened`.
+- Tests: `tests/unit/demo-request.test.ts`, `tests/integration/demo-requests.test.ts`, and the
+  subdomain redirects in `tests/unit/gym-host.test.ts`.

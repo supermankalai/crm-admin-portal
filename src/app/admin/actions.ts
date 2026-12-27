@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { planUpdateSchema, subscriptionChangeSchema, supportStartSchema } from "@/lib/validation/platform";
+import { demoStatusSchema } from "@/lib/validation/demo";
 import { trialDecisionSchema, trialNoteSchema } from "@/lib/validation/signup";
 import { platformAction } from "@/server/actions/platform-action";
 import { getBillingProvider, type RequestedChange } from "@/server/billing";
 import { expireDueSubscriptions, updatePlan } from "@/server/platform/services";
 import { getRequestMeta } from "@/server/security/request-meta";
+import { setDemoRequestStatus } from "@/server/services/demo-requests";
 import { approveTrialRequest, rejectTrialRequest, saveTrialNote } from "@/server/services/signup";
 import { clearSupportCookie, readSupportCookie, setSupportCookie } from "@/server/support/cookie";
 import { endSupportSession, startSupportSession } from "@/server/support/sessions";
@@ -73,5 +75,12 @@ export const rejectTrialRequestAction = platformAction(trialDecisionSchema, asyn
 export const saveTrialNoteAction = platformAction(trialNoteSchema, async (admin, input) => {
   const r = await saveTrialNote(admin.id, input.requestId, input.note, await getRequestMeta());
   revalidatePath(`/admin/trial-requests/${input.requestId}`);
+  return r;
+});
+
+/** Mark a demo request contacted (after calling them), or back to new. */
+export const setDemoRequestStatusAction = platformAction(demoStatusSchema, async (admin, input) => {
+  const r = await setDemoRequestStatus(admin.id, input.requestId, input.status, await getRequestMeta());
+  revalidatePath("/admin", "layout");
   return r;
 });

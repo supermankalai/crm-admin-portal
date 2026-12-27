@@ -48,6 +48,9 @@ describe("routeGymHost", () => {
     expect(route("runandfit.aatralx.com", "/login", "?notice=signed-out")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/login?notice=signed-out" });
     expect(route("runandfit.aatralx.com", "/admin/gyms")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/admin/gyms" });
     expect(route("runandfit.aatralx.com", "/meta/deletion")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/meta/deletion" });
+    expect(route("runandfit.aatralx.com", "/about")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/about" });
+    expect(route("runandfit.aatralx.com", "/help")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/help" });
+    expect(route("runandfit.aatralx.com", "/demo")).toEqual({ kind: "redirect", url: "https://gympilot.aatralx.com/demo" });
   });
 
   it("serves the gym's public join page at <gym>.<domain>/join", () => {

@@ -152,6 +152,7 @@ SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=CHANGE_ME
 SMTP_PASSWORD=CHANGE_ME
+# Where new trial requests and demo requests (Book a demo) are announced. Unset = no team email.
 # TRIAL_REQUEST_NOTIFY_EMAIL=you@aatralx.com
 
 # SMS for member app invites and one-time codes (dev-outbox = not sent). Twilio when ready:

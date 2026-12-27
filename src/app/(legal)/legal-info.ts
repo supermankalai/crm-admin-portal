@@ -11,5 +11,7 @@ export const LEGAL = {
   /** Udyam registration (MSME), shown with the contact details. */
   registration: "UDYAM-TN-22-0137647",
   contactEmail: "privacy@aatralx.com",
+  /** Questions, help and demos (the About, Help and Book a demo pages). */
+  helpEmail: "info@aatralx.com",
   lastUpdated: "22 December 2026",
 } as const;
