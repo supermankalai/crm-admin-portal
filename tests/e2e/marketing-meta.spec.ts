@@ -66,8 +66,8 @@ test.describe("marketing: Meta ads", () => {
     await expect(page.locator("span", { hasText: /^Connected$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
 
-    await page.getByRole("link", { name: "Overview" }).click();
-    await expect(page.getByText("Facebook & Instagram ads")).toBeVisible({ timeout: 60_000 });
+    // Ad performance sits on the same page, above the connection.
+    await expect(page.getByText("Facebook & Instagram ads")).toBeVisible();
     await expect(page.getByText("Ad spend", { exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: CAMPAIGN })).toBeVisible();
 

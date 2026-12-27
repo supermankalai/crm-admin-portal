@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Unplug, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Badge } from "@/components/ui/badge";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,11 +33,11 @@ export type MessageCardData = {
 };
 
 function StatusChip({ t }: { t: MessageCardData }) {
-  if (t.pending?.status === "PENDING") return <Badge variant="warning">{t.available ? "New wording in review" : "In review by Meta"}</Badge>;
-  if (t.pending?.status === "REJECTED") return <Badge variant="danger">Rejected by Meta</Badge>;
-  if (t.available) return <Badge variant="success">Approved</Badge>;
-  if (t.notSubmitted) return <Badge variant="danger">Not sent to Meta</Badge>;
-  return <Badge variant="outline">Not available</Badge>;
+  if (t.pending?.status === "PENDING") return <StatusDot tone="warn">{t.available ? "New wording in review" : "In review by Meta"}</StatusDot>;
+  if (t.pending?.status === "REJECTED") return <StatusDot tone="bad">Rejected by Meta</StatusDot>;
+  if (t.available) return <StatusDot tone="good">Approved</StatusDot>;
+  if (t.notSubmitted) return <StatusDot tone="bad">Not sent to Meta</StatusDot>;
+  return <StatusDot tone="neutral">Not available</StatusDot>;
 }
 
 export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: MessageCardData; canManage: boolean }) {
@@ -70,10 +70,12 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
   const insert = (name: string) => setBody((b) => `${b}${b && !b.endsWith(" ") ? " " : ""}{${name}}`);
 
   return (
-    <div className="grid gap-3 rounded-xl border bg-card p-4" role="region" aria-label={WA_KIND_LABEL[t.kind]}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold">{WA_KIND_LABEL[t.kind]}</h3>
-        <StatusChip t={t} />
+    <div className="grid gap-4 rounded-[22px] border bg-card p-5 shadow-card sm:p-6" role="region" aria-label={WA_KIND_LABEL[t.kind]}>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="grid min-w-0 gap-1">
+          <h3 className="text-[15px] font-semibold">{WA_KIND_LABEL[t.kind]}</h3>
+          <StatusChip t={t} />
+        </div>
         <span className="ml-auto">
           {canManage ? (
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -90,27 +92,27 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
                 />
                 <span
                   aria-hidden
-                  className="h-6 w-11 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+                  className="h-6 w-11 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-good peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
                 />
               </span>
             </label>
           ) : (
-            <Badge variant={t.enabled ? "success" : "outline"}>{t.enabled ? "On" : "Off"}</Badge>
+            <StatusDot tone={t.enabled ? "good" : "neutral"} className="text-sm">{t.enabled ? "On" : "Off"}</StatusDot>
           )}
         </span>
       </div>
-      <p className="text-sm text-muted-foreground">{WHEN[t.kind]}</p>
+      <p className="-mt-1 text-sm text-muted-foreground">{WHEN[t.kind]}</p>
       {t.pending?.status === "PENDING" && (
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+        <p className="rounded-[14px] border border-warn/40 bg-warn/5 px-3.5 py-2.5 text-sm">
           Meta checks every message before it can be sent. This usually takes a few minutes, sometimes up to 24 hours.{" "}
           {t.available ? "Until then the approved wording keeps going out." : "It starts going out once Meta approves it and the switch is on."} You can change the wording again after Meta answers.
         </p>
       )}
       {t.notSubmitted && !t.pending && (
-        <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">Meta hasn&apos;t received this message yet. Check the wording and press &quot;Send to Meta&quot;.</p>
+        <p className="rounded-[14px] border border-bad/40 bg-bad/5 px-3.5 py-2.5 text-sm">Meta hasn&apos;t received this message yet. Check the wording and press &quot;Send to Meta&quot;.</p>
       )}
       {t.pending?.status === "REJECTED" && (
-        <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+        <p className="rounded-[14px] border border-bad/40 bg-bad/5 px-3.5 py-2.5 text-sm">
           Meta rejected the new wording{t.pending.rejectReason ? `: ${t.pending.rejectReason}` : "."} Change it and save again.
         </p>
       )}
@@ -127,11 +129,11 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
               ))}
             </div>
             {check.errors.map((e) => (
-              <p key={e} className="text-sm text-destructive">
+              <p key={e} className="text-sm text-bad-text">
                 {e}
               </p>
             ))}
-            {check.offerWarning && <p className="text-sm text-amber-700 dark:text-amber-300">Words like &quot;offer&quot; or &quot;discount&quot; can make Meta treat this as marketing, which costs more and may be refused.</p>}
+            {check.offerWarning && <p className="text-sm text-warn-text">Words like &quot;offer&quot; or &quot;discount&quot; can make Meta treat this as marketing, which costs more and may be refused.</p>}
           </div>
           {t.kind === "EXPIRING" && (
             <div className="flex items-center gap-2 text-sm">
@@ -140,8 +142,8 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
               <span>days before the end date</span>
             </div>
           )}
-          <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-            <span className="text-xs font-medium text-muted-foreground">Preview</span>
+          <div className="rounded-[14px] bg-foreground/[0.035] px-3.5 py-3 text-sm">
+            <span className="text-xs text-muted-foreground">Preview</span>
             <p className="whitespace-pre-wrap">{preview}</p>
           </div>
           <div>
@@ -151,7 +153,7 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
           </div>
         </>
       ) : (
-        <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap">{renderBody(shown, WA_SAMPLE_VALUES)}</p>
+        <p className="rounded-[14px] bg-foreground/[0.035] px-3.5 py-3 text-sm whitespace-pre-wrap">{renderBody(shown, WA_SAMPLE_VALUES)}</p>
       )}
     </div>
   );

@@ -1,22 +1,30 @@
 import type { Metadata } from "next";
-import { AlertTriangle, Megaphone, PlugZap } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { AlertTriangle, PlugZap } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
+import { FigureStrip, type Figure } from "@/components/figure-strip";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
+import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/domain/dates";
+import { formatMoney, formatMoneyFigure } from "@/domain/money";
 import { metaStatus } from "@/server/services/marketing/meta/connect";
+import { metaOverview } from "@/server/services/marketing/meta/overview";
 import { marketingAvailable } from "@/server/services/marketing/shared";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
-import { MarketingTabs, MetaBanner, NotInPlan } from "../marketing-shared";
+import { cn } from "@/lib/utils";
+import { MetaBanner, NotInPlan } from "../marketing-shared";
 import { DatasetPicker, DisconnectButton, RefreshSpendButton } from "./meta-actions";
 
 export const metadata: Metadata = { title: "Meta ads" };
 
 const ERRORS: Record<string, string> = {
   cancelled: "You cancelled the Meta window.",
-  expired: "That link expired — try Connect again.",
-  meta: "Meta didn't answer — try again in a minute.",
+  expired: "That link expired. Try Connect again.",
+  meta: "Meta didn't answer. Try again in a minute.",
   unavailable: "Meta connect isn't set up on this server yet.",
   not_allowed: "Only owners and managers can connect Meta.",
 };
@@ -27,13 +35,17 @@ const SHARED = [
   "Daily spend per ad, to show cost per lead and per new member",
 ];
 
-export default async function MetaAdsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ error?: string }> }) {
+const PERIODS = [7, 30, 90] as const;
+
+export default async function MetaAdsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ error?: string; days?: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "leads.view")) return <AccessDenied what="marketing" />;
   const slug = ctx.gym.slug;
   if (!marketingAvailable(ctx)) return <NotInPlan slug={slug} canManageBilling={hasPermission(ctx, "billing.manage")} />;
-  const error = ERRORS[(await searchParams).error ?? ""];
-  const s = await metaStatus(ctx);
+  const sp = await searchParams;
+  const error = ERRORS[sp.error ?? ""];
+  const days = (PERIODS as readonly number[]).includes(Number(sp.days)) ? Number(sp.days) : 30;
+  const [s, perf] = await Promise.all([metaStatus(ctx), metaOverview(ctx, { days })]);
   const c = s.connection;
   const tz = ctx.gym.timezone;
   const canManage = hasPermission(ctx, "marketing.manage");
@@ -42,141 +54,224 @@ export default async function MetaAdsPage({ params, searchParams }: { params: Pr
   const live = c && c.status !== "DISCONNECTED";
   const when = (d: Date | null) => (d ? formatDateTime(d, tz) : "Not yet");
 
+  const adCurrency = perf.currency ?? ctx.gym.currency;
+  const showPerf = perf.connected || perf.funnel.leads > 0 || perf.campaigns.length > 0;
+  const showSpend = perf.spendMinor !== null;
+  const notYet = <span className="text-muted-foreground">None yet</span>;
+  const adMoney = (minor: number | null) => (minor === null ? notYet : formatMoney(minor, adCurrency));
+  const figures: Figure[] = [];
+  if (showSpend) {
+    figures.push({ label: "Ad spend", value: formatMoneyFigure(perf.spendMinor!, adCurrency), hint: `Last ${days} days`, lead: true });
+    figures.push({ label: "Cost per lead", value: perf.costPerLeadMinor === null ? "None yet" : formatMoneyFigure(perf.costPerLeadMinor, adCurrency), hint: `${perf.funnel.leads} ${perf.funnel.leads === 1 ? "lead" : "leads"} from ads` });
+    figures.push({ label: "Cost per new member", value: perf.costPerJoinMinor === null ? "None yet" : formatMoneyFigure(perf.costPerJoinMinor, adCurrency), hint: `${perf.funnel.joined} joined` });
+    if (perf.revenueOverSpend !== null) figures.push({ label: "Return on ad spend", value: `${perf.revenueOverSpend.toFixed(1)}×`, hint: "First invoices of new members, divided by ad spend" });
+  }
+  const funnel = [
+    ["Leads", perf.funnel.leads],
+    ["Contacted", perf.funnel.contacted],
+    ["Trial visits", perf.funnel.trialVisits],
+    ["Joined", perf.funnel.joined],
+  ] as const;
+
   return (
     <>
       <PageHeader title="Meta ads" description="Leads from Facebook and Instagram lead ads arrive here on their own, and Meta learns who joins." />
-      <MarketingTabs slug={slug} active="meta" canManage={canManage} />
       <MetaBanner slug={slug} status={c?.status ?? null} reason={c?.statusReason ?? null} hideLink />
 
       {error && (
-        <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="mb-4 flex items-center gap-2 rounded-[16px] border border-bad/40 bg-bad/5 px-4 py-3 text-sm text-bad-text">
           <AlertTriangle className="size-4 shrink-0" aria-hidden /> {error}
         </p>
       )}
 
-      {!live ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <PlugZap className="size-5" aria-hidden /> Connect Facebook &amp; Instagram
-            </CardTitle>
-            <CardDescription>Connect once; there&apos;s nothing to copy or download.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <ul className="grid gap-1 text-sm">
-              {SHARED.map((t) => (
-                <li key={t} className="flex gap-2">
-                  <span aria-hidden>•</span> {t}
-                </li>
-              ))}
-            </ul>
-            {!s.configured ? (
-              <p className="text-sm text-muted-foreground">Meta connect isn&apos;t set up on this server yet. Ask the GymPilot team to turn it on.</p>
-            ) : canWrite ? (
-              <div>
-                <a href={connectHref} className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-                  <PlugZap className="size-4" aria-hidden /> Connect
-                </a>
-                <p className="mt-2 text-xs text-muted-foreground">You&apos;ll sign in with Facebook and choose your Page and ad account. You need to be an admin of the Page.</p>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">An owner or manager can connect it.</p>
+      {showPerf && (
+        <section aria-labelledby="ads-title" className="mb-10">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="ads-title" className="type-section">
+                Facebook &amp; Instagram ads
+              </h2>
+              <p className="mt-1 text-[13px] text-muted-foreground">What the ads cost and who they brought in, last {days} days. Test leads don&apos;t count.</p>
+            </div>
+            <Segmented label="Period" items={PERIODS.map((p) => ({ key: String(p), label: `Last ${p} days`, href: `?days=${p}` }))} active={String(days)} className="min-w-0" />
+          </div>
+          {perf.currencyDiffers && showSpend && (
+            <StatusDot tone="warn" className="mb-3 text-sm whitespace-normal">
+              Ad spend is in {perf.currency} (your ad account&apos;s currency), revenue is in {ctx.gym.currency}.
+            </StatusDot>
+          )}
+          {figures.length > 0 && <FigureStrip items={figures} className="mb-4" />}
+          <div className={cn("grid items-start gap-4 [&>*]:min-w-0", perf.campaigns.length > 0 && "lg:grid-cols-3")}>
+            <Panel title="From lead to member" description="Leads from lead ads, and how far they got.">
+              <ol aria-label="Lead-ad funnel" className="grid gap-4 text-sm">
+                {funnel.map(([label, value], i) => (
+                  <li key={label} className="grid gap-1.5">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="text-muted-foreground">{label}</span>
+                      <span className="font-medium tabular-nums">{value.toLocaleString("en-IN")}</span>
+                    </span>
+                    <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-foreground/10">
+                      <span
+                        className={cn("block h-full animate-bar-reveal rounded-full", label === "Joined" ? "bg-good" : "bg-foreground/70")}
+                        style={{ width: `${perf.funnel.leads ? Math.round((value / perf.funnel.leads) * 100) : 0}%`, "--i": i } as CSSProperties}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+
+            {perf.campaigns.length > 0 && (
+              <Panel title="Campaigns" description="Biggest spend first." body="flush" className="lg:col-span-2">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Campaign</TableHead>
+                        {showSpend && <TableHead className="text-right">Spend</TableHead>}
+                        <TableHead className="text-right">Leads</TableHead>
+                        <TableHead className="text-right">Trial visits</TableHead>
+                        <TableHead className="text-right">Joined</TableHead>
+                        {showSpend && <TableHead className="text-right">Cost per join</TableHead>}
+                        {showSpend && <TableHead className="text-right">Revenue</TableHead>}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {perf.campaigns.map((row) => (
+                        <TableRow key={row.campaignId || "none"}>
+                          <TableCell className="max-w-64 truncate font-medium">{row.name}</TableCell>
+                          {showSpend && <TableCell className="text-right tabular-nums">{adMoney(row.spendMinor)}</TableCell>}
+                          <TableCell className="text-right tabular-nums">{row.leads}</TableCell>
+                          <TableCell className="text-right tabular-nums">{row.trialVisits}</TableCell>
+                          <TableCell className="text-right tabular-nums">{row.joined}</TableCell>
+                          {showSpend && <TableCell className="text-right tabular-nums">{adMoney(row.costPerJoinMinor)}</TableCell>}
+                          {showSpend && <TableCell className="text-right tabular-nums">{row.revenueMinor === null ? notYet : formatMoney(row.revenueMinor, ctx.gym.currency)}</TableCell>}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Panel>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
+      )}
+
+      {!live ? (
+        <Panel title="Connect Facebook and Instagram" description="Connect once. There's nothing to copy or download.">
+          <p className="mb-2 text-[13px] text-muted-foreground">GymPilot gets:</p>
+          <ul className="mb-5 grid gap-2 text-sm">
+            {SHARED.map((t) => (
+              <li key={t} className="flex gap-2.5">
+                <span aria-hidden className="mt-[7px] size-[6px] shrink-0 rounded-full bg-foreground/40" />
+                {t}
+              </li>
+            ))}
+          </ul>
+          {!s.configured ? (
+            <p className="text-sm text-muted-foreground">Meta connect isn&apos;t set up on this server yet. Ask the GymPilot team to turn it on.</p>
+          ) : canWrite ? (
+            <div>
+              <Button asChild>
+                <a href={connectHref}>
+                  <PlugZap aria-hidden /> Connect
+                </a>
+              </Button>
+              <p className="mt-2 text-xs text-muted-foreground">You&apos;ll sign in with Facebook and choose your Page and ad account. You need to be an admin of the Page.</p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">An owner or manager can connect it.</p>
+          )}
+        </Panel>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                {c.pageName}
-                {c.status === "CONNECTED" ? <Badge variant="success">Connected</Badge> : <Badge variant="danger">Needs reconnecting</Badge>}
-              </CardTitle>
-              <CardDescription>{c.instagramUsername ? `Facebook Page and Instagram @${c.instagramUsername}` : "Facebook Page"}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Ad account</dt>
-                <dd>{c.adAccountName ? `${c.adAccountName} (${c.adAccountCurrency})` : "Not chosen — ad spend isn't tracked"}</dd>
-                <dt className="text-muted-foreground">Dataset</dt>
-                <dd>
+        <section aria-labelledby="conn-title">
+          <h2 id="conn-title" className="type-section mb-3">
+            Connection
+          </h2>
+          <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+            <Panel
+              title={c.pageName}
+              description={c.instagramUsername ? `Facebook Page and Instagram @${c.instagramUsername}` : "Facebook Page"}
+              action={c.status === "CONNECTED" ? <StatusDot tone="good">Connected</StatusDot> : <StatusDot tone="bad">Needs reconnecting</StatusDot>}
+            >
+              <dl className="-my-3 divide-y">
+                <Row label="Ad account">{c.adAccountName ? `${c.adAccountName} (${c.adAccountCurrency})` : <span className="text-muted-foreground">Not chosen, so ad spend isn&apos;t tracked</span>}</Row>
+                <Row label="Dataset">
                   {c.datasetName ?? (
                     <span className="grid gap-2">
-                      <span>Not chosen — stages wait until you choose one</span>
+                      <span className="text-muted-foreground">Not chosen. Stages wait until you choose one.</span>
                       {canWrite && c.status === "CONNECTED" && c.adAccountId && <DatasetPicker gymSlug={slug} />}
                     </span>
                   )}
-                </dd>
-                <dt className="text-muted-foreground">Connected</dt>
-                <dd>{formatDateTime(c.connectedAt, tz)}</dd>
-                <dt className="text-muted-foreground">Last lead</dt>
-                <dd>{when(c.lastLeadAt)}</dd>
-                <dt className="text-muted-foreground">Last checked</dt>
-                <dd>{c.importFrom ? "Bringing in the last 30 days…" : when(c.lastPollAt)}</dd>
-                <dt className="text-muted-foreground">Ad spend synced</dt>
-                <dd className="flex flex-wrap items-center gap-2">
-                  {when(c.lastSpendSyncAt)}
-                  {canWrite && c.status === "CONNECTED" && c.adAccountId && <RefreshSpendButton gymSlug={slug} />}
-                </dd>
+                </Row>
+                <Row label="Connected on">{formatDateTime(c.connectedAt, tz)}</Row>
+                <Row label="Last lead">{when(c.lastLeadAt)}</Row>
+                <Row label="Last checked">{c.importFrom ? "Bringing in the last 30 days…" : when(c.lastPollAt)}</Row>
+                <Row label="Ad spend synced">
+                  <span className="flex flex-wrap items-center gap-2">
+                    {when(c.lastSpendSyncAt)}
+                    {canWrite && c.status === "CONNECTED" && c.adAccountId && <RefreshSpendButton gymSlug={slug} />}
+                  </span>
+                </Row>
               </dl>
               {canWrite && (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-5 flex flex-wrap gap-2 border-t pt-5">
                   {s.configured && (
-                    <a href={connectHref} className="inline-flex h-8 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted">
-                      Reconnect
-                    </a>
+                    <Button asChild size="sm" variant="outline">
+                      <a href={connectHref}>Reconnect</a>
+                    </Button>
                   )}
                   <DisconnectButton gymSlug={slug} pageName={c.pageName} />
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </Panel>
 
-          <div className="grid gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>This week</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-                  <dt>Leads from lead ads</dt>
-                  <dd className="text-right tabular-nums">{s.counts.leadsThisWeek}</dd>
-                  <dt>Stages sent to Meta</dt>
-                  <dd className="text-right tabular-nums">{s.counts.sentThisWeek}</dd>
-                  <dt>Waiting to send</dt>
-                  <dd className="text-right tabular-nums">{s.counts.waitingToSend}</dd>
-                  <dt>Couldn&apos;t send</dt>
-                  <dd className="text-right tabular-nums">{s.counts.failedThisWeek}</dd>
-                  <dt className="text-muted-foreground">Skipped (no phone number)</dt>
-                  <dd className="text-right tabular-nums text-muted-foreground">{s.counts.skippedThisWeek}</dd>
+            <div className="grid gap-4">
+              <Panel title="This week">
+                <dl className="-my-3 divide-y">
+                  <Count label="Leads from lead ads" value={s.counts.leadsThisWeek} />
+                  <Count label="Stages sent to Meta" value={s.counts.sentThisWeek} />
+                  <Count label="Waiting to send" value={s.counts.waitingToSend} />
+                  <Count label="Couldn't send" value={s.counts.failedThisWeek} tone={s.counts.failedThisWeek > 0 ? "bad" : undefined} />
+                  <Count label="Skipped (no phone number)" value={s.counts.skippedThisWeek} muted />
                 </dl>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Megaphone className="size-5" aria-hidden /> Lead forms
-                </CardTitle>
-                <CardDescription>Every form on the Page sends its leads here. New forms are picked up within the hour.</CardDescription>
-              </CardHeader>
-              <CardContent>
+              </Panel>
+              <Panel title="Lead forms" description="Every form on the Page sends its leads here. New forms are picked up within the hour.">
                 {s.forms.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No lead forms yet. Create one in Meta Ads Manager when you make a lead ad.</p>
                 ) : (
-                  <ul className="divide-y text-sm">
+                  <ul className="-my-3 divide-y text-sm">
                     {s.forms.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between gap-2 py-2">
+                      <li key={f.id} className="flex items-center justify-between gap-3 py-3">
                         <span className="min-w-0 truncate">{f.name}</span>
-                        <Badge variant={f.status === "ACTIVE" ? "secondary" : "outline"}>{f.status === "ACTIVE" ? "Active" : f.status.toLowerCase()}</Badge>
+                        {f.status === "ACTIVE" ? <StatusDot tone="good">Active</StatusDot> : <StatusDot tone="neutral">{f.status.charAt(0) + f.status.slice(1).toLowerCase()}</StatusDot>}
                       </li>
                     ))}
                   </ul>
                 )}
-              </CardContent>
-            </Card>
+              </Panel>
+            </div>
           </div>
-        </div>
+        </section>
       )}
     </>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[8.5rem_1fr] items-baseline gap-3 py-3 text-sm">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
+function Count({ label, value, tone, muted }: { label: string; value: number; tone?: "bad"; muted?: boolean }) {
+  return (
+    <div className={cn("flex items-baseline justify-between gap-3 py-3 text-sm", muted && "text-muted-foreground")}>
+      <dt>{label}</dt>
+      <dd className={cn("font-medium tabular-nums", tone === "bad" && "text-bad-text")}>{value.toLocaleString("en-IN")}</dd>
+    </div>
   );
 }

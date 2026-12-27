@@ -49,7 +49,7 @@ test.describe("marketing", () => {
     await desk.goto(`/g/iron-temple/marketing/leads?view=list&q=${encodeURIComponent(`Tester${s}`)}`);
     await desk.getByRole("link", { name }).click();
     await expect(desk.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 30_000 });
-    await expect(desk.getByText(/Instagram · e2e/)).toBeVisible();
+    await expect(desk.getByText(/Instagram, e2e/)).toBeVisible();
     await desk.getByRole("button", { name: "Book trial" }).click();
     await desk.getByRole("button", { name: "Book free trial" }).click();
     await expect(desk.getByText(/Free trial booked until/)).toBeVisible({ timeout: 20_000 });
@@ -65,7 +65,7 @@ test.describe("marketing", () => {
     await expect(desk).toHaveURL(/\/invoices\//, { timeout: 20_000 });
     await desk.goto(leadUrl);
     await expect(desk.locator('[aria-label="Stage"] [aria-current="step"]')).toHaveText("Joined", { timeout: 20_000 });
-    await expect(desk.getByText("Auto · Joined")).toBeVisible();
+    await expect(desk.getByRole("list", { name: "Lead history" }).getByRole("listitem").filter({ hasText: "automatic" }).filter({ hasText: "Joined" }).first()).toBeVisible();
     await deskCtx.close();
 
     // The owner's overview counts it.

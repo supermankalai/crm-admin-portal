@@ -1,13 +1,14 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { addDays, formatDate, formatDateTime, localDate } from "@/domain/dates";
 import { isOpenStage, LEAD_ACTIVITY_LABELS, LEAD_GOAL_LABELS, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, LOST_REASON_LABELS, PREFERRED_TIME_LABELS, type LeadStage } from "@/domain/marketing";
 import type { MetaEventName } from "@/domain/meta";
@@ -20,7 +21,7 @@ import { getMarketingSettings } from "@/server/services/marketing/trial";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { cn } from "@/lib/utils";
 import { AssignSelect, BookTrialDialog, DeleteLeadDialog, FollowUpDialog, LeadDialog, LinkMemberButtons, LogButtons, MarkLostDialog, ReopenButton, StageMenu } from "../../lead-forms";
-import { MetaBannerFor, NotInPlan, StageBadge } from "../../marketing-shared";
+import { MetaBannerFor, NotInPlan, StageDot } from "../../marketing-shared";
 
 const META_EVENTS: [MetaEventName, string][] = [
   ["lead", "Lead"],
@@ -54,14 +55,17 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
   const reached = BAR.indexOf(lead.stage);
   const canSell = hasPermission(ctx, "payments.record") && lead.member && lead.stage !== "JOINED";
 
+  const overdue = !!lead.nextFollowUpAt && lead.nextFollowUpAt < new Date();
+  const added = lead.createdBy ? `by ${lead.createdBy}` : lead.createdVia === "JOIN_FORM" ? "from the join page" : lead.createdVia === "META" ? "from a lead ad" : "";
+
   return (
     <>
-      <Link href={`${gymBase(slug)}/marketing/leads`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={`${gymBase(slug)}/marketing`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Leads
       </Link>
       <PageHeader
         title={lead.name}
-        description={`${LEAD_SOURCE_LABELS[lead.source]}${lead.sourceDetail ? ` · ${lead.sourceDetail}` : ""} · added ${formatDate(lead.createdAt, tz)}${lead.createdBy ? ` by ${lead.createdBy}` : lead.createdVia === "JOIN_FORM" ? " from the join page" : lead.createdVia === "META" ? " from a lead ad" : ""}`}
+        description={`${LEAD_SOURCE_LABELS[lead.source]}${lead.sourceDetail ? `, ${lead.sourceDetail}` : ""}. Added ${formatDate(lead.createdAt, tz)}${added ? ` ${added}` : ""}.`}
         actions={
           canWrite && (
             <>
@@ -94,91 +98,76 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
         }
       />
 
-      {lead.stage === "LOST" ? (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm">
-          <StageBadge stage="LOST" />
-          <span>
-            {lead.lostReason ? LOST_REASON_LABELS[lead.lostReason] : "Lost"}
-            {lead.lostNote ? `: ${lead.lostNote}` : ""}
-          </span>
-          {canWrite && <ReopenButton gymSlug={slug} leadId={lead.id} />}
-        </div>
-      ) : (
-        <ol className="mb-4 grid grid-cols-5 gap-1 text-center text-xs" aria-label="Stage">
-          {BAR.map((s, i) => (
-            <li key={s} aria-current={s === lead.stage ? "step" : undefined} className={cn("rounded-md px-1 py-2", i <= reached ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground", s === lead.stage && "font-semibold ring-2 ring-primary ring-offset-2 ring-offset-background")}>
-              {LEAD_STAGE_LABELS[s]}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {canWrite && open && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <LogButtons gymSlug={slug} leadId={lead.id} />
-          <FollowUpDialog gymSlug={slug} leadId={lead.id} defaultDueAt={tomorrow10} />
-          {lead.stage !== "TRIAL_BOOKED" && lead.stage !== "TRIAL_VISITED" && (
-            <BookTrialDialog gymSlug={slug} leadId={lead.id} today={today} trialDays={settings.trialDays} matchingMembers={lead.matchingMembers} canOverride={canManage} />
-          )}
-          {canSell && (
-            <Button asChild size="sm">
-              <Link href={`${gymBase(slug)}/payments/sell?memberId=${lead.member!.id}`}>Sell membership</Link>
-            </Button>
-          )}
-          <StageMenu gymSlug={slug} leadId={lead.id} stage={lead.stage} />
-          <MarkLostDialog gymSlug={slug} leadId={lead.id} />
-        </div>
-      )}
-
       <MetaBannerFor ctx={ctx} />
-      {lead.meta && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
-          <Badge variant="info">{lead.meta.platform === "ig" ? "Instagram lead ad" : "Facebook lead ad"}</Badge>
-          {lead.meta.test && <Badge variant="warning">Test — not counted or sent to Meta</Badge>}
-          {lead.meta.campaignName && <span className="min-w-0 truncate">Campaign: {lead.meta.campaignName}</span>}
-          {lead.meta.adId && <span className="text-muted-foreground">Ad {lead.meta.adId}</span>}
-          {!lead.meta.test && (
-            <ul aria-label="Sent to Meta" className="flex flex-wrap items-center gap-1 sm:ml-auto">
-              <li className="text-xs text-muted-foreground">Sent to Meta:</li>
-              {META_EVENTS.filter(([e]) => lead.meta!.sent[e] !== undefined || lead.meta!.waiting.includes(e)).map(([e, label]) => {
-                const sentAt = lead.meta!.sent[e];
-                return (
-                  <li key={e}>
-                    <Badge variant={sentAt !== undefined ? "success" : "outline"} title={sentAt ? formatDateTime(sentAt, tz) : "Waiting to send"}>
-                      {sentAt !== undefined && <Check aria-hidden />} {label}
-                      {sentAt === undefined && <span className="sr-only"> (waiting)</span>}
-                    </Badge>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
 
-      <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
-        <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-2 text-sm">
+      <section className="mb-4 animate-rise-in rounded-[22px] border bg-card p-5 shadow-card sm:p-6">
+        {lead.stage === "LOST" ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <StatusDot tone="bad" className="text-sm whitespace-normal text-foreground">
+              Lost{lead.lostReason ? `: ${LOST_REASON_LABELS[lead.lostReason]}` : ""}
+              {lead.lostNote ? `, ${lead.lostNote}` : ""}
+            </StatusDot>
+            {canWrite && <ReopenButton gymSlug={slug} leadId={lead.id} />}
+          </div>
+        ) : (
+          <ol className="grid grid-cols-5 gap-1.5 sm:gap-2" aria-label="Stage">
+            {BAR.map((s, i) => (
+              <li
+                key={s}
+                aria-current={s === lead.stage ? "step" : undefined}
+                className={cn("grid content-start gap-2 text-center text-[11.5px] leading-tight sm:text-left sm:text-[13px]", i > reached ? "text-muted-foreground" : "text-foreground", s === lead.stage && "font-semibold")}
+              >
+                <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                  {i <= reached && <span className={cn("block h-full w-full animate-bar-reveal rounded-full", lead.stage === "JOINED" ? "bg-good" : "bg-foreground")} style={{ "--i": i } as CSSProperties} />}
+                </span>
+                {LEAD_STAGE_LABELS[s]}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {canWrite && open && (
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-5">
+            <LogButtons gymSlug={slug} leadId={lead.id} />
+            <FollowUpDialog gymSlug={slug} leadId={lead.id} defaultDueAt={tomorrow10} />
+            {lead.stage !== "TRIAL_BOOKED" && lead.stage !== "TRIAL_VISITED" && (
+              <BookTrialDialog gymSlug={slug} leadId={lead.id} today={today} trialDays={settings.trialDays} matchingMembers={lead.matchingMembers} canOverride={canManage} />
+            )}
+            {canSell && (
+              <Button asChild size="sm">
+                <Link href={`${gymBase(slug)}/payments/sell?memberId=${lead.member!.id}`}>Sell membership</Link>
+              </Button>
+            )}
+            <StageMenu gymSlug={slug} leadId={lead.id} stage={lead.stage} />
+            <MarkLostDialog gymSlug={slug} leadId={lead.id} />
+          </div>
+        )}
+      </section>
+
+      <div className="grid items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="grid gap-4">
+          <Panel title="Details">
+            <dl className="-my-3 divide-y">
               <Row label="Mobile">
-                <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="text-primary underline-offset-4 hover:underline">
+                <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="font-medium underline-offset-4 hover:underline">
                   {lead.phone}
                 </a>
               </Row>
               {lead.email && <Row label="Email">{lead.email}</Row>}
               <Row label="Stage">
-                <StageBadge stage={lead.stage} />
+                <StageDot stage={lead.stage} className="text-sm text-foreground" />
               </Row>
               <Row label="Assigned to">{canWrite && (canManage || !lead.assignedTo || lead.assignedTo.id === ctx.staffId) ? <AssignSelect gymSlug={slug} leadId={lead.id} staff={options.staff} value={lead.assignedTo?.id ?? null} /> : (lead.assignedTo?.name ?? "Nobody")}</Row>
               {lead.nextFollowUpAt && (
                 <Row label="Next follow-up">
-                  <span className={lead.nextFollowUpAt < new Date() ? "font-medium text-destructive" : undefined}>
-                    {formatDateTime(lead.nextFollowUpAt, tz)}
-                    {lead.nextFollowUpNote ? ` · ${lead.nextFollowUpNote}` : ""}
-                  </span>
+                  {overdue ? (
+                    <StatusDot tone="bad" className="text-sm whitespace-normal text-bad-text">
+                      Overdue, {formatDateTime(lead.nextFollowUpAt, tz)}
+                    </StatusDot>
+                  ) : (
+                    formatDateTime(lead.nextFollowUpAt, tz)
+                  )}
+                  {lead.nextFollowUpNote && <span className="block text-muted-foreground">{lead.nextFollowUpNote}</span>}
                 </Row>
               )}
               {lead.goal && <Row label="Goal">{LEAD_GOAL_LABELS[lead.goal]}</Row>}
@@ -186,14 +175,14 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
               {lead.interestedPlan && <Row label="Interested in">{lead.interestedPlan.name}</Row>}
               {lead.referredBy && (
                 <Row label="Referred by">
-                  <Link href={`${gymBase(slug)}/members/${lead.referredBy.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={`${gymBase(slug)}/members/${lead.referredBy.id}`} className="font-medium underline-offset-4 hover:underline">
                     {lead.referredBy.name}
                   </Link>
                 </Row>
               )}
               {lead.member && (
                 <Row label={lead.member.prospect ? "Trial visitor" : "Member"}>
-                  <Link href={`${gymBase(slug)}/members/${lead.member.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={`${gymBase(slug)}/members/${lead.member.id}`} className="font-medium underline-offset-4 hover:underline">
                     {lead.member.name} (#{lead.member.memberNumber})
                   </Link>
                 </Row>
@@ -201,54 +190,81 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
               {lead.joinedAt && (
                 <Row label="Joined">
                   {formatDate(lead.joinedAt, tz)}
-                  {lead.joinedAmountMinor !== null ? ` · ${formatMoney(lead.joinedAmountMinor, ctx.gym.currency)}` : ""}
+                  {lead.joinedAmountMinor !== null ? `, ${formatMoney(lead.joinedAmountMinor, ctx.gym.currency)}` : ""}
                 </Row>
               )}
-              <Row label="Offers by WhatsApp/SMS">{lead.marketingConsent ? "Agreed" : "Not agreed"}</Row>
+              <Row label="Offers by WhatsApp or SMS">{lead.marketingConsent ? "Agreed" : "Not agreed"}</Row>
               {lead.note && <Row label="Note">{lead.note}</Row>}
             </dl>
             {canWrite && open && lead.matchingMembers.length > 0 && (
-              <div className="mt-4 grid gap-2 rounded-lg border p-3 text-sm">
+              <div className="mt-5 grid gap-3 rounded-[16px] border bg-foreground/[0.025] p-4 text-sm">
                 <p>{lead.matchingMembers.length > 1 ? "Several members share this phone number. Is it one of them?" : "A member has this phone number. Is it them? (Not linked automatically because they're a paying member.)"}</p>
                 <LinkMemberButtons gymSlug={slug} leadId={lead.id} members={lead.matchingMembers} />
               </div>
             )}
-          </CardContent>
-        </Card>
+          </Panel>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>History</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ol className="grid gap-3 text-sm">
-              {lead.activities.map((a) => (
-                <li key={a.id} className={cn("grid gap-0.5 border-l-2 pl-3", a.automatic ? "border-sky-500" : "border-border")}>
-                  <span>
-                    <span className={cn("font-medium", a.automatic && "text-sky-700 dark:text-sky-400")}>
-                      {a.automatic ? "Auto · " : ""}
-                      {LEAD_ACTIVITY_LABELS[a.kind]}
-                    </span>
-                    {a.body ? <span className="text-muted-foreground"> — {a.body}</span> : null}
-                  </span>
+          {lead.meta && (
+            <Panel
+              title={lead.meta.platform === "ig" ? "Instagram lead ad" : "Facebook lead ad"}
+              description={[lead.meta.campaignName && `Campaign ${lead.meta.campaignName}`, lead.meta.adId && `ad ${lead.meta.adId}`].filter(Boolean).join(", ") || undefined}
+            >
+              {lead.meta.test ? (
+                <StatusDot tone="warn" className="text-sm whitespace-normal">
+                  Test lead. Not counted, and nothing is sent to Meta.
+                </StatusDot>
+              ) : (
+                <div className="grid gap-2">
+                  <p className="text-[13px] text-muted-foreground">Sent to Meta</p>
+                  <ul aria-label="Sent to Meta" className="flex flex-wrap gap-x-4 gap-y-2">
+                    {META_EVENTS.filter(([e]) => lead.meta!.sent[e] !== undefined || lead.meta!.waiting.includes(e)).map(([e, label]) => {
+                      const sentAt = lead.meta!.sent[e];
+                      return (
+                        <li key={e} title={sentAt ? formatDateTime(sentAt, tz) : "Waiting to send"}>
+                          <StatusDot tone={sentAt !== undefined ? "good" : "neutral"} className="text-sm text-foreground">
+                            <span>
+                              {label}
+                              {sentAt === undefined && <span className="text-muted-foreground">, waiting</span>}
+                            </span>
+                          </StatusDot>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </Panel>
+          )}
+        </div>
+
+        <Panel title="History" className="lg:col-span-2">
+          {lead.activities.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nothing logged yet.</p>
+          ) : (
+            <ol aria-label="Lead history" className="relative grid gap-5 before:absolute before:top-2 before:bottom-2 before:left-[5px] before:w-px before:bg-border">
+              {lead.activities.map((a, i) => (
+                <li key={a.id} className="relative grid animate-row-in gap-0.5 pl-6" style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+                  <span aria-hidden className={cn("absolute top-[5px] left-0 size-[11px] rounded-full border-2 border-card", a.automatic ? "bg-ring" : "bg-muted-foreground/50")} />
+                  <span className="text-sm font-medium">{LEAD_ACTIVITY_LABELS[a.kind]}</span>
+                  {a.body && <span className="text-sm break-words text-muted-foreground">{a.body}</span>}
                   <span className="text-xs text-muted-foreground">
                     {formatDateTime(a.at, tz)}
-                    {a.staff ? ` · ${a.staff}` : ""}
+                    {a.automatic ? ", automatic" : a.staff ? `, ${a.staff}` : ""}
                   </span>
                 </li>
               ))}
             </ol>
-          </CardContent>
-        </Card>
+          )}
+        </Panel>
       </div>
     </>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[8rem_1fr] items-center gap-2">
-      <dt className="text-muted-foreground">{label}</dt>
+    <div className="grid grid-cols-[7.5rem_1fr] items-baseline gap-3 py-3 text-sm">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
