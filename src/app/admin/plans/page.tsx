@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
 import { formatMoney } from "@/domain/money";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 import { listPlans } from "@/server/platform/services";
@@ -14,16 +14,18 @@ export default async function AdminPlansPage() {
   return (
     <>
       <PageHeader title="Platform plans" description="Limits and feature flags are enforced on the server for every gym on the plan." />
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {plans.map((p) => (
-          <Card key={p.id}>
-            <CardHeader>
-              <CardTitle>
-                {p.name} <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
-              </CardTitle>
-              <CardDescription>{formatMoney(p.priceMonthlyMinor, p.currency)} per month</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <Panel
+            key={p.id}
+            title={
+              <>
+                {p.name} <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">{p.code}</span>
+              </>
+            }
+            description={`${formatMoney(p.priceMonthlyMinor, p.currency)} per month`}
+            className="animate-rise-in"
+          >
               <PlanForm
                 gymCount={p.gymCount}
                 plan={{
@@ -48,8 +50,7 @@ export default async function AdminPlansPage() {
                   isActive: p.isActive,
                 }}
               />
-            </CardContent>
-          </Card>
+          </Panel>
         ))}
       </div>
     </>

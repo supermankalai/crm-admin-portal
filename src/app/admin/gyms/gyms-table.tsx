@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/data-table";
+import { StatusDot } from "@/components/status-dot";
 import { GymStatusDot, SubscriptionStatusDot } from "@/components/status-dots";
 
 export type GymRow = {
@@ -36,17 +37,17 @@ const columns: ColumnDef<GymRow, unknown>[] = [
     header: "Plan",
     cell: ({ row }) =>
       row.original.subscription ? (
-        <div className="flex items-center gap-2">
-          {row.original.subscription.plan.name}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="font-medium">{row.original.subscription.plan.name}</span>
           <SubscriptionStatusDot status={row.original.subscription.status} />
         </div>
       ) : (
-        "—"
+        <span className="text-muted-foreground">No subscription</span>
       ),
   },
   {
     header: "Period ends",
-    cell: ({ row }) => (row.original.subscription ? date.format(row.original.subscription.currentPeriodEnd) : "—"),
+    cell: ({ row }) => (row.original.subscription ? date.format(row.original.subscription.currentPeriodEnd) : <span className="text-muted-foreground">None</span>),
   },
   {
     header: "Members",
@@ -62,7 +63,13 @@ const columns: ColumnDef<GymRow, unknown>[] = [
   {
     header: "Meta",
     cell: ({ row }) =>
-      row.original.meta === "CONNECTED" ? "Connected" : row.original.meta === "NEEDS_RECONNECT" ? <span className="text-amber-700 dark:text-amber-400">Needs reconnecting</span> : "—",
+      row.original.meta === "CONNECTED" ? (
+        <StatusDot tone="good">Connected</StatusDot>
+      ) : row.original.meta === "NEEDS_RECONNECT" ? (
+        <StatusDot tone="warn">Needs reconnecting</StatusDot>
+      ) : (
+        <span className="text-muted-foreground">Not connected</span>
+      ),
   },
   { header: "Created", cell: ({ row }) => date.format(row.original.createdAt) },
 ];

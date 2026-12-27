@@ -79,7 +79,7 @@ export function PlanForm({ plan, gymCount }: { plan: PlanUpdateInput; gymCount: 
       </fieldset>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {gymCount} gym{gymCount === 1 ? "" : "s"} on this plan. Lower limits apply to new records only — existing data is kept.
+          {gymCount} gym{gymCount === 1 ? "" : "s"} on this plan. Lower limits apply to new records only; existing data is kept.
         </p>
         <Button type="submit" disabled={pending || !form.formState.isDirty}>
           {pending && <Loader2 className="animate-spin" aria-hidden />} Save

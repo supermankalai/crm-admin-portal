@@ -30,7 +30,7 @@ export function SupportAccessForm({ gymId, gymName }: { gymId: string; gymName: 
         <Textarea
           id="support-reason"
           rows={3}
-          placeholder="e.g. Ticket #4821 — owner reports members missing from the check-in list"
+          placeholder="For example: ticket #4821, owner reports members missing from the check-in list"
           aria-invalid={!!form.formState.errors.reason}
           aria-describedby="support-reason-help support-reason-error"
           {...form.register("reason")}

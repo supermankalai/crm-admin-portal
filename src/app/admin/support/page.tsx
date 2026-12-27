@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 import { listSupportSessions } from "@/server/platform/services";
@@ -18,7 +18,7 @@ export default async function AdminSupportPage() {
   return (
     <>
       <PageHeader title="Support access" description="Every time a super admin opened a gym's data, why, and for how long." />
-      <Card className="gap-0 py-0">
+      <Panel body="flush">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -43,7 +43,7 @@ export default async function AdminSupportPage() {
               return (
                 <TableRow key={s.id}>
                   <TableCell>
-                    <Link href={`/admin/gyms/${s.gymId}`} className="font-medium hover:underline">
+                    <Link href={`/admin/gyms/${s.gymId}`} className="font-medium underline-offset-4 hover:underline">
                       {s.gym.name}
                     </Link>
                   </TableCell>
@@ -52,9 +52,9 @@ export default async function AdminSupportPage() {
                   <TableCell className="text-xs">{dateTime.format(s.startedAt)}</TableCell>
                   <TableCell>
                     {active ? (
-                      <Badge variant="warning">Active until {dateTime.format(s.expiresAt)}</Badge>
+                      <StatusDot tone="warn" className="whitespace-normal">Active until {dateTime.format(s.expiresAt)}</StatusDot>
                     ) : (
-                      <Badge variant="secondary">{s.endedAt ? `Ended ${dateTime.format(s.endedAt)}` : "Expired"}</Badge>
+                      <StatusDot tone="neutral" className="whitespace-normal">{s.endedAt ? `Ended ${dateTime.format(s.endedAt)}` : "Expired"}</StatusDot>
                     )}
                   </TableCell>
                   <TableCell>{active && s.superAdminId === admin.id && <EndSessionButton sessionId={s.id} />}</TableCell>
@@ -63,7 +63,7 @@ export default async function AdminSupportPage() {
             })}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
     </>
   );
 }

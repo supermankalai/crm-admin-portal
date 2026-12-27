@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { Segmented } from "@/components/ui/segmented";
 
 const ITEMS = [
   { href: "/admin", label: "Overview", exact: true },
@@ -16,29 +15,18 @@ const ITEMS = [
 /** pendingTrials: requests waiting for review, shown as a count on their tab. */
 export function AdminNav({ pendingTrials = 0 }: { pendingTrials?: number }) {
   const pathname = usePathname();
+  const active = ITEMS.find((item) => (item.exact ? pathname === item.href : pathname.startsWith(item.href)))?.href ?? null;
   return (
-    <nav aria-label="Platform admin" className="flex gap-1">
-      {ITEMS.map((item) => {
-        const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-              active ? "border-primary text-foreground" : "border-transparent"
-            )}
-          >
-            {item.label}
-            {item.href === "/admin/trial-requests" && pendingTrials > 0 && (
-              <span className="ml-1.5 rounded-full bg-primary px-1.5 py-0.5 text-xs text-primary-foreground tabular-nums" aria-label={`${pendingTrials} waiting for review`}>
-                {pendingTrials}
-              </span>
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+    <Segmented
+      label="Platform admin"
+      active={active}
+      className="py-2"
+      items={ITEMS.map((item) => ({
+        key: item.href,
+        href: item.href,
+        label: item.label,
+        count: item.href === "/admin/trial-requests" && pendingTrials > 0 ? pendingTrials : undefined,
+      }))}
+    />
   );
 }

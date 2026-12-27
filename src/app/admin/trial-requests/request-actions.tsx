@@ -62,11 +62,11 @@ export function ApproveButton({ requestId, gymName, contactName, resend = false 
             <DialogDescription>The sign-up link works once, for 7 days{done?.resend ? ", and replaces the earlier one" : ""}. It won&apos;t be shown again.</DialogDescription>
           </DialogHeader>
           {done?.emailed ? (
-            <p className="flex items-start gap-2 rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
+            <p className="flex items-start gap-2 rounded-[14px] bg-good/10 px-3.5 py-2.5 text-sm text-good-text">
               <MailCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> Emailed to {done.email}.
             </p>
           ) : (
-            <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            <p className="flex items-start gap-2 rounded-[14px] bg-warn/10 px-3.5 py-2.5 text-sm text-warn-text">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> The email couldn&apos;t be sent (check the email settings). Share the link below with {contactName} another way.
             </p>
           )}

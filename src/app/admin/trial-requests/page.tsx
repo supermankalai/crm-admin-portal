@@ -3,9 +3,7 @@ import Link from "next/link";
 import { Inbox, Phone } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { LinkTabs } from "@/components/link-tabs";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Segmented } from "@/components/ui/segmented";
 import { formatDateTime } from "@/domain/dates";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 import { listTrialRequests, type TrialRequestStatus } from "@/server/services/signup";
@@ -38,31 +36,30 @@ export default async function TrialRequestsPage({ searchParams }: { searchParams
         description="People asking to start a free trial. They confirm their email first; then you approve (we email them a single-use link to set up their gym, and the 14-day trial starts then) or reject."
       />
       <div className="mb-4">
-        <LinkTabs label="Request status" active={status} tabs={TABS.map((t) => ({ key: t.key, label: t.label, href: `/admin/trial-requests?status=${t.key}`, count: counts[t.key] ?? 0 }))} />
+        <Segmented label="Request status" active={status} items={TABS.map((t) => ({ key: t.key, label: t.label, href: `/admin/trial-requests?status=${t.key}`, count: counts[t.key] ?? 0 }))} />
       </div>
       {status === "UNCONFIRMED" && rows.length > 0 && (
         <p className="mb-3 text-sm text-muted-foreground">These people haven&apos;t clicked the confirmation link yet, so their email may be wrong. They can&apos;t be approved until they confirm; unconfirmed requests lapse after 24 hours.</p>
       )}
       {rows.length === 0 ? (
-        <Card>
+        <div className="rounded-[22px] border bg-card shadow-card">
           <EmptyState icon={<Inbox />} title={status === "PENDING" ? "Nothing waiting for review" : "Nothing here"} description={status === "PENDING" ? "Confirmed requests from the sign-up page appear here." : undefined} />
-        </Card>
+        </div>
       ) : (
-        <div className="grid gap-3">
+        <ul aria-label="Trial requests" className="grid gap-3">
           {rows.map((r) => {
             const linkExpired = r.status === "APPROVED" && r.tokenExpiresAt && r.tokenExpiresAt.getTime() < now;
             return (
-              <Card key={r.id}>
-                <CardContent className="grid gap-3">
+              <li key={r.id} className="animate-rise-in grid gap-3 rounded-[22px] border bg-card p-5 shadow-card sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="grid min-w-0 gap-1">
                       <p className="flex flex-wrap items-center gap-2 font-semibold">
-                        <Link href={`/admin/trial-requests/${r.id}`} className="text-primary underline-offset-4 hover:underline">
+                        <Link href={`/admin/trial-requests/${r.id}`} className="underline-offset-4 hover:underline">
                           {r.gymName}
                         </Link>
-                        <Badge variant="info">{r.plan.name}</Badge>
-                        {r.requestedByUserId && <Badge variant="secondary">Existing customer</Badge>}
-                        {r.internalNote && <Badge variant="outline">Has notes</Badge>}
+                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{r.plan.name}</span>
+                        {r.requestedByUserId && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Existing customer</span>}
+                        {r.internalNote && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">Has notes</span>}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 text-sm">
                         <span className="font-medium">{r.contactName}</span>
@@ -79,9 +76,9 @@ export default async function TrialRequestsPage({ searchParams }: { searchParams
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {[r.city, r.membersRange && `${r.membersRange} members`, r.locations && `${r.locations} branch${r.locations === 1 ? "" : "es"}`].filter(Boolean).join(" · ")}
-                        {" · "}
-                        {r.status === "PENDING" && r.confirmedAt ? `confirmed ${formatDateTime(r.confirmedAt, TRIAL_TZ)}` : `asked ${formatDateTime(r.createdAt, TRIAL_TZ)}`}
+                        {[r.city, r.membersRange && `${r.membersRange} members`, r.locations && `${r.locations} branch${r.locations === 1 ? "" : "es"}`].filter(Boolean).join(", ")}
+                        {r.city || r.membersRange || r.locations ? ". " : ""}
+                        {r.status === "PENDING" && r.confirmedAt ? `Confirmed ${formatDateTime(r.confirmedAt, TRIAL_TZ)}.` : `Asked ${formatDateTime(r.createdAt, TRIAL_TZ)}.`}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -91,22 +88,21 @@ export default async function TrialRequestsPage({ searchParams }: { searchParams
                           <RejectButton requestId={r.id} gymName={r.gymName} />
                         </>
                       )}
-                      <Link href={`/admin/trial-requests/${r.id}`} className="text-sm text-primary underline-offset-4 hover:underline">
+                      <Link href={`/admin/trial-requests/${r.id}`} className="text-sm font-medium underline-offset-4 hover:underline">
                         Details
                       </Link>
                     </div>
                   </div>
-                  {r.message && <p className="rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{r.message}</p>}
+                  {r.message && <p className="rounded-[14px] bg-foreground/[0.035] px-3.5 py-2.5 text-sm whitespace-pre-wrap">{r.message}</p>}
                   {r.status === "APPROVED" && (
-                    <p className={linkExpired ? "text-xs text-amber-700 dark:text-amber-400" : "text-xs text-muted-foreground"}>
+                    <p className={linkExpired ? "text-xs text-warn-text" : "text-xs text-muted-foreground"}>
                       {linkExpired ? "The sign-up link has expired. Send a new one." : `Sign-up link valid until ${formatDateTime(r.tokenExpiresAt!, TRIAL_TZ)}.`}
                     </p>
                   )}
-                </CardContent>
-              </Card>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </>
   );

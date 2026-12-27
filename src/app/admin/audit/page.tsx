@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/pagination";
+import { Panel } from "@/components/panel";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirePlatformAdmin } from "@/server/platform/guard";
@@ -30,8 +30,8 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader title="Platform audit log" description="Append-only. Entries cannot be edited or deleted, even by the database owner role." />
-      <Card className="gap-0 py-0">
-        <form className="flex flex-wrap items-end gap-2 border-b p-4">
+      <Panel body="flush">
+        <form className="flex flex-wrap items-end gap-2 border-b px-5 py-4 sm:px-6">
           <NativeSelect name="action" defaultValue={action ?? ""} className="w-full sm:w-64" aria-label="Filter events">
             {FILTERS.map(([value, label]) => (
               <option key={value} value={value}>
@@ -39,7 +39,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
               </option>
             ))}
           </NativeSelect>
-          <Button type="submit" variant="secondary">
+          <Button type="submit">
             Apply
           </Button>
         </form>
@@ -59,18 +59,18 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
               <TableRow key={r.id}>
                 <TableCell className="text-xs">{dateTime.format(r.createdAt)}</TableCell>
                 <TableCell className="font-mono text-xs">{r.action}</TableCell>
-                <TableCell className="text-xs">{r.actor ? r.actor.email : <span className="text-muted-foreground">anonymous</span>}</TableCell>
-                <TableCell className="text-xs">{r.gymSlug ?? "—"}</TableCell>
+                <TableCell className="text-xs">{r.actor ? r.actor.email : <span className="text-muted-foreground">Not signed in</span>}</TableCell>
+                <TableCell className={r.gymSlug ? "text-xs" : "text-xs text-muted-foreground"}>{r.gymSlug ?? "Platform"}</TableCell>
                 <TableCell className="max-w-96 truncate font-mono text-xs text-muted-foreground" title={JSON.stringify(r.metadata)}>
                   {r.metadata && Object.keys(r.metadata as object).length ? JSON.stringify(r.metadata) : ""}
                 </TableCell>
-                <TableCell className="font-mono text-xs">{r.ip ?? "—"}</TableCell>
+                <TableCell className={r.ip ? "font-mono text-xs" : "text-xs text-muted-foreground"}>{r.ip ?? "Not recorded"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
         <Pagination page={result.page} pageCount={result.pageCount} total={result.total} noun="events" basePath="/admin/audit" params={{ action }} />
-      </Card>
+      </Panel>
     </>
   );
 }
