@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
+import { callOutcomeSchema } from "../validation/marketing";
 import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
 import * as s from "./schemas";
@@ -140,6 +141,9 @@ export const api = {
   staffRecordPayment: { method: "POST", path: "/staff/payments", auth: "staff", tag: "Staff", summary: "Record a payment against an open invoice", body: recordPaymentSchema, response: s.recordPaymentResponseSchema, status: 201 },
   staffClasses: { method: "GET", path: "/staff/classes", auth: "staff", tag: "Staff", summary: "Classes with booking numbers (trainers: their own)", query: s.classesQuerySchema, response: s.staffClassesResponseSchema },
   staffClass: { method: "GET", path: "/staff/classes/{sessionId}", auth: "staff", tag: "Staff", summary: "One class with its bookings and waitlist", params: s.sessionIdParamsSchema, response: s.staffClassDetailSchema },
+  staffFollowUps: { method: "GET", path: "/staff/follow-ups", auth: "staff", tag: "Staff", summary: "Leads to call: counts, progress, the day's leads and done today", query: s.followUpsQuerySchema, response: s.staffFollowUpsResponseSchema },
+  staffLeadOutcome: { method: "POST", path: "/staff/leads/{leadId}/outcome", auth: "staff", tag: "Staff", summary: "Save what happened on a call and when to call next", params: s.leadIdParamsSchema, body: callOutcomeSchema, response: s.callOutcomeResponseSchema },
+  staffLeadWhatsapp: { method: "POST", path: "/staff/leads/{leadId}/whatsapp", auth: "staff", tag: "Staff", summary: "Log a WhatsApp chat with a lead and get its link", params: s.leadIdParamsSchema, response: s.leadWhatsappResponseSchema },
   // ── Trainer ── (own clients and classes; managers and owners: everyone in the gym)
   trainerSchedule: { method: "GET", path: "/trainer/schedule", auth: "staff", tag: "Trainer", summary: "Your classes, personal training sessions and shifts", query: s.classesQuerySchema, response: s.trainerScheduleResponseSchema },
   trainerAttendance: { method: "POST", path: "/trainer/bookings/{bookingId}/attendance", auth: "staff", tag: "Trainer", summary: "Mark a booking attended or no-show (from 30 minutes before the class until a day after)", params: s.bookingIdParamsSchema, body: attendanceSchema, response: s.attendanceResponseSchema },

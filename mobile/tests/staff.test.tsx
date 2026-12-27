@@ -29,3 +29,14 @@ describe("member tabs", () => {
     expect(tabsFor("OWNER", { shop: true })).toEqual(["dashboard", "members", "classes", "alerts", "more"]);
   });
 });
+
+describe("follow-ups tab", () => {
+  it("follow-ups: a tab for the front desk, a route without a tab for owners and managers", () => {
+    expect(tabsFor("FRONT_DESK", { followUps: true })).toEqual(["dashboard", "members", "followups", "classes", "more"]);
+    expect(tabsFor("FRONT_DESK", { followUps: false })).toEqual(["dashboard", "members", "classes", "more"]);
+    expect(tabsFor("OWNER", { followUps: true })).toEqual(["dashboard", "members", "classes", "alerts", "more"]);
+    expect(routesFor("OWNER", { followUps: true })).toContain("followups");
+    expect(routesFor("MANAGER", { followUps: false })).not.toContain("followups");
+    expect(routesFor("TRAINER", { followUps: true })).not.toContain("followups");
+  });
+});

@@ -12,7 +12,7 @@ import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/ten
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor } from "../members/shared";
 import { hasPaidMembership } from "./tracking";
-import { addActivity, assertMarketing, findLead, fullName, leadCrypto, membersWithPhone, OPEN, whatsappUrl } from "./shared";
+import { addActivity, assertDueAhead, assertMarketing, findLead, fullName, leadCrypto, membersWithPhone, OPEN, whatsappUrl } from "./shared";
 
 /**
  * Leads: add, edit, assign, move, follow up, log, lose, reopen, link, delete (docs/MARKETING.md).
@@ -55,6 +55,9 @@ async function assertRefs(tx: Tx, input: Pick<LeadInput, "referredByMemberId" | 
 export async function createLead(ctx: TenantContext, input: LeadInput, meta: RequestMeta): Promise<{ leadId: string; existing: boolean }> {
   guard(ctx);
   const bi = blindIndexOf(ctx, input.phone);
+  // The first follow-up (web Add lead): checked before anything is written.
+  const followUp = input.followUp ? { dueAt: localDueDate(ctx, input.followUp.dueAt), note: input.followUp.note } : null;
+  if (followUp) assertDueAhead(followUp.dueAt);
   return inTenant(ctx, async (tx) => {
     const members = await membersWithPhone(tx, bi);
     // Link only an unambiguous match who isn't a paying member now (a parent's phone isn't the lead).
@@ -65,6 +68,7 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
     });
     if (open) {
       await addActivity(tx, ctx.gym.id, open.id, "NOTE", { staffId: ctx.staffId, body: "Enquired again" });
+      if (followUp) await setFollowUpInTx(tx, ctx, open.id, followUp.dueAt, followUp.note, meta);
       return { leadId: open.id, existing: true };
     }
 
@@ -104,6 +108,7 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
     await addActivity(tx, ctx.gym.id, id, "CREATED", { staffId: ctx.staffId, body: input.sourceDetail ? `From ${input.sourceDetail}` : null });
     if (linked) await addActivity(tx, ctx.gym.id, id, "MATCHED_MEMBER", { automatic: true, body: `Matched to member #${linked.memberNumber} by phone`, data: { memberId: linked.id } });
     await recordAudit(tx, ctx, { action: "lead.create", entityType: "Lead", entityId: id, changes: { source: input.source, assignedToStaffId: assignee } }, meta);
+    if (followUp) await setFollowUpInTx(tx, ctx, id, followUp.dueAt, followUp.note, meta);
     return { leadId: id, existing: false };
   });
 }
@@ -194,17 +199,19 @@ export async function moveStage(ctx: TenantContext, input: { leadId: string; sta
 
 export async function markLost(ctx: TenantContext, input: { leadId: string; reason: LostReason; note: string | null }, meta: RequestMeta) {
   guard(ctx);
-  return inTenant(ctx, async (tx) => {
-    const lead = await findLead(tx, input.leadId);
-    if (!isOpenStage(lead.stage)) throw new ValidationError("Only an open lead can be marked as lost.");
-    await tx.lead.update({
-      where: { id: lead.id },
-      data: { stage: "LOST", lostReason: input.reason, lostNote: input.note, nextFollowUpAt: null, nextFollowUpNote: null },
-      select: { id: true },
-    });
-    await addActivity(tx, ctx.gym.id, lead.id, "LOST", { staffId: ctx.staffId, body: [LOST_REASON_LABELS[input.reason], input.note].filter(Boolean).join(": ") });
-    await recordAudit(tx, ctx, { action: "lead.lost", entityType: "Lead", entityId: lead.id, changes: { reason: input.reason } }, meta);
+  return inTenant(ctx, async (tx) => markLostInTx(tx, ctx, await findLead(tx, input.leadId), input, meta));
+}
+
+/** Mark as lost inside a caller's transaction (also used when a call ends "Not interested"). */
+export async function markLostInTx(tx: Tx, ctx: TenantContext, lead: { id: string; stage: LeadStage }, input: { reason: LostReason; note: string | null }, meta: RequestMeta) {
+  if (!isOpenStage(lead.stage)) throw new ValidationError("Only an open lead can be marked as lost.");
+  await tx.lead.update({
+    where: { id: lead.id },
+    data: { stage: "LOST", lostReason: input.reason, lostNote: input.note, nextFollowUpAt: null, nextFollowUpNote: null },
+    select: { id: true },
   });
+  await addActivity(tx, ctx.gym.id, lead.id, "LOST", { staffId: ctx.staffId, body: [LOST_REASON_LABELS[input.reason], input.note].filter(Boolean).join(": ") });
+  await recordAudit(tx, ctx, { action: "lead.lost", entityType: "Lead", entityId: lead.id, changes: { reason: input.reason } }, meta);
 }
 
 export async function reopenLead(ctx: TenantContext, input: { leadId: string }, meta: RequestMeta) {
@@ -217,17 +224,27 @@ export async function reopenLead(ctx: TenantContext, input: { leadId: string }, 
   });
 }
 
+/** A gym-local "YYYY-MM-DDTHH:mm" as an instant. */
+export function localDueDate(ctx: TenantContext, dueAt: string): Date {
+  const [date, time] = dueAt.split("T");
+  return localDateTime(date, time, ctx.gym.timezone);
+}
+
 export async function setFollowUp(ctx: TenantContext, input: { leadId: string; dueAt: string; note: string }, meta: RequestMeta) {
   guard(ctx);
-  const [date, time] = input.dueAt.split("T");
-  const dueAt = localDateTime(date, time, ctx.gym.timezone);
+  const dueAt = localDueDate(ctx, input.dueAt);
   return inTenant(ctx, async (tx) => {
     const lead = await findLead(tx, input.leadId);
     if (!isOpenStage(lead.stage)) throw new ValidationError("Follow-ups are for open leads.");
-    await tx.lead.update({ where: { id: lead.id }, data: { nextFollowUpAt: dueAt, nextFollowUpNote: input.note, followUpNotifiedAt: null }, select: { id: true } });
-    await addActivity(tx, ctx.gym.id, lead.id, "FOLLOW_UP_SET", { staffId: ctx.staffId, body: `${formatDateTime(dueAt, ctx.gym.timezone)}: ${input.note}` });
-    await recordAudit(tx, ctx, { action: "lead.follow_up", entityType: "Lead", entityId: lead.id }, meta);
+    await setFollowUpInTx(tx, ctx, lead.id, dueAt, input.note, meta);
   });
+}
+
+/** Set the next follow-up inside a caller's transaction (the lead is known to be open). */
+export async function setFollowUpInTx(tx: Tx, ctx: TenantContext, leadId: string, dueAt: Date, note: string, meta: RequestMeta) {
+  await tx.lead.update({ where: { id: leadId }, data: { nextFollowUpAt: dueAt, nextFollowUpNote: note, followUpNotifiedAt: null }, select: { id: true } });
+  await addActivity(tx, ctx.gym.id, leadId, "FOLLOW_UP_SET", { staffId: ctx.staffId, body: `${formatDateTime(dueAt, ctx.gym.timezone)}: ${note}` });
+  await recordAudit(tx, ctx, { action: "lead.follow_up", entityType: "Lead", entityId: leadId }, meta);
 }
 
 const LOG_DEFAULTS = { NOTE: "", CALL: "Called", WHATSAPP: "Opened a WhatsApp chat" } as const;

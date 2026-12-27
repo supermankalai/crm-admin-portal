@@ -199,6 +199,9 @@ export function SellPackageDialog({
   trainers,
   member,
   defaultTrainerId,
+  open: openProp,
+  onOpenChange,
+  hideTrigger = false,
 }: {
   gymSlug: string;
   today: string;
@@ -208,9 +211,18 @@ export function SellPackageDialog({
   trainers: { id: string; name: string }[];
   member?: { id: string; name: string };
   defaultTrainerId?: string;
+  /** Opened from elsewhere (the member page header): pass `open`, and `hideTrigger` to drop the button. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (o: boolean) => {
+    setOwnOpen(o);
+    onOpenChange?.(o);
+  };
   const [picked, setPicked] = useState<PickedMember | null>(null);
   const [pending, startTransition] = useTransition();
   const onSale = packages.filter((p) => p.isActive);
@@ -239,9 +251,11 @@ export function SellPackageDialog({
   };
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={onSale.length === 0} title={onSale.length === 0 ? "Add a PT package first (Personal training → Packages)" : undefined}>
-        <ShoppingBag aria-hidden /> Sell PT package
-      </Button>
+      {!hideTrigger && (
+        <Button variant="outline" onClick={() => setOpen(true)} disabled={onSale.length === 0} title={onSale.length === 0 ? "Add a PT package first (Personal training → Packages)" : undefined}>
+          <ShoppingBag aria-hidden /> Sell PT package
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={close}>
         <DialogContent className="sm:max-w-xl">
           <form

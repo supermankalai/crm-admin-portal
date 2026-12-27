@@ -1,7 +1,7 @@
 "use client";
 
 import { gymBase } from "@/lib/gym-url";
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -43,6 +43,7 @@ import {
   updateLeadAction,
   assignLeadAction,
 } from "./actions";
+import { FirstFollowUpFields } from "./first-follow-up";
 
 type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 type Option = { id: string; name: string };
@@ -77,13 +78,19 @@ export function LeadDialog({
   plans,
   canAssignOthers,
   initial,
+  trigger,
+  timezone,
 }: {
   gymSlug: string;
   staff: Option[];
   plans: Option[];
   canAssignOthers: boolean;
+  /** The gym's time zone: "Next follow-up" days (new leads only). */
+  timezone: string;
   /** With a leadId: edit that lead (an "Edit" button); otherwise "Add lead". */
   initial?: LeadFormInitial;
+  /** A button of your own in place of Edit / Add lead; call open() to show the form. */
+  trigger?: (open: () => void) => ReactNode;
 }) {
   const router = useRouter();
   const d = useDialog();
@@ -110,10 +117,14 @@ export function LeadDialog({
   });
   const errors = form.formState.errors;
   const source = useWatch({ control: form.control, name: "source" });
+  const { setValue } = form;
+  const setFirstFollowUp = useCallback((v: { dueAt: string; note: string }) => setValue("followUp", v), [setValue]);
 
   return (
     <>
-      {editing ? (
+      {trigger ? (
+        trigger(() => d.setOpen(true))
+      ) : editing ? (
         <Button variant="outline" onClick={() => d.setOpen(true)}>
           <Pencil aria-hidden /> Edit
         </Button>
@@ -133,7 +144,8 @@ export function LeadDialog({
                 const r: Result<{ leadId: string; existing?: boolean }> = editing
                   ? await updateLeadAction(gymSlug, { ...values, leadId: initial!.leadId })
                   : await createLeadAction(gymSlug, values);
-                if (!report(r, (f, m) => form.setError(f as "phone", { message: m }))) return;
+                // The server names the follow-up's time "dueAt".
+                if (!report(r, (f, m) => form.setError((f === "dueAt" ? "followUp.dueAt" : f) as "phone", { message: m }))) return;
                 if (!editing && r.data.existing) toast.info("This person already has an open lead. We added a note to it.");
                 else toast.success(editing ? "Lead saved." : "Lead added.");
                 d.close();
@@ -247,6 +259,7 @@ export function LeadDialog({
                 </NativeSelect>
               </div>
             )}
+            {!editing && <FirstFollowUpFields timezone={timezone} onChange={setFirstFollowUp} error={errors.followUp?.dueAt?.message ?? errors.followUp?.message} />}
             <div className="grid gap-2">
               <Label htmlFor="lead-note">Note (optional)</Label>
               <Textarea id="lead-note" rows={2} {...form.register("note")} />

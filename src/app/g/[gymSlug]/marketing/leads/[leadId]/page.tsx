@@ -71,6 +71,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
             <>
               <LeadDialog
                 gymSlug={slug}
+                timezone={tz}
                 staff={options.staff}
                 plans={options.plans}
                 canAssignOthers={canManage}

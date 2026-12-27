@@ -3,6 +3,8 @@
  * Stages move by staff action, except Trial visited (a check-in) and Joined (a membership sale).
  */
 
+import type { Permission } from "./permissions";
+
 export const LEAD_SOURCES = ["WALK_IN", "PHONE", "WEBSITE_FORM", "REFERRAL", "INSTAGRAM", "FACEBOOK", "GOOGLE", "OTHER"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
@@ -151,4 +153,13 @@ export function leadNewText(name: string, source: LeadSource): { title: string; 
 
 export function leadFollowUpText(name: string, note: string): { title: string; body: string } {
   return { title: "Follow-up due", body: `${name}: ${note}` };
+}
+
+/**
+ * The "Add enquiry" shortcut in the top bar (it opens the Add lead form): for staff who can add
+ * leads, when the gym's plan has Marketing and the gym can be changed (not read-only, not a
+ * support session).
+ */
+export function showAddEnquiry(permissions: ReadonlySet<Permission>, gym: { marketing: boolean; writable: boolean }): boolean {
+  return permissions.has("leads.manage") && gym.marketing && gym.writable;
 }

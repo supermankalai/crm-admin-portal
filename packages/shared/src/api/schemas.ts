@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
+import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { GENDERS } from "../domain/gender";
+import { LEAD_STAGES } from "../domain/marketing";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
 import { SHOP_CATEGORIES, SHOP_ORDER_STATUSES } from "../domain/shop";
 import { STUDIO_GROUPS, STUDIO_SETS } from "../domain/studio";
@@ -139,6 +141,8 @@ export const currentGymSchema = z.object({
   studio: z.boolean().optional(),
   /** Members: the plan has the shop, so "My orders" stays reachable even with nothing on show. */
   shopOrders: z.boolean().optional(),
+  /** Staff: lead follow-ups (the plan has Marketing and the role works leads). Absent from older servers. */
+  followUps: z.boolean().optional(),
   /** Members: the gym's front desk phone and address, for "Renew" on the home screen. Absent from older servers. */
   phone: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
@@ -346,6 +350,56 @@ export const invoicesPageSchema = pageOf(invoiceItemSchema);
 
 // ─────────────────────────────── Staff app ───────────────────────────────
 
+// ── Lead follow-ups (staff) ──
+
+export const followUpsQuerySchema = z.object({
+  scope: z.enum(["mine", "everyone"]).optional(),
+  day: z.enum(["overdue", "today", "tomorrow"]).optional(),
+});
+export const leadIdParamsSchema = z.object({ leadId: z.string().min(1).max(64) });
+const callOutcomeEnum = z.enum(CALL_OUTCOMES);
+const followUpLeadSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  firstName: z.string(),
+  phone: z.string(),
+  stage: z.enum(LEAD_STAGES),
+  /** The source's label ("Walk-in", "Instagram"). */
+  source: z.string(),
+  dueAt: isoDateTime,
+  /** A follow-up date was set; otherwise a New lead, due from when it came in. */
+  dated: z.boolean(),
+  note: z.string(),
+  unassigned: z.boolean(),
+  lastContact: z.object({ kind: z.enum(["CALL", "WHATSAPP", "NOTE"]), at: isoDateTime, outcome: callOutcomeEnum.nullable() }).nullable(),
+});
+const nextStepSchema = z
+  .discriminatedUnion("kind", [z.object({ kind: z.literal("followUp"), at: isoDateTime }), z.object({ kind: z.literal("trial"), date: dateOnly }), z.object({ kind: z.literal("lost") })])
+  .nullable();
+export const staffFollowUpsResponseSchema = z.object({
+  scope: z.enum(["mine", "everyone"]),
+  day: z.enum(["overdue", "today", "tomorrow"]),
+  today: dateOnly,
+  counts: z.object({ overdue: z.number().int(), today: z.number().int(), tomorrow: z.number().int() }),
+  progress: z.object({ done: z.number().int(), total: z.number().int() }),
+  /** The day's leads, due first (at most 200; the counts are exact). */
+  leads: z.array(followUpLeadSchema),
+  /** Today only: leads with an outcome saved today that aren't due again today. */
+  doneToday: z.array(z.object({ id: z.string(), name: z.string(), outcome: callOutcomeEnum, at: isoDateTime, next: nextStepSchema })),
+});
+export const callOutcomeResponseSchema = z.object({ outcome: callOutcomeEnum, nextFollowUpAt: isoDateTime.nullable(), trialStartDate: dateOnly.nullable(), lost: z.boolean() });
+export const leadWhatsappResponseSchema = z.object({ waUrl: z.string().nullable() });
+export const followUpSummarySchema = z.object({
+  scope: z.enum(["mine", "everyone"]),
+  /** Open leads due by the end of today (overdue included). */
+  toCall: z.number().int(),
+  overdue: z.number().int(),
+  done: z.number().int(),
+  total: z.number().int(),
+  /** firstName, stage and dated let the app ask "How did the call go?" after a call from the card (absent from older servers). */
+  next: z.object({ id: z.string(), name: z.string(), firstName: z.string().optional(), stage: z.enum(LEAD_STAGES).optional(), dated: z.boolean().optional(), phone: z.string(), dueAt: isoDateTime }).nullable(),
+});
+
 export const staffDashboardResponseSchema = z.object({
   today: dateOnly,
   checkInsToday: z.number().int(),
@@ -356,6 +410,8 @@ export const staffDashboardResponseSchema = z.object({
   revenue: z.object({ todayMinor: z.number().int(), monthMinor: z.number().int() }).nullable(),
   expiring: z.array(z.object({ memberId: z.string(), name: z.string(), plan: z.string(), endDate: dateOnly })),
   overdue: z.object({ count: z.number().int(), totalMinor: z.number().int() }).nullable(),
+  /** Lead follow-ups for the Dashboard card: null when not available, absent from older servers. */
+  followUps: followUpSummarySchema.nullable().optional(),
   todaysClasses: z.array(
     z.object({
       id: z.string(),

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import type { RequestOf, ResponseOf } from "@fitcrm/shared/api/contract";
 import { useSession } from "@/hooks/use-session";
 import type { GymRole } from "@fitcrm/shared/api/schemas";
-import { routesFor, type TabKey } from "@/nav/tabs";
+import { routesFor, type GymFlags, type TabKey } from "@/nav/tabs";
 import { gymKey } from "./query";
 import { api } from "./session";
 
@@ -113,7 +113,12 @@ const TARGETS = {
   members: { route: "/members", tab: "members" },
 } as const satisfies Record<NonNullable<InboxItem["target"]>, { route: string; tab: TabKey }>;
 
-export function targetRoute(target: InboxItem["target"], role: GymRole | undefined) {
+/** Lead alerts carry no target (older apps would reject a new one), so they route by their type. */
+const LEAD_TYPES: readonly InboxItem["type"][] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE"];
+
+export function targetRoute(target: InboxItem["target"], role: GymRole | undefined, gym?: GymFlags, type?: InboxItem["type"]) {
+  const allowed = routesFor(role, gym);
+  if (type && LEAD_TYPES.includes(type)) return allowed.includes("followups") ? "/followups" : null;
   const t = target ? TARGETS[target] : null;
-  return t && routesFor(role).includes(t.tab) ? t.route : null;
+  return t && allowed.includes(t.tab) ? t.route : null;
 }

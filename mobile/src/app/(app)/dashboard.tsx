@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { FollowUpsCard } from "@/components/follow-ups/dashboard-card";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { Card, FormError, Skeleton } from "@/components/ui";
@@ -29,6 +30,7 @@ export default function DashboardTab() {
         <FormError message={errorMessage(q.error)} />
       ) : (
         <>
+          {d.followUps ? <FollowUpsCard data={d.followUps} tz={tz} now={new Date(q.dataUpdatedAt)} /> : null}
           <View className="flex-row flex-wrap gap-3">
             <Stat label="Check-ins today" value={String(d.checkInsToday)} />
             <Stat label="Active members" value={String(d.activeMembers)} sub={d.newThisMonth ? `+${d.newThisMonth} this month` : undefined} />

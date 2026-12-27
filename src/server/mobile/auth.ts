@@ -14,6 +14,7 @@ import { logger } from "@/server/logger";
 import { enforce, hashIdentifier, RATE_LIMITS, RateLimitError, reset } from "@/server/security/rate-limit";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { liveSessionsAvailable } from "@/server/services/live/join";
+import { followUpsAvailable } from "@/server/services/marketing/follow-ups";
 import { memberShopVisible } from "@/server/services/shop/member-orders";
 import { memberStudioVisible } from "@/server/services/studio/member";
 import { memberGymContact } from "@/server/services/member-home";
@@ -398,6 +399,7 @@ export async function currentGymOf(ctx: TenantContext | MemberContext): Promise<
     shop: isMember ? await memberShopVisible(ctx as MemberContext) : Boolean(ctx.plan?.features.shop),
     shopOrders: Boolean(ctx.plan?.features.shop),
     studio: isMember ? await memberStudioVisible(ctx as MemberContext) : false,
+    followUps: isMember ? false : followUpsAvailable(ctx as TenantContext),
     ...(isMember ? await memberGymContact(ctx as MemberContext) : {}),
   };
 }
