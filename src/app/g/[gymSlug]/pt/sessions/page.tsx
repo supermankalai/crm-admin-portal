@@ -1,15 +1,17 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { DeliveryBadge, JoinCallButton } from "@/components/live/live-ui";
+import { JoinCallButton } from "@/components/live/live-ui";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { WeekNav } from "@/components/week-nav";
 import { addDays, formatDate, isDateString, localDate, localTime } from "@/domain/dates";
 import { liveAttendance, presenceLabel } from "@/server/services/live/attendance";
 import { liveSessionsAvailable } from "@/server/services/live/join";
@@ -18,7 +20,7 @@ import { listTrainers } from "@/server/services/pt/clients";
 import { listSessions } from "@/server/services/pt/sessions";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { BookSessionDialog, SessionActions } from "../pt-forms";
-import { PtTabs, SESSION_STATUS, SessionStatusBadge } from "../pt-shared";
+import { OnlineDot, PtTabs, SESSION_STATUS, SessionStatusDot } from "../pt-shared";
 
 export const metadata: Metadata = { title: "PT sessions" };
 
@@ -62,27 +64,8 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
       />
       <PtTabs slug={slug} active="sessions" />
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="icon" aria-label="Previous week">
-            <Link href={qs(addDays(from, -7))}>
-              <ChevronLeft aria-hidden />
-            </Link>
-          </Button>
-          <span className="min-w-44 text-center text-sm font-medium">
-            {formatDate(from)} – {formatDate(to)}
-          </span>
-          <Button asChild variant="outline" size="icon" aria-label="Next week">
-            <Link href={qs(addDays(from, 7))}>
-              <ChevronRight aria-hidden />
-            </Link>
-          </Button>
-          {from !== today && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={qs(today)}>Today</Link>
-            </Button>
-          )}
-        </div>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <WeekNav label={`${formatDate(from)} – ${formatDate(to)}`} prevHref={qs(addDays(from, -7))} nextHref={qs(addDays(from, 7))} currentHref={qs(today)} isCurrent={from === today} currentLabel="Today" />
         <form className="flex flex-wrap items-end gap-2" role="search">
           <input type="hidden" name="from" value={from} />
           {isManager && (
@@ -109,7 +92,7 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
         </form>
       </div>
 
-      <Card className="gap-0 py-0">
+      <Panel body="flush">
         {sessions.length === 0 ? (
           <EmptyState icon={<CalendarDays />} title="No PT sessions this week" description="Book one with Book session, or from a client's page." />
         ) : (
@@ -130,10 +113,10 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
               </TableHeader>
               <TableBody>
                 {[...days.entries()].map(([day, list]) => [
-                  <TableRow key={day} className="bg-muted/40 hover:bg-muted/40">
-                    <TableCell colSpan={isManager ? 7 : 6} className="py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  <TableRow key={day} className="hover:bg-transparent">
+                    <TableCell colSpan={isManager ? 7 : 6} className="pt-5 pb-2 text-[13px] font-medium">
                       {formatDate(day, tz, "long")}
-                      {day === today && " · Today"}
+                      {day === today && <span className="ml-2 rounded-full bg-foreground px-2 py-0.5 text-xs text-background">Today</span>}
                     </TableCell>
                   </TableRow>,
                   ...list.map((s) => {
@@ -145,22 +128,22 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
                           {localTime(s.startsAt, tz)}–{localTime(s.endsAt, tz)}
                         </TableCell>
                         <TableCell>
-                          <Link href={`${gymBase(slug)}/pt/clients/${s.member.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                          <Link href={`${gymBase(slug)}/pt/clients/${s.member.id}`} className="font-medium underline-offset-4 hover:underline">
                             {s.member.name}
                           </Link>
                         </TableCell>
                         {isManager && <TableCell className="text-sm">{s.trainer.name}</TableCell>}
                         <TableCell className="text-sm text-muted-foreground">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {s.focus ?? "—"} <DeliveryBadge mode={s.deliveryMode} />
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {s.focus ?? "No focus set"} <OnlineDot mode={s.deliveryMode} />
                           </div>
-                          {presence.get(s.id)?.get(s.member.id) && <div className="text-xs text-sky-700 dark:text-sky-400">Client {presenceLabel(presence.get(s.id)!.get(s.member.id)!)}</div>}
+                          {presence.get(s.id)?.get(s.member.id) && <div className="mt-0.5 text-xs">Client {presenceLabel(presence.get(s.id)!.get(s.member.id)!)}</div>}
                         </TableCell>
-                        <TableCell className={s.cover || s.status === "CANCELLED" ? "text-sm text-muted-foreground" : "text-sm text-amber-700 dark:text-amber-400"}>
-                          {s.status === "CANCELLED" ? "—" : (s.cover ?? "Not covered")}
+                        <TableCell className="text-sm text-muted-foreground">
+                          {s.status === "CANCELLED" ? "Not needed" : (s.cover ?? <StatusDot tone="warn">Not covered</StatusDot>)}
                         </TableCell>
                         <TableCell>
-                          <SessionStatusBadge status={s.status} />
+                          <SessionStatusDot status={s.status} />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex flex-wrap items-center justify-end gap-1">
@@ -176,7 +159,7 @@ export default async function PtSessionsPage({ params, searchParams }: { params:
             </Table>
           </div>
         )}
-      </Card>
+      </Panel>
     </>
   );
 }

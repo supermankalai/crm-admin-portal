@@ -1,13 +1,14 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertCircle, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { MemberStatusBadge } from "@/components/members/member-badges";
+import { MemberStatusDot } from "@/components/members/member-badges";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,7 +42,7 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
       />
       <PtTabs slug={slug} active="clients" />
 
-      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
+      <form className="mb-6 flex flex-wrap items-end gap-2" role="search">
         <Input name="q" defaultValue={sp.q ?? ""} placeholder="Name or M-number" aria-label="Search clients" className="w-56" />
         {isManager && (
           <NativeSelect name="trainer" defaultValue={sp.trainer ?? ""} aria-label="Filter by trainer" className="w-48">
@@ -71,7 +72,7 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
         )}
       </form>
 
-      <Card className="gap-0 py-0">
+      <Panel body="flush">
         {clients.length === 0 ? (
           <EmptyState
             icon={<Users />}
@@ -96,17 +97,13 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
                 {clients.map((c) => (
                   <TableRow key={c.memberId}>
                     <TableCell>
-                      <Link href={`${gymBase(slug)}/pt/clients/${c.memberId}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                      <Link href={`${gymBase(slug)}/pt/clients/${c.memberId}`} className="font-medium underline-offset-4 hover:underline">
                         {c.name}
                       </Link>
-                      <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="font-mono">{c.memberNumber}</span>
-                        <MemberStatusBadge status={c.status} />
-                        {c.needsAttention && (
-                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                            <AlertCircle className="size-3" aria-hidden /> Needs attention
-                          </span>
-                        )}
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>{c.memberNumber}</span>
+                        <MemberStatusDot status={c.status} />
+                        {c.needsAttention && <StatusDot tone="warn">Needs attention</StatusDot>}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -121,16 +118,16 @@ export default async function PtClientsPage({ params, searchParams }: { params: 
                     </TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{formatDate(c.since)}</TableCell>
                     <TableCell className="text-right tabular-nums">{c.sessions30d}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{c.lastSession ? formatDate(c.lastSession, tz) : "—"}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{c.nextSession ? formatDate(c.nextSession, tz) : "—"}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{c.lastMeasuredOn ? formatDate(c.lastMeasuredOn) : "—"}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{c.lastSession ? formatDate(c.lastSession, tz) : <span className="text-muted-foreground">None yet</span>}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{c.nextSession ? formatDate(c.nextSession, tz) : <span className="text-muted-foreground">Nothing booked</span>}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{c.lastMeasuredOn ? formatDate(c.lastMeasuredOn) : <span className="text-muted-foreground">Never</span>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
         )}
-      </Card>
+      </Panel>
     </>
   );
 }

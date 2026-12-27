@@ -1,5 +1,7 @@
+import { StatusDot } from "@/components/status-dot";
 import { Badge } from "@/components/ui/badge";
 import type { MemberStatus, MembershipState } from "@/domain/membership";
+import type { RowTone } from "@/domain/member-list";
 
 const MEMBER: Record<MemberStatus, { label: string; variant: "success" | "info" | "warning" | "secondary" }> = {
   active: { label: "Active", variant: "success" },
@@ -18,6 +20,17 @@ const MEMBERSHIP: Record<MembershipState, { label: string; variant: "success" | 
 
 export function MemberStatusBadge({ status }: { status: MemberStatus }) {
   return <Badge variant={MEMBER[status].variant}>{MEMBER[status].label}</Badge>;
+}
+
+const MEMBER_TONE: Record<MemberStatus, RowTone> = { active: "good", frozen: "info", expired: "warn", none: "neutral" };
+
+/** The member's status in the new style: a dot and its word. */
+export function MemberStatusDot({ status, className }: { status: MemberStatus; className?: string }) {
+  return (
+    <StatusDot tone={MEMBER_TONE[status]} className={className}>
+      {MEMBER[status].label}
+    </StatusDot>
+  );
 }
 
 export function MembershipStateBadge({ state, cancelling }: { state: MembershipState; cancelling?: boolean }) {

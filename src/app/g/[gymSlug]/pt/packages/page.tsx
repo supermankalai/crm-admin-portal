@@ -3,8 +3,8 @@ import { Package } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney, invoiceTotals } from "@/domain/money";
 import { todayFor } from "@/server/services/members/shared";
@@ -43,7 +43,7 @@ export default async function PtPackagesPage({ params }: { params: Promise<{ gym
       />
       <PtTabs slug={slug} active="packages" />
 
-      <Card className="gap-0 py-0">
+      <Panel body="flush">
         {packages.length === 0 ? (
           <EmptyState icon={<Package />} title="No PT packages yet" description={isManager ? "Add one with New package, for example 10 sessions valid for 90 days." : "Owners and managers add the packages the gym sells."} />
         ) : (
@@ -79,7 +79,7 @@ export default async function PtPackagesPage({ params }: { params: Promise<{ gym
                     <TableCell className="text-right tabular-nums">{formatMoney(invoiceTotals(p.priceMinor, ctx.gym.taxRateBps).totalMinor, currency)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(Math.round(p.priceMinor / p.sessionCount), currency)}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.sold}</TableCell>
-                    <TableCell>{p.isActive ? <Badge variant="success">On sale</Badge> : <Badge variant="secondary">Not on sale</Badge>}</TableCell>
+                    <TableCell>{p.isActive ? <StatusDot tone="good">On sale</StatusDot> : <StatusDot tone="neutral">Not on sale</StatusDot>}</TableCell>
                     {isManager && canWrite && (
                       <TableCell className="text-right whitespace-nowrap">
                         <PackageDialog gymSlug={slug} currency={currency} pkg={p} />
@@ -92,21 +92,15 @@ export default async function PtPackagesPage({ params }: { params: Promise<{ gym
             </Table>
           </div>
         )}
-      </Card>
+      </Panel>
 
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle>Booking rule</CardTitle>
-          <CardDescription>{required ? "PT sessions need a package credit." : "PT sessions can be booked without a package."}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {hasPermission(ctx, "settings.manage") && canWrite ? (
-            <CreditsRequiredSwitch gymSlug={slug} required={required} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Only the gym owner can change this.</p>
-          )}
-        </CardContent>
-      </Card>
+      <Panel className="mt-4" title="Booking rule" description={required ? "PT sessions need a package credit." : "PT sessions can be booked without a package."}>
+        {hasPermission(ctx, "settings.manage") && canWrite ? (
+          <CreditsRequiredSwitch gymSlug={slug} required={required} />
+        ) : (
+          <p className="text-sm text-muted-foreground">Only the gym owner can change this.</p>
+        )}
+      </Panel>
     </>
   );
 }

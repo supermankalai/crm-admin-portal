@@ -2,14 +2,15 @@ import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ImageIcon, Lock, Target } from "lucide-react";
+import { ArrowLeft, Lock } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
-import { DeliveryBadge, JoinCallButton } from "@/components/live/live-ui";
-import { MemberStatusBadge } from "@/components/members/member-badges";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { JoinCallButton } from "@/components/live/live-ui";
+import { MemberStatusDot } from "@/components/members/member-badges";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { formatDate, formatDateTime, localTime } from "@/domain/dates";
 import { MEASUREMENTS } from "@/domain/progress";
+import { cn } from "@/lib/utils";
 import { NotFoundError } from "@/server/errors";
 import { todayFor } from "@/server/services/members/shared";
 import { listTrainers, ptClient } from "@/server/services/pt/clients";
@@ -18,11 +19,13 @@ import { liveSessionsAvailable } from "@/server/services/live/join";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { AssignTrainerDialog, BookSessionDialog, EditGoalDialog, EndAssignmentButton, ProgressChart, PtNoteForm, SessionActions } from "../../pt-forms";
 import { SellPackageDialog } from "../../package-forms";
-import { GoalBadge, MemberPackagesList, SessionStatusBadge } from "../../pt-shared";
+import { GoalBadge, MemberPackagesList, OnlineDot, SessionStatusDot } from "../../pt-shared";
 
 export const metadata: Metadata = { title: "PT client" };
 
-const signed = (n: number | null, unit: string) => (n === null ? "—" : `${n > 0 ? "+" : ""}${n} ${unit}`);
+const signed = (n: number | null, unit: string) => (n === null ? "No change yet" : `${n > 0 ? "+" : ""}${n} ${unit}`);
+const PLAN_STATUS = { ACTIVE: { label: "Active", tone: "good" }, DRAFT: { label: "Draft", tone: "info" }, ARCHIVED: { label: "Archived", tone: "neutral" } } as const;
+const SUB = "mb-2 text-[13px] font-medium text-muted-foreground";
 
 export default async function PtClientPage({ params }: { params: Promise<{ gymSlug: string; memberId: string }> }) {
   const { gymSlug, memberId } = await params;
@@ -53,15 +56,15 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
       <Link href={`${gymBase(gymSlug)}/pt/clients`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> PT clients
       </Link>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="type-title">{d.member.name}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span className="font-mono">{d.member.memberNumber}</span>
-            <MemberStatusBadge status={d.member.status} />
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>{d.member.memberNumber}</span>
+            <MemberStatusDot status={d.member.status} />
             {d.member.membership && <span>{d.member.membership}</span>}
             {hasPermission(ctx, "members.viewAll") && (
-              <Link href={`${gymBase(gymSlug)}/members/${d.member.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`${gymBase(gymSlug)}/members/${d.member.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
                 Member profile
               </Link>
             )}
@@ -88,14 +91,10 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
       </div>
 
       {/* Trainers and goals */}
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>Personal training</CardTitle>
-          <CardDescription>{d.assignments.length === 0 ? "No trainer at the moment." : "Progress toward each target comes from the member's own measurements."}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
+      <Panel className="mb-4" title="Personal training" description={d.assignments.length === 0 ? "No trainer at the moment." : "Progress toward each target comes from the member's own measurements."}>
+        <div className="grid gap-4">
           {d.assignments.map((a) => (
-            <div key={a.id} className="grid gap-3 rounded-lg border p-4">
+            <div key={a.id} className="grid gap-4 rounded-[18px] border bg-muted/30 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="grid gap-1">
                   <p className="font-medium">
@@ -104,9 +103,11 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
                   </p>
                   <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <GoalBadge goal={a.goal} />
-                    Since {formatDate(a.startedOn)}
-                    {a.assignedBy && ` · assigned by ${a.assignedBy}`}
-                    {a.targets?.targetDate && ` · target date ${formatDate(a.targets.targetDate)}`}
+                    <span>
+                      Since {formatDate(a.startedOn)}
+                      {a.assignedBy && `, assigned by ${a.assignedBy}`}
+                      {a.targets?.targetDate && `, target date ${formatDate(a.targets.targetDate)}`}
+                    </span>
                   </p>
                 </div>
                 {canWrite && isManager && (
@@ -118,21 +119,19 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
               </div>
               {a.targets?.note && <p className="text-sm whitespace-pre-wrap">{a.targets.note}</p>}
               {a.progress.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   {a.progress.map((p) => (
-                    <div key={p.metric} className="grid gap-1.5">
+                    <div key={p.metric} className="grid gap-2">
                       <div className="flex items-baseline justify-between gap-2 text-sm">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <Target className="size-4 text-muted-foreground" aria-hidden /> {p.label}
-                        </span>
-                        <span className="tabular-nums text-muted-foreground">
-                          {p.start} → {p.current} / {p.target} {p.unit}
+                        <span className="font-medium">{p.label}</span>
+                        <span className="type-fig text-muted-foreground tabular-nums">
+                          {p.start} → <span className="text-foreground">{p.current}</span> / {p.target} {p.unit}
                         </span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={p.percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.label} target progress`}>
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${p.percent}%` }} />
+                        <div className={cn("animate-bar-reveal h-full rounded-full", p.reached ? "bg-good" : "bg-foreground/60")} style={{ width: `${p.percent}%` }} />
                       </div>
-                      <p className="text-xs text-muted-foreground">{p.reached ? "Target reached" : `${p.percent}% of the way · ${p.remaining} ${p.unit} to go`}</p>
+                      {p.reached ? <StatusDot tone="good">Target reached</StatusDot> : <p className="text-xs text-muted-foreground">{`${p.percent}% of the way, ${p.remaining} ${p.unit} to go`}</p>}
                     </div>
                   ))}
                 </div>
@@ -143,38 +142,34 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
               )}
             </div>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         {/* Progress */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Measurements</CardTitle>
-            <CardDescription>Logged by the member in the app.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
+        <Panel title="Measurements" description="Logged by the member in the app.">
+          <div className="grid gap-4">
             <ProgressChart entries={d.progress.entries} />
             {d.progress.summary.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted-foreground">
-                      <th className="py-1 font-medium">Measure</th>
-                      <th className="py-1 text-right font-medium">Latest</th>
-                      <th className="py-1 text-right font-medium">Change</th>
-                      <th className="py-1 text-right font-medium">Since</th>
+                      <th className="py-2 font-medium">Measure</th>
+                      <th className="py-2 text-right font-medium">Latest</th>
+                      <th className="py-2 text-right font-medium">Change</th>
+                      <th className="py-2 text-right font-medium">Since</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {d.progress.summary.map((s) => (
                       <tr key={s.key}>
-                        <td className="py-1.5">{s.label}</td>
-                        <td className="py-1.5 text-right tabular-nums">
+                        <td className="py-2">{s.label}</td>
+                        <td className="py-2 text-right tabular-nums">
                           {s.latest} {s.unit}
                         </td>
-                        <td className="py-1.5 text-right tabular-nums">{signed(s.change, s.unit)}</td>
-                        <td className="py-1.5 text-right text-muted-foreground">{formatDate(s.since)}</td>
+                        <td className={cn("py-2 text-right tabular-nums", s.change === null && "text-muted-foreground")}>{signed(s.change, s.unit)}</td>
+                        <td className="py-2 text-right text-muted-foreground">{formatDate(s.since)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -182,89 +177,90 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              {d.progress.entries.length} entr{d.progress.entries.length === 1 ? "y" : "ies"} · tracks {MEASUREMENTS.map((m) => m.label.toLowerCase()).join(", ")}
+              {d.progress.entries.length} entr{d.progress.entries.length === 1 ? "y" : "ies"}. Tracks {MEASUREMENTS.map((m) => m.label.toLowerCase()).join(", ")}.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </Panel>
 
         {/* Workouts */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Workouts</CardTitle>
-            <CardDescription>
-              {d.workouts.completionRate === null
-                ? `${d.workouts.last28Days} workout${d.workouts.last28Days === 1 ? "" : "s"} done in the last 4 weeks.`
-                : `${d.workouts.last28Days} of about ${d.workouts.plannedLast28Days} planned workouts done in the last 4 weeks (${d.workouts.completionRate}%).`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
+        <Panel
+          title="Workouts"
+          description={
+            d.workouts.completionRate === null
+              ? `${d.workouts.last28Days} workout${d.workouts.last28Days === 1 ? "" : "s"} done in the last 4 weeks.`
+              : `${d.workouts.last28Days} of about ${d.workouts.plannedLast28Days} planned workouts done in the last 4 weeks (${d.workouts.completionRate}%).`
+          }
+        >
+          <div className="grid gap-5">
             {d.workouts.plans.length === 0 ? (
               <p className="text-sm text-muted-foreground">No workout plan yet.{" "}
-                <Link href={`${gymBase(gymSlug)}/workouts`} className="text-primary underline-offset-4 hover:underline">
+                <Link href={`${gymBase(gymSlug)}/workouts`} className="font-medium text-foreground underline-offset-4 hover:underline">
                   Workout plans
                 </Link>
               </p>
             ) : (
-              <ul className="divide-y text-sm">
+              <ul className="-my-2.5 divide-y text-sm">
                 {d.workouts.plans.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
-                    <Link href={`${gymBase(gymSlug)}/workouts/${p.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <Link href={`${gymBase(gymSlug)}/workouts/${p.id}`} className="min-w-0 truncate font-medium underline-offset-4 hover:underline">
                       {p.title}
                     </Link>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-3 text-xs text-muted-foreground">
                       {p.dayCount} day{p.dayCount === 1 ? "" : "s"}
-                      <Badge variant={p.status === "ACTIVE" ? "success" : "secondary"}>{p.status === "ACTIVE" ? "Active" : p.status === "DRAFT" ? "Draft" : "Archived"}</Badge>
+                      <StatusDot tone={PLAN_STATUS[p.status].tone}>{PLAN_STATUS[p.status].label}</StatusDot>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
             {d.workouts.recent.length > 0 && (
-              <div className="grid gap-1.5">
-                <p className="text-xs font-medium text-muted-foreground">Recently done</p>
-                <ul className="grid gap-1 text-sm">
+              <div>
+                <p className={SUB}>Recently done</p>
+                <ul className="grid gap-1.5 text-sm">
                   {d.workouts.recent.map((w) => (
                     <li key={w.id}>
-                      <span className="text-muted-foreground tabular-nums">{formatDateTime(w.completedAt, tz)}</span> · {w.plan}: {w.day}
+                      <span className="text-muted-foreground tabular-nums">{formatDateTime(w.completedAt, tz)}</span>, {w.plan}: {w.day}
                       {w.note && <span className="block pl-4 text-xs text-muted-foreground">“{w.note}”</span>}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Panel>
 
         {/* Sessions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>PT sessions</CardTitle>
-            <CardDescription>
-              {d.sessions.counts.completed} done · {d.sessions.counts.noShow} no-show{d.sessions.counts.noShow === 1 ? "" : "s"} · {d.sessions.counts.cancelled} cancelled
-              {d.sessions.noShowRate !== null && ` · ${d.sessions.noShowRate}% no-show rate`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <div className="grid gap-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Upcoming</p>
+        <Panel
+          title="PT sessions"
+          description={
+            <>
+              {d.sessions.counts.completed} done, {d.sessions.counts.noShow} no-show{d.sessions.counts.noShow === 1 ? "" : "s"}, {d.sessions.counts.cancelled} cancelled
+              {d.sessions.noShowRate !== null && `, ${d.sessions.noShowRate}% no-show rate`}
+            </>
+          }
+        >
+          <div className="grid gap-5">
+            <div>
+              <p className={SUB}>Upcoming</p>
               {d.sessions.upcoming.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing booked.</p>
               ) : (
                 <ul className="divide-y text-sm">
                   {d.sessions.upcoming.map((s) => (
-                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                      <span>
-                        <span className="tabular-nums">
-                          {formatDate(s.startsAt, tz)} {localTime(s.startsAt, tz)}–{localTime(s.endsAt, tz)}
+                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0">
+                      <span className="grid gap-1">
+                        <span>
+                          <span className="font-medium tabular-nums">
+                            {formatDate(s.startsAt, tz)}, {localTime(s.startsAt, tz)}–{localTime(s.endsAt, tz)}
+                          </span>
+                          <span className="text-muted-foreground">
+                            , {s.trainer.user.name}
+                            {s.focus && `, ${s.focus}`}
+                          </span>
                         </span>
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · {s.trainer.user.name}
-                          {s.focus && ` · ${s.focus}`}
-                        </span>{" "}
-                        <DeliveryBadge mode={s.deliveryMode} />
-                        <span className={s.purchase || s.complimentary ? "block text-xs text-muted-foreground" : "block text-xs text-amber-700 dark:text-amber-400"}>
-                          {s.purchase ? `Uses ${s.purchase.name}` : s.complimentary ? "Complimentary" : "Not covered by a package"}
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          {s.purchase ? `Uses ${s.purchase.name}` : s.complimentary ? "Complimentary" : <StatusDot tone="warn">Not covered by a package</StatusDot>}
+                          <OnlineDot mode={s.deliveryMode} />
                         </span>
                       </span>
                       <span className="flex flex-wrap items-center gap-1">
@@ -276,22 +272,23 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
                 </ul>
               )}
             </div>
-            <div className="grid gap-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Recent</p>
+            <div>
+              <p className={SUB}>Recent</p>
               {d.sessions.past.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No sessions in the last 4 months.</p>
               ) : (
                 <ul className="divide-y text-sm">
                   {d.sessions.past.map((s) => (
-                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                      <span>
-                        <span className="tabular-nums">{formatDate(s.startsAt, tz)}</span>
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · {s.trainer.user.name}
-                          {s.focus && ` · ${s.focus}`}
-                        </span>{" "}
-                        <DeliveryBadge mode={s.deliveryMode} />
+                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0">
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span>
+                          <span className="tabular-nums">{formatDate(s.startsAt, tz)}</span>
+                          <span className="text-muted-foreground">
+                            , {s.trainer.user.name}
+                            {s.focus && `, ${s.focus}`}
+                          </span>
+                        </span>
+                        <OnlineDot mode={s.deliveryMode} />
                       </span>
                       {s.status === "SCHEDULED" && s.startsAt.getTime() < now && canWrite && (isManager || s.trainerId === d.viewer.staffId) ? (
                         <span className="flex flex-wrap items-center gap-1">
@@ -299,95 +296,74 @@ export default async function PtClientPage({ params }: { params: Promise<{ gymSl
                           <SessionActions gymSlug={gymSlug} sessionId={s.id} started label={sessionLabel(s)} />
                         </span>
                       ) : (
-                        <SessionStatusBadge status={s.status} />
+                        <SessionStatusDot status={s.status} />
                       )}
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </Panel>
 
         {/* Packages, notes and photos */}
         <div className="grid content-start gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>PT packages</CardTitle>
-              <CardDescription>
-                {d.creditsLeft === 0 ? "No sessions left to book." : `${d.creditsLeft} session${d.creditsLeft === 1 ? "" : "s"} left to book.`} Cancelled sessions give their credit back.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <MemberPackagesList packages={d.packages} slug={gymSlug} showInvoices={hasPermission(ctx, "payments.view")} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Trainer notes</CardTitle>
-              <CardDescription>Private: the author and the gym&apos;s managers.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4">
+          <Panel
+            title="PT packages"
+            description={`${d.creditsLeft === 0 ? "No sessions left to book." : `${d.creditsLeft} session${d.creditsLeft === 1 ? "" : "s"} left to book.`} Cancelled sessions give their credit back.`}
+          >
+            <MemberPackagesList packages={d.packages} slug={gymSlug} showInvoices={hasPermission(ctx, "payments.view")} />
+          </Panel>
+          <Panel title="Trainer notes" description="Private: the author and the gym's managers.">
+            <div className="grid gap-4">
               {d.notes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No notes yet.</p>
               ) : (
                 <ul className="grid gap-3 text-sm">
                   {d.notes.map((n) => (
-                    <li key={n.id} className="grid gap-0.5">
+                    <li key={n.id} className="grid gap-1 rounded-[14px] bg-muted/40 px-3.5 py-2.5">
                       <p className="whitespace-pre-wrap">{n.body}</p>
                       <p className="text-xs text-muted-foreground">
-                        {n.mine ? "You" : n.author} · {formatDateTime(n.createdAt, tz)}
+                        {n.mine ? "You" : n.author}, {formatDateTime(n.createdAt, tz)}
                       </p>
                     </li>
                   ))}
                 </ul>
               )}
               {canWrite && (isManager || d.viewer.isTrainer) && <PtNoteForm gymSlug={gymSlug} memberId={d.member.id} />}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ImageIcon className="size-4" aria-hidden /> Progress photos
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {d.photoCount === null ? (
-                <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> Private to the member and their assigned trainers. Not shown to managers or owners.
-                </p>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {d.photoCount} photo{d.photoCount === 1 ? "" : "s"}. Open this client in the trainer app to view them (every view is recorded in the audit log).
-                </p>
-              )}
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
+          <Panel title="Progress photos">
+            {d.photoCount === null ? (
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> Private to the member and their assigned trainers. Not shown to managers or owners.
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {d.photoCount} photo{d.photoCount === 1 ? "" : "s"}. Open this client in the trainer app to view them (every view is recorded in the audit log).
+              </p>
+            )}
+          </Panel>
         </div>
       </div>
 
       {d.history.length > 0 && (
-        <Card className="mt-4">
-          <CardHeader>
-            <CardTitle>Earlier trainers</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y text-sm">
-              {d.history.map((h) => (
-                <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{h.trainerName}</span>
-                    <GoalBadge goal={h.goal} />
-                  </span>
-                  <span className="text-muted-foreground">
-                    {formatDate(h.startedOn)} – {formatDate(h.endedAt, tz)}
-                    {h.endReason && ` · ${h.endReason}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+        <Panel className="mt-4" title="Earlier trainers">
+          <ul className="-my-2.5 divide-y text-sm">
+            {d.history.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{h.trainerName}</span>
+                  <GoalBadge goal={h.goal} />
+                </span>
+                <span className="text-muted-foreground">
+                  {formatDate(h.startedOn)} – {formatDate(h.endedAt, tz)}
+                  {h.endReason && `, ${h.endReason}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
     </>
   );
