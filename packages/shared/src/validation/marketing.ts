@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDateString } from "../domain/dates";
+import { CALL_OUTCOMES, FIRST_FOLLOW_UP_NOTE } from "../domain/follow-ups";
 import { LEAD_ACTIVITY_KINDS, LEAD_GOALS, LEAD_SOURCES, LEAD_STAGES, LOST_REASONS, PREFERRED_TIMES, TRIAL_DAYS } from "../domain/marketing";
 import { normalisePhone } from "../domain/phone";
 
@@ -54,7 +55,32 @@ const leadFields = {
 const referralNeedsMember = (v: { source?: string; referredByMemberId?: string | null }) => v.source !== "REFERRAL" || !!v.referredByMemberId;
 const referralMessage = { message: "Choose the member who referred them", path: ["referredByMemberId"] };
 
-export const leadInputSchema = z.object(leadFields).refine(referralNeedsMember, referralMessage);
+/** A gym-local date and time, "YYYY-MM-DDTHH:mm" (the server reads it in the gym's time zone). */
+export const localDueAt = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a date and time")
+  .refine((v) => isDateString(v.slice(0, 10)) && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.slice(11)), "Choose a date and time");
+
+/** The first follow-up, set with a new lead (web Add lead). */
+export const firstFollowUpSchema = z.object({
+  dueAt: localDueAt,
+  note: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .transform((v) => v || FIRST_FOLLOW_UP_NOTE),
+});
+
+export const leadInputSchema = z
+  .object({
+    ...leadFields,
+    followUp: firstFollowUpSchema
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
+  })
+  .refine(referralNeedsMember, referralMessage);
 export type LeadInput = z.infer<typeof leadInputSchema>;
 
 export const leadUpdateSchema = z
@@ -72,9 +98,32 @@ export const assignLeadSchema = z.object({ leadId: z.string().min(1), staffId: o
 
 export const followUpSchema = z.object({
   leadId: z.string().min(1),
-  dueAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a date and time"),
+  dueAt: localDueAt,
   note: z.string().trim().min(1, "Say what to do").max(200),
 });
+
+/** What happened on a call (or "Done") and what comes next: a follow-up, a trial day, or Lost. */
+export const callOutcomeSchema = z
+  .object({
+    outcome: z.enum(CALL_OUTCOMES),
+    dueAt: localDueAt
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
+    trialDate: z
+      .string()
+      .refine(isDateString, "Choose the trial day")
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
+    note: optionalText(500),
+    fromCall: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.outcome === "TALKED" || v.outcome === "NO_ANSWER" || v.outcome === "BUSY") && !v.dueAt) ctx.addIssue({ code: "custom", path: ["dueAt"], message: "Choose when to call next" });
+    if (v.outcome === "TRIAL" && !v.trialDate) ctx.addIssue({ code: "custom", path: ["trialDate"], message: "Choose the trial day" });
+  });
+export type CallOutcomeInput = z.infer<typeof callOutcomeSchema>;
 
 export const LOGGABLE_KINDS = ["NOTE", "CALL", "WHATSAPP"] as const satisfies readonly (typeof LEAD_ACTIVITY_KINDS)[number][];
 export const logActivitySchema = z.object({
