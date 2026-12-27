@@ -180,10 +180,11 @@ async function recordPunches(tx: Tx, d: Admitted, body: string, now: Date) {
 /**
  * Users the device listed (its user list, or a user changed on it): name, group, admin flag, when
  * seen, and the finger slots from FP lines (PIN and FID only). A user moved between groups by hand
- * on the device takes the state the group says; the next sync then decides again.
+ * on the device takes the state the group says (back in only in the normal group); the next sync
+ * then decides again.
  */
 async function recordUsers(tx: Tx, d: Admitted, body: string, now: Date) {
-  const { blockGroup } = await tx.accessDevice.findUniqueOrThrow({ where: { id: d.id }, select: { blockGroup: true } });
+  const { blockGroup, allowGroup } = await tx.accessDevice.findUniqueOrThrow({ where: { id: d.id }, select: { blockGroup: true, allowGroup: true } });
   for (const u of parseUserLines(body).users) {
     const where = { deviceId_pin: { deviceId: d.id, pin: u.pin } };
     const existing = await tx.deviceUser.findUnique({ where, select: { access: true } });
@@ -197,7 +198,8 @@ async function recordUsers(tx: Tx, d: Admitted, body: string, now: Date) {
     const wasRemoved = access === "REMOVED";
     // Someone added back on the device by hand is on it again.
     if (wasRemoved) access = inBlocked ? "BLOCKED" : "ACTIVE";
-    else if (access === "BLOCKED" && inBlocked === false) access = "ACTIVE";
+    // Only the normal group lets them in: a blocked user listed in an earlier blocked group number is still kept out.
+    else if (access === "BLOCKED" && u.grp !== null && u.grp === allowGroup) access = "ACTIVE";
     else if (access === "ACTIVE" && inBlocked === true) access = "BLOCKED";
     await tx.deviceUser.update({ where, data: { ...listed, access, ...(wasRemoved ? { removedAt: null } : {}) }, select: { id: true } });
   }

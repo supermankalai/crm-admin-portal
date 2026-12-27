@@ -83,11 +83,17 @@ function detailFor(d: Device, door: Door, membershipText: string, pin: string, t
 export function FingerprintCard(p: Props) {
   return (
     <div className="grid gap-4">
-      <ul className="grid divide-y overflow-hidden rounded-[14px] border" aria-label="Attendance devices">
-        {p.access.devices.map((d) => (
-          <DeviceRow key={d.deviceId} device={d} {...p} />
-        ))}
-      </ul>
+      {p.access.takenBy ? (
+        <p role="note" className="rounded-[14px] border border-warn/40 bg-warn/5 px-3.5 py-3 text-sm">
+          Device ID {p.access.pin} is linked to {p.access.takenBy}. Add {p.firstName} on the device under a free user ID, then link it to them under Settings, Devices.
+        </p>
+      ) : (
+        <ul className="grid divide-y overflow-hidden rounded-[14px] border" aria-label="Attendance devices">
+          {p.access.devices.map((d) => (
+            <DeviceRow key={d.deviceId} device={d} {...p} />
+          ))}
+        </ul>
+      )}
       <DoorAccess {...p} />
     </div>
   );

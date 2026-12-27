@@ -17,6 +17,7 @@ import { localDate } from "@/domain/dates";
 import type { deviceActiveSchema, deviceIdSchema, deviceSchema, doorAccessSchema, enrollSchema, enrollStatusSchema, linkPinSchema, unlinkPinSchema } from "@/lib/validation/biometric";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { ConflictError, FeatureNotInPlanError, NotFoundError, ValidationError } from "@/server/errors";
+import type { Tx } from "@/server/db/context";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
@@ -254,6 +255,8 @@ export async function startEnrollment(ctx: TenantContext, input: z.infer<typeof 
   enrollGuard(ctx);
   assertWritable(ctx);
   return inTenant(ctx, async (tx) => {
+    // One enrollment at a time per device: lock it before looking for one in progress.
+    await tx.$queryRaw`SELECT id FROM "AccessDevice" WHERE id = ${input.deviceId} FOR UPDATE`;
     const device = await tx.accessDevice.findFirst({
       where: { id: input.deviceId, isActive: true },
       select: { id: true, lastSeenAt: true, blockGroup: true, allowGroup: true, removeExpired: true, removeGraceDays: true },
@@ -267,6 +270,9 @@ export async function startEnrollment(ctx: TenantContext, input: z.infer<typeof 
     if (member.prospect) throw new ValidationError("Make them a member before adding a fingerprint.");
     const pin = member.biometricLinks[0]?.pin ?? memberPin(member.memberNumber);
     if (Number(pin) >= STAFF_PIN_BASE) throw new ValidationError(`Device IDs from ${STAFF_PIN_BASE} up are for staff. Link this member to another device ID first.`);
+    // A device ID linked by hand to someone else (their old ID) is theirs, even if it equals this member's number.
+    const takenBy = await pinTakenBy(tx, ctx.gym.id, pin, member.id);
+    if (takenBy) throw new ValidationError(`Device ID ${pin} is linked to ${takenBy}. Add ${member.firstName} on the device under a free user ID, then link it to them under Settings → Devices.`);
 
     // One enroll screen at a time on a device. Pressing again for the same member returns theirs.
     const pending = await tx.deviceCommand.findFirst({
@@ -352,6 +358,12 @@ export async function setDoorAccess(ctx: TenantContext, input: z.infer<typeof do
   });
 }
 
+/** The name of another member a device ID belongs to (through a link), or null when it is free or theirs. */
+async function pinTakenBy(tx: Tx, gymId: string, pin: string, memberId: string): Promise<string | null> {
+  const owner = (await resolvePins(tx, gymId, [pin])).get(pin);
+  return owner?.kind === "member" && owner.member.id !== memberId ? owner.member.name : null;
+}
+
 export type MemberDeviceAccess = NonNullable<Awaited<ReturnType<typeof memberDeviceAccess>>>;
 
 /**
@@ -368,7 +380,8 @@ export async function memberDeviceAccess(ctx: TenantContext, memberId: string, n
     if (!member) return null;
     const link = member.biometricLinks[0]?.pin ?? null;
     const pin = link ?? memberPin(member.memberNumber);
-    const ids = devices.map((d) => d.id);
+    const takenBy = await pinTakenBy(tx, ctx.gym.id, pin, memberId);
+    const ids = takenBy ? [] : devices.map((d) => d.id);
     const users = await tx.deviceUser.findMany({
       where: { pin, deviceId: { in: ids } },
       select: { deviceId: true, access: true, needsEnroll: true, fingerIds: true, lastPunchAt: true, removedAt: true },
@@ -381,6 +394,8 @@ export async function memberDeviceAccess(ctx: TenantContext, memberId: string, n
     return {
       pin,
       linked: link !== null,
+      /** Someone else's device ID: their rows aren't shown and enrolling is refused. */
+      takenBy,
       door: { access: member.doorAccess as DoorOverride, note: member.doorAccessNote },
       devices: devices.map((d) => {
         const u = users.find((x) => x.deviceId === d.id);

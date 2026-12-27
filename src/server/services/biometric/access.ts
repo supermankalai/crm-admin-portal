@@ -102,12 +102,14 @@ export async function planDeviceAccess(tx: Tx, gymId: string, device: SyncDevice
 
 /**
  * Queue the commands that bring a device in line with memberships. When more people would go out
- * at once (blocks and removals together) than bulkRemovalLimit() allows, none of them do until an
- * owner confirms; unblocks and restores always go ahead.
+ * at once (blocks and removals together) than bulkRemovalLimit() allows for the users it lets in,
+ * none of them do until an owner confirms; unblocks and restores always go ahead.
  */
 export async function syncDeviceAccess(tx: Tx, gymId: string, device: SyncDevice, now: Date) {
   const plan = await planDeviceAccess(tx, gymId, device, now);
-  const onDevice = await tx.deviceUser.count({ where: { gymId, deviceId: device.id, access: { in: ["ACTIVE", "RESTORING", "BLOCKED", "BLOCKING", "UNBLOCKING"] } } });
+  // Measured against the people the door lets in now: blocked ex-members pile up in block mode and
+  // would otherwise loosen the hold over time.
+  const onDevice = await tx.deviceUser.count({ where: { gymId, deviceId: device.id, access: { in: ["ACTIVE", "RESTORING", "UNBLOCKING"] } } });
   const approved = !!device.removalApprovedAt && now.getTime() - device.removalApprovedAt.getTime() < APPROVAL_VALID_MS;
   const goingOut = plan.block.length + plan.remove.length;
   const held = goingOut > bulkRemovalLimit(onDevice) && !approved;
@@ -174,11 +176,13 @@ export async function applyCommandOutcome(tx: Tx, gymId: string, deviceId: strin
     const user = await tx.deviceUser.findUnique({ where, select: { gymId: true, fingerIds: true } });
     if (user && user.gymId !== gymId) return;
     if (cmd.kind === "ADD_USER") {
-      const { blockGroup } = await tx.accessDevice.findUniqueOrThrow({ where: { id: deviceId }, select: { blockGroup: true } });
-      const access = blockGroup !== null && cmd.grp === blockGroup ? ("BLOCKED" as const) : ("ACTIVE" as const);
-      const state = { access, grp: cmd.grp ?? null, seenAt: now, removedAt: null, syncFailedAt: null };
+      // The group it was added into decides, even if the blocked group number changed since.
+      const { allowGroup } = await tx.accessDevice.findUniqueOrThrow({ where: { id: deviceId }, select: { allowGroup: true } });
+      const access = cmd.grp != null && cmd.grp !== allowGroup ? ("BLOCKED" as const) : ("ACTIVE" as const);
+      // Only queued when they weren't on the device, so they have no finger there yet; the enroll that follows clears it.
+      const state = { access, grp: cmd.grp ?? null, seenAt: now, removedAt: null, syncFailedAt: null, needsEnroll: true };
       if (user) await tx.deviceUser.update({ where, data: state, select: { id: true } });
-      else await tx.deviceUser.create({ data: { gymId, deviceId, pin: cmd.pin, needsEnroll: true, ...state }, select: { id: true } });
+      else await tx.deviceUser.create({ data: { gymId, deviceId, pin: cmd.pin, ...state }, select: { id: true } });
       return;
     }
     const fid = cmd.fid ?? 0;

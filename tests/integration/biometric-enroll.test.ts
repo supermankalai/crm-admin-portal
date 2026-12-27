@@ -431,3 +431,112 @@ describe("the No fingerprint filter", () => {
     await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { isActive: true } });
   });
 });
+
+describe("found in review", () => {
+  const ready = () => getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { lastSeenAt: new Date() } });
+  async function drain() {
+    for (let i = 0; i < 5; i++) {
+      const p = await sync();
+      if (p === "OK") return;
+      await answer(p);
+    }
+  }
+  /** Answer each command line with its own code, in order. */
+  async function answerEach(reply: string, codes: number[]) {
+    const seqs = [...reply.matchAll(/^C:(\d+):/gm)].map((m) => m[1]);
+    await results(seqs.map((s, i) => `ID=${s}&Return=${codes[i] ?? 0}&CMD=DATA`).join("\n"));
+  }
+
+  beforeAll(async () => {
+    await getOwnerDb().accessDevice.update({ where: { id: deviceA }, data: { blockGroup: null, allowGroup: 1, removalApprovedAt: null } });
+    await drain();
+  });
+
+  it("won't enroll a member onto a device ID that is linked to someone else", async () => {
+    const db = getOwnerDb();
+    const ravi = await member(110, "Ravi", "active");
+    const sita = await member(111, "Sita", "active");
+    // Ravi was moved over from another system under device ID 111, which is Sita's member number.
+    await db.biometricLink.create({ data: { gymId: w.gymA.id, pin: "111", memberId: ravi } });
+    await onDevice(111);
+    await ready();
+    await expect(startEnrollment(deskA, { memberId: sita, deviceId: deviceA }, meta)).rejects.toThrow(/Device ID 111 is linked to Ravi Test/);
+    const card = await memberDeviceAccess(deskA, sita);
+    expect(card?.takenBy).toBe("Ravi Test");
+    expect(card?.devices[0].user).toBeNull();
+    expect((await memberDeviceAccess(deskA, ravi))?.takenBy).toBeNull();
+  });
+
+  it("re-adding a removed member asks for a finger until one is enrolled", async () => {
+    const db = getOwnerDb();
+    const re = await member(112, "Re", "active");
+    await db.deviceUser.create({ data: { gymId: w.gymA.id, deviceId: deviceA, pin: "112", access: "REMOVED", fingerIds: [], needsEnroll: false, lastPunchAt: new Date(Date.now() - 86_400_000) } });
+    await ready();
+    await startEnrollment(deskA, { memberId: re, deviceId: deviceA }, meta);
+    await db.accessDevice.update({ where: { id: deviceA }, data: { accessSyncedAt: new Date() } });
+    const p = await poll();
+    expect(p.text).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=112\t[^\n]*\nC:\d+:ENROLL_FP PIN=112\t/);
+    await answerEach(p.text, [0, 6]);
+    expect(await deviceUser("112")).toMatchObject({ access: "ACTIVE", needsEnroll: true, fingerIds: [] });
+    expect((await listMembers(ownerA, { status: "nofinger" })).rows.map((r) => r.id)).toContain(re);
+  });
+
+  it("two staff starting enrollments on one device at once: one gets busy", async () => {
+    const a = await member(113, "Para", "active");
+    const b = await member(114, "Llel", "active");
+    for (let round = 0; round < 5; round++) {
+      await ready();
+      // Open several connections first, so both requests really run side by side.
+      await Promise.all(Array.from({ length: 4 }, (_, i) => memberDeviceAccess(i % 2 ? deskA : ownerA, i % 2 ? a : b)));
+      const both = await Promise.allSettled([startEnrollment(deskA, { memberId: a, deviceId: deviceA }, meta), startEnrollment(ownerA, { memberId: b, deviceId: deviceA }, meta)]);
+      await answer((await poll()).text, 6);
+      expect(both.filter((r) => r.status === "fulfilled"), `round ${round}`).toHaveLength(1);
+      const refused = both.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      expect(String(refused.reason)).toMatch(/busy with another enrollment/);
+    }
+  });
+
+  it("a member blocked under an earlier blocked group number stays blocked, and is let back in after renewal", async () => {
+    const db = getOwnerDb();
+    await db.accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 100 } });
+    await drain();
+    const ex = await member(115, "Ex", "expired");
+    await onDevice(115);
+    await answer(await sync());
+    expect(await deviceUser("115")).toMatchObject({ access: "BLOCKED", grp: 100 });
+    // The owner picks another number; the device still lists them in 100, which keeps them out.
+    await db.accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 99 } });
+    await upload("OPERLOG", "USER PIN=115\tName=Ex Test\tPri=0\tGrp=100");
+    expect(await deviceUser("115")).toMatchObject({ access: "BLOCKED", grp: 100 });
+    await db.membership.create({ data: { gymId: w.gymA.id, memberId: ex, planId: membershipPlanA, startDate: fromDateString(today()), endDate: fromDateString(addDays(today(), 30)), priceMinor: 100 } });
+    const back = await sync();
+    expect(back).toMatch(/^C:\d+:DATA UPDATE USERINFO PIN=115\tName=Ex Test\tPri=0\tGrp=1$/);
+    await answer(back);
+
+    // An add queued into the old blocked group, answered after the number changed: still blocked.
+    await queue("ADD_USER", { pin: "116", name: "Late Add", grp: 100 });
+    await db.accessDevice.update({ where: { id: deviceA }, data: { accessSyncedAt: new Date() } });
+    await answer((await poll()).text);
+    expect(await deviceUser("116")).toMatchObject({ access: "BLOCKED", grp: 100 });
+    await db.deviceUser.delete({ where: { deviceId_pin: { deviceId: deviceA, pin: "116" } } });
+    await db.accessDevice.update({ where: { id: deviceA }, data: { blockGroup: 100 } });
+    await drain();
+  });
+
+  it("the bulk hold counts only people let in, so blocked ex-members don't loosen it", async () => {
+    const db = getOwnerDb();
+    // A device full of blocked ex-members (not linked to anyone, so never planned).
+    await db.deviceUser.createMany({ data: Array.from({ length: 300 }, (_, i) => ({ gymId: w.gymA.id, deviceId: deviceA, pin: String(5000 + i), access: "BLOCKED" as const, grp: 100 })) });
+    const letIn = await db.deviceUser.count({ where: { deviceId: deviceA, access: { in: ["ACTIVE", "RESTORING", "UNBLOCKING"] } } });
+    expect(letIn).toBeLessThan(60); // so 7 is over max(5, 10%) of them
+    const ids: string[] = [];
+    for (let n = 120; n < 127; n++) ids.push(await member(n, `Mist${n}`, "active"));
+    await onDevice(120, 121, 122, 123, 124, 125, 126);
+    expect(await sync()).toBe("OK");
+    // A data mistake ends all seven plans at once.
+    await db.membership.updateMany({ where: { memberId: { in: ids } }, data: { endDate: fromDateString(addDays(today(), -5)) } });
+    expect(await sync()).toBe("OK");
+    expect((await device()).removalHeldCount).toBe(7);
+    await db.deviceUser.deleteMany({ where: { deviceId: deviceA, pin: { in: Array.from({ length: 300 }, (_, i) => String(5000 + i)) } } });
+  });
+});
