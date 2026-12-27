@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
 import { NotFoundError } from "@/server/errors";
 import { getPlan } from "@/server/services/fitness/workouts";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
@@ -28,23 +27,21 @@ export default async function EditPlanPage({ params }: { params: Promise<{ gymSl
         <ArrowLeft className="size-4" aria-hidden /> {plan.title}
       </Link>
       <PageHeader title="Edit plan" description={plan.member ? `For ${plan.member.name}. Days keep their history when you rename them or change exercises.` : "Template."} />
-      <Card>
-        <CardContent>
-          <PlanEditor
-            gymSlug={gymSlug}
-            planId={plan.id}
-            initial={{
-              title: plan.title,
-              notes: plan.notes ?? "",
-              status: plan.status,
-              days: plan.days.map((d) => ({
-                title: d.title,
-                exercises: d.exercises.map((e) => ({ name: e.name, sets: e.sets?.toString() ?? "", reps: e.reps ?? "", restSeconds: e.restSeconds?.toString() ?? "", notes: e.notes ?? "" })),
-              })),
-            }}
-          />
-        </CardContent>
-      </Card>
+      <div className="rounded-[22px] border bg-card p-5 shadow-card sm:p-7">
+        <PlanEditor
+          gymSlug={gymSlug}
+          planId={plan.id}
+          initial={{
+            title: plan.title,
+            notes: plan.notes ?? "",
+            status: plan.status,
+            days: plan.days.map((d) => ({
+              title: d.title,
+              exercises: d.exercises.map((e) => ({ name: e.name, sets: e.sets?.toString() ?? "", reps: e.reps ?? "", restSeconds: e.restSeconds?.toString() ?? "", notes: e.notes ?? "" })),
+            })),
+          }}
+        />
+      </div>
     </>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { PlanEditor } from "../plan-editor";
 import { BLANK_PLAN } from "../plan-shared";
@@ -20,11 +20,9 @@ export default async function NewPlanPage({ params }: { params: Promise<{ gymSlu
         <ArrowLeft className="size-4" aria-hidden /> Workout plans
       </Link>
       <PageHeader title="New template" description="Write it once, then give a copy to any of your clients." />
-      <Card>
-        <CardContent>
-          <PlanEditor gymSlug={ctx.gym.slug} initial={{ ...BLANK_PLAN, status: "DRAFT" }} />
-        </CardContent>
-      </Card>
+      <div className="rounded-[22px] border bg-card p-5 shadow-card sm:p-7">
+        <PlanEditor gymSlug={ctx.gym.slug} initial={{ ...BLANK_PLAN, status: "DRAFT" }} />
+      </div>
     </>
   );
 }

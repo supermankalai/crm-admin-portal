@@ -58,7 +58,8 @@ export function PlanEditor({ gymSlug, planId, memberId, initial }: { gymSlug: st
           <legend className="mb-1 text-sm font-medium">Status</legend>
           {STATUSES.map((s) => (
             <label key={s.value} className="flex items-center gap-2 text-sm">
-              <input type="radio" value={s.value} className="size-4" {...form.register("status")} /> {s.label} <span className="text-muted-foreground">— {s.hint}</span>
+              <input type="radio" value={s.value} className="size-4" {...form.register("status")} /> {s.label}
+              <span className="text-muted-foreground">({s.hint})</span>
             </label>
           ))}
         </fieldset>
@@ -106,7 +107,7 @@ function DayFields({
   const dayErrors = errors.days?.[index];
   const id = (f: string) => `day-${index}-${f}`;
   return (
-    <fieldset className="grid gap-4 rounded-lg border p-4">
+    <fieldset className="grid gap-4 rounded-[18px] border p-4 sm:p-5">
       <legend className="px-1 text-sm font-semibold">Day {index + 1}</legend>
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid flex-1 gap-2">
@@ -128,7 +129,7 @@ function DayFields({
         const eid = (f: string) => id(`ex-${j}-${f}`);
         const message = e?.name?.message ?? e?.sets?.message ?? e?.reps?.message ?? e?.restSeconds?.message ?? e?.notes?.message;
         return (
-          <fieldset key={ex.id} className="grid gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+          <fieldset key={ex.id} className="grid gap-3 rounded-[14px] bg-muted/40 p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
             <legend className="sr-only">Exercise {j + 1}</legend>
             <div className="grid gap-1.5">
               <Label htmlFor={eid("name")}>Exercise {j + 1}</Label>

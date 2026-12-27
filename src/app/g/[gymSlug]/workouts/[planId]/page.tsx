@@ -4,9 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
-import { Badge } from "@/components/ui/badge";
+import type { CSSProperties } from "react";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NotFoundError } from "@/server/errors";
 import { trainerClients } from "@/server/services/fitness/trainer";
 import { getPlan } from "@/server/services/fitness/workouts";
@@ -17,6 +18,9 @@ import { AssignPlan, StatusButtons } from "../plan-controls";
 export const metadata: Metadata = { title: "Workout plan" };
 
 const restText = (s: number) => (s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+/** "3 × 10", "3 sets" or the reps alone, then the rest, joined with commas. */
+const doseText = (e: { sets: number | null; reps: string | null; restSeconds: number | null }) =>
+  [e.sets ? (e.reps ? `${e.sets} × ${e.reps}` : `${e.sets} sets`) : e.reps, e.restSeconds ? `rest ${restText(e.restSeconds)}` : null].filter(Boolean).join(", ");
 
 export default async function PlanPage({ params }: { params: Promise<{ gymSlug: string; planId: string }> }) {
   const { gymSlug, planId } = await params;
@@ -36,12 +40,26 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
         <ArrowLeft className="size-4" aria-hidden /> Workout plans
       </Link>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="grid gap-1">
+        <div className="grid gap-2">
           <h1 className="type-title">{plan.title}</h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Badge variant={PLAN_STATUS[plan.status].variant}>{PLAN_STATUS[plan.status].label}</Badge>
-            <span>{plan.member ? <>For <Link href={`${gymBase(gymSlug)}/members/${plan.member.id}`} className="hover:underline">{plan.member.name}</Link></> : "Template"}</span>
-            <span>· by {plan.trainer}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <StatusDot tone={PLAN_STATUS[plan.status].tone}>{PLAN_STATUS[plan.status].label}</StatusDot>
+            <span>
+              {plan.member ? (
+                <>
+                  For{" "}
+                  <Link href={`${gymBase(gymSlug)}/members/${plan.member.id}`} className="font-medium text-foreground hover:underline">
+                    {plan.member.name}
+                  </Link>
+                </>
+              ) : (
+                "Template"
+              )}
+            </span>
+            <span>By {plan.trainer}</span>
+            <span>
+              {plan.days.length} day{plan.days.length === 1 ? "" : "s"}
+            </span>
           </div>
         </div>
         {canWrite && (
@@ -60,28 +78,27 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
           </div>
         )}
       </div>
-      {plan.notes && <p className="mb-4 max-w-prose whitespace-pre-wrap text-sm">{plan.notes}</p>}
-      <div className="grid gap-4 md:grid-cols-2">
-        {plan.days.map((d) => (
-          <Card key={d.id}>
-            <CardHeader>
-              <CardTitle>{d.title}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ol className="grid list-decimal gap-2 pl-5 text-sm">
-                {d.exercises.map((e) => (
-                  <li key={e.id}>
-                    <span className="font-medium">{e.name}</span>
-                    <span className="text-muted-foreground">
-                      {e.sets ? ` · ${e.sets} × ${e.reps ?? "—"}` : e.reps ? ` · ${e.reps}` : ""}
-                      {e.restSeconds ? ` · rest ${restText(e.restSeconds)}` : ""}
+      {plan.notes && <p className="mb-6 max-w-prose rounded-[18px] bg-muted/50 px-5 py-4 text-sm whitespace-pre-wrap">{plan.notes}</p>}
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 [&>*]:min-w-0">
+        {plan.days.map((d, i) => (
+          <div key={d.id} className="animate-row-in" style={{ "--i": i } as CSSProperties}>
+            <Panel title={d.title} description={`${d.exercises.length} exercise${d.exercises.length === 1 ? "" : "s"}`}>
+              <ol className="-my-2.5 divide-y text-sm">
+                {d.exercises.map((e, j) => (
+                  <li key={e.id} className="flex gap-3 py-2.5">
+                    <span className="type-fig w-5 shrink-0 text-right text-muted-foreground tabular-nums">{j + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="font-medium">{e.name}</span>
+                        {doseText(e) && <span className="text-muted-foreground tabular-nums">{doseText(e)}</span>}
+                      </span>
+                      {e.notes && <span className="mt-0.5 block text-xs text-muted-foreground">{e.notes}</span>}
                     </span>
-                    {e.notes && <span className="block text-xs text-muted-foreground">{e.notes}</span>}
                   </li>
                 ))}
               </ol>
-            </CardContent>
-          </Card>
+            </Panel>
+          </div>
         ))}
       </div>
     </>

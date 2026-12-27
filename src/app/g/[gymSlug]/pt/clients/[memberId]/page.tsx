@@ -19,12 +19,12 @@ import { liveSessionsAvailable } from "@/server/services/live/join";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { AssignTrainerDialog, BookSessionDialog, EditGoalDialog, EndAssignmentButton, ProgressChart, PtNoteForm, SessionActions } from "../../pt-forms";
 import { SellPackageDialog } from "../../package-forms";
+import { PLAN_STATUS } from "../../../workouts/plan-shared";
 import { GoalBadge, MemberPackagesList, OnlineDot, SessionStatusDot } from "../../pt-shared";
 
 export const metadata: Metadata = { title: "PT client" };
 
 const signed = (n: number | null, unit: string) => (n === null ? "No change yet" : `${n > 0 ? "+" : ""}${n} ${unit}`);
-const PLAN_STATUS = { ACTIVE: { label: "Active", tone: "good" }, DRAFT: { label: "Draft", tone: "info" }, ARCHIVED: { label: "Archived", tone: "neutral" } } as const;
 const SUB = "mb-2 text-[13px] font-medium text-muted-foreground";
 
 export default async function PtClientPage({ params }: { params: Promise<{ gymSlug: string; memberId: string }> }) {
