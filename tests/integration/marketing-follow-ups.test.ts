@@ -3,7 +3,7 @@ import { addDays, fromDateString, localDate, localDateTime } from "@/domain/date
 import { leadInputSchema } from "@/lib/validation/marketing";
 import { encryptField, phoneBlindIndex } from "@/server/crypto";
 import { ValidationError } from "@/server/errors";
-import { recordCallOutcome } from "@/server/services/marketing/follow-ups";
+import { followUpList, followUpSummary, recordCallOutcome } from "@/server/services/marketing/follow-ups";
 import { createLead } from "@/server/services/marketing/leads";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -164,5 +164,117 @@ describe("first follow-up on a new lead", () => {
   it("without one, a new lead has no follow-up as before", async () => {
     const { leadId } = await lead(desk, "93000 00012");
     expect((await db().lead.findUniqueOrThrow({ where: { id: leadId } })).nextFollowUpAt).toBeNull();
+  });
+});
+
+describe("the follow-ups list", () => {
+  const ids: Record<string, string> = {};
+  /** A lead of the desk's (or the owner's), then its date, stage or assignee set directly. */
+  async function seed(key: string, ctx: TenantContext, phone: string, data: Record<string, unknown>) {
+    ids[key] = (await lead(ctx, phone, key)).leadId;
+    if (Object.keys(data).length) await db().lead.update({ where: { id: ids[key] }, data });
+  }
+
+  beforeAll(async () => {
+    // Start from a clean slate: the tests above left leads and today's outcomes in gym A.
+    await db().lead.deleteMany({ where: { gymId: w.gymA.id } });
+    await seed("overdueLead", desk, "94000 00001", { nextFollowUpAt: localDateTime(addDays(today(), -1), "10:00", TZ), nextFollowUpNote: "Call again" });
+    await seed("todayLead", desk, "94000 00002", { nextFollowUpAt: localDateTime(today(), "23:30", TZ), nextFollowUpNote: "Ask about joining" });
+    await seed("tomorrowLead", desk, "94000 00003", { nextFollowUpAt: localDateTime(tomorrow(), "11:00", TZ) });
+    await seed("newNoDate", desk, "94000 00004", {});
+    await seed("contactedNoDate", desk, "94000 00005", { stage: "CONTACTED" });
+    await seed("lostLead", desk, "94000 00006", { stage: "LOST", lostReason: "PRICE", nextFollowUpAt: localDateTime(today(), "12:00", TZ) });
+    await seed("ownerLead", owner, "94000 00007", { nextFollowUpAt: localDateTime(today(), "12:00", TZ) });
+    await seed("unassignedLead", owner, "94000 00008", { assignedToStaffId: null, nextFollowUpAt: localDateTime(today(), "13:00", TZ) });
+  });
+
+  it("buckets by the gym's day, lists New leads without a date from when they came in, hides other undated and closed leads", async () => {
+    const r = await followUpList(owner, { scope: "everyone", day: "today" });
+    expect(r).toMatchObject({ scope: "everyone", day: "today", today: today() });
+    expect(r.counts).toEqual({ overdue: 1, today: 4, tomorrow: 1 });
+    expect(r.leads.map((l) => l.id).sort()).toEqual([ids.todayLead, ids.newNoDate, ids.ownerLead, ids.unassignedLead].sort());
+    const due = r.leads.map((l) => l.dueAt);
+    expect(due).toEqual([...due].sort());
+    expect(r.leads.find((l) => l.id === ids.newNoDate)).toMatchObject({ note: "New enquiry", dated: false, stage: "NEW", name: "newNoDate M", firstName: "newNoDate", source: "Walk-in", lastContact: null });
+    expect(r.leads.find((l) => l.id === ids.todayLead)).toMatchObject({ note: "Ask about joining", dated: true, phone: expect.stringContaining("94000"), unassigned: false });
+    expect((await followUpList(owner, { scope: "everyone", day: "overdue" })).leads.map((l) => l.id)).toEqual([ids.overdueLead]);
+    expect((await followUpList(owner, { scope: "everyone", day: "tomorrow" })).leads.map((l) => l.id)).toEqual([ids.tomorrowLead]);
+  });
+
+  it("Mine shows my leads and unassigned ones, never a colleague's", async () => {
+    const r = await followUpList(desk, { scope: "mine", day: "today" });
+    const got = r.leads.map((l) => l.id);
+    expect(got).toEqual(expect.arrayContaining([ids.todayLead, ids.newNoDate, ids.unassignedLead]));
+    expect(got).not.toContain(ids.ownerLead);
+    expect(r.leads.find((l) => l.id === ids.unassignedLead)?.unassigned).toBe(true);
+    expect(r.counts.today).toBe(3);
+  });
+
+  it("defaults: front desk Mine, owner Everyone; Overdue when today is empty", async () => {
+    expect((await followUpList(desk, {})).scope).toBe("mine");
+    expect((await followUpList(owner, {})).scope).toBe("everyone");
+    expect((await followUpList(owner, {})).day).toBe("today");
+    const { leadId } = await lead(ownerB, "94000 00009", "OnlyOverdue");
+    await db().lead.update({ where: { id: leadId }, data: { nextFollowUpAt: localDateTime(addDays(today(), -2), "11:00", TZ) } });
+    expect(await followUpList(ownerB, {})).toMatchObject({ day: "overdue", counts: { overdue: 1, today: 0, tomorrow: 0 } });
+  });
+
+  it("counts a lead once when it is due again later today, and keeps it out of Done today", async () => {
+    await seed("a", desk, "94000 00010", { nextFollowUpAt: localDateTime(today(), "00:00", TZ) });
+    await seed("b", desk, "94000 00011", { nextFollowUpAt: localDateTime(today(), "00:05", TZ) });
+    const before = (await followUpList(desk, { scope: "mine", day: "today" })).progress;
+    // "No answer, later today": saved, then moved to 23:59 so the test works at any hour.
+    await recordCallOutcome(desk, { leadId: ids.a, outcome: "NO_ANSWER", dueAt: `${tomorrow()}T11:00`, trialDate: null, note: null, fromCall: true }, meta);
+    await db().lead.update({ where: { id: ids.a }, data: { nextFollowUpAt: localDateTime(today(), "23:59", TZ) } });
+    await recordCallOutcome(desk, { leadId: ids.b, outcome: "TALKED", dueAt: `${addDays(today(), 3)}T11:00`, trialDate: null, note: null, fromCall: true }, meta);
+    const r = await followUpList(desk, { scope: "mine", day: "today" });
+    expect(r.progress).toEqual({ done: before.done + 2, total: before.total });
+    expect(r.leads.map((l) => l.id)).toContain(ids.a);
+    expect(r.doneToday.map((d) => d.id)).toEqual([ids.b]);
+    expect(r.doneToday[0]).toMatchObject({ name: "b M", outcome: "TALKED", next: { kind: "followUp", at: localDateTime(addDays(today(), 3), "11:00", TZ).toISOString() } });
+    expect(r.leads.find((l) => l.id === ids.a)?.lastContact).toMatchObject({ kind: "CALL", outcome: "NO_ANSWER" });
+  });
+
+  it("lists leads moved to Lost or booked for a trial today under Done today", async () => {
+    await seed("c", desk, "94000 00012", { nextFollowUpAt: localDateTime(today(), "00:10", TZ) });
+    await seed("d", desk, "94000 00013", { nextFollowUpAt: localDateTime(today(), "00:15", TZ) });
+    await recordCallOutcome(desk, { leadId: ids.c, outcome: "NOT_INTERESTED", dueAt: null, trialDate: null, note: null, fromCall: true }, meta);
+    await recordCallOutcome(desk, { leadId: ids.d, outcome: "TRIAL", dueAt: null, trialDate: tomorrow(), note: null, fromCall: false }, meta);
+    const done = (await followUpList(desk, { scope: "mine", day: "today" })).doneToday;
+    expect(done.find((x) => x.id === ids.c)?.next).toEqual({ kind: "lost" });
+    expect(done.find((x) => x.id === ids.d)).toMatchObject({ outcome: "TRIAL", next: { kind: "trial", date: tomorrow() } });
+    // Not on the Overdue or Tomorrow views.
+    expect((await followUpList(desk, { scope: "mine", day: "tomorrow" })).doneToday).toEqual([]);
+  });
+
+  it("the last contact is the latest call, WhatsApp or outcome, not other notes", async () => {
+    await seed("e", desk, "94000 00014", { nextFollowUpAt: localDateTime(today(), "00:20", TZ) });
+    await db().leadActivity.createMany({
+      data: [
+        { gymId: w.gymA.id, leadId: ids.e, kind: "WHATSAPP", staffId: w.staff.deskA.id, body: "Opened a WhatsApp chat", at: new Date(Date.now() - 60_000) },
+        { gymId: w.gymA.id, leadId: ids.e, kind: "NOTE", staffId: w.staff.deskA.id, body: "Enquired again", at: new Date() },
+      ],
+    });
+    const e = (await followUpList(desk, { scope: "mine", day: "today" })).leads.find((l) => l.id === ids.e);
+    expect(e?.lastContact).toMatchObject({ kind: "WHATSAPP", outcome: null });
+  });
+
+  it("summary follows the role's scope and is null without Marketing", async () => {
+    const s = await followUpSummary(desk);
+    const list = await followUpList(desk, { scope: "mine", day: "today" });
+    expect(s).toMatchObject({ scope: "mine", overdue: list.counts.overdue, toCall: list.counts.overdue + list.counts.today, done: list.progress.done, total: list.progress.total });
+    expect(s!.next).toMatchObject({ id: ids.overdueLead, name: "overdueLead M", phone: expect.stringContaining("94000") });
+    expect((await followUpSummary(owner))?.scope).toBe("everyone");
+    await db().platformPlan.update({ where: { code: "TEST" }, data: { featureMarketing: false } });
+    try {
+      expect(await followUpSummary((await resolveTenant(u(w.users.deskA), "gym-a"))!)).toBeNull();
+    } finally {
+      await db().platformPlan.update({ where: { code: "TEST" }, data: { featureMarketing: true } });
+    }
+  });
+
+  it("a read-only gym can still see the list", async () => {
+    const readOnly = { ...desk, access: { ...desk.access, writable: false } };
+    await expect(followUpList(readOnly, {})).resolves.toMatchObject({ scope: "mine" });
   });
 });
