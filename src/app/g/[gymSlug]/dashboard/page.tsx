@@ -90,7 +90,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
         hours={{ hours: profile.hours, nowHour: d.nowHour, weekday, hasUsual: profile.hasUsual }}
       />
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-12">
+      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-12 xl:grid-rows-[auto_1fr]">
         <DoorCard
           rows={d.atTheDoor}
           base={base}
@@ -99,27 +99,24 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
           currency={currency}
           canSell={hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId}
           index={1}
-          className="self-start xl:col-span-5"
+          className="flex flex-col xl:col-span-5"
         />
-        <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={2} className="self-start xl:col-span-4" />
-        <div className="grid content-start gap-6 md:col-span-2 md:grid-cols-2 xl:col-span-3 xl:grid-cols-1">
-          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={3} />
+        <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={2} className="flex flex-col xl:col-span-4" />
+        {/* On wide screens this column runs beside both rows, so a long call list never leaves holes on the left. */}
+        <div className="grid content-start gap-6 md:col-span-2 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start xl:col-span-3 xl:row-span-2 xl:grid-cols-1 xl:grid-rows-none xl:self-start">
+          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={3} className="md:row-span-2 xl:row-span-1" />
           {d.monthSoFar && month && (
             <FigureCard id="desk-month" title={`${thisMonth} so far`} value={d.monthSoFar.net} currency={currency} note={month.note} tone={month.tone} index={4} />
           )}
+          <FigureCard
+            id="desk-joined"
+            title={`New members in ${thisMonth}`}
+            value={d.newThisMonth}
+            note={`${d.activeMembers.toLocaleString("en-IN")} active members in all`}
+            index={5}
+          />
         </div>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={5} className="lg:col-span-2" />
-        <FigureCard
-          id="desk-joined"
-          title={`New members in ${thisMonth}`}
-          value={d.newThisMonth}
-          note={`${d.activeMembers.toLocaleString("en-IN")} active members in all`}
-          index={6}
-          className="self-start"
-        />
+        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={6} className="md:col-span-2 xl:col-span-9 xl:self-start" />
       </div>
     </>
   );

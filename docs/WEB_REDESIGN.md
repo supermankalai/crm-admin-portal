@@ -28,6 +28,9 @@ the remaining pages.
 
 ## Shell
 
+Pages are at most 1680 px wide (`max-w-[1680px]` on the top bar and `main`), so big monitors get
+more room while lines and charts stay readable.
+
 - **Top bar** (`src/components/layout/gym-shell.tsx`): gym switcher, search pill, *Add member*,
   bell, account menu (theme toggle lives here).
 - **Dock**: one button per hub the person can use; the hub list comes from `GYM_NAV`
@@ -57,6 +60,11 @@ Server data: `getDashboard` (`src/server/services/dashboard.ts`). Wording and ru
 | To call today | Lapsed in the last 7 days and not renewed, then unpaid past due, then ending within 3 days and not yet renewed; one row per member. |
 | Month so far | Payments less refunds since the 1st, against last month by the same date (financial roles only). |
 | Your gym's progress | Members, Revenue (financial roles) or Workouts over 6 months. |
+
+Layout on wide screens (`xl`): *At the door* and *Classes today* share a row and match heights (an
+empty one centres its message), *Your gym's progress* sits under them, and *To call today*, *Month so
+far* and *New members* stack in a right-hand column beside both, so a long call list never leaves
+holes on the left. On tablets the call list sits beside the two figures; on phones everything stacks.
 
 **How the progress chart stays honest.** It opens on the first story that truly went up, in the
 order members, revenue, workouts:

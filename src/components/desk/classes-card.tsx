@@ -42,7 +42,7 @@ export function ClassesCard({
       }
     >
       {sessions.length === 0 ? (
-        <p className="px-5 pt-2 pb-6 text-sm text-muted-foreground sm:px-6">{ownOnly ? "You have no classes today." : "No classes on the timetable today."}</p>
+        <p className="my-auto px-5 pt-2 pb-6 text-sm text-muted-foreground sm:px-6">{ownOnly ? "You have no classes today." : "No classes on the timetable today."}</p>
       ) : (
         <ol className="px-5 pb-3 sm:px-6">
           {sessions.map((s, i) => {

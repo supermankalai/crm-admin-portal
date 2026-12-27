@@ -300,7 +300,7 @@ export function GymShell({
       </a>
 
       <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-xl print:hidden">
-        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-3 px-4 md:px-10">
+        <div className="mx-auto flex h-[68px] max-w-[1680px] items-center gap-3 px-4 md:px-10">
           <GymSwitcher gym={gym} gyms={gyms} />
           <button
             type="button"
@@ -341,7 +341,7 @@ export function GymShell({
 
       <div className="print:hidden">{banner}</div>
 
-      <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-4 pb-36 md:px-10 md:pt-6 print:p-0">
+      <main id="main" className="mx-auto w-full max-w-[1680px] flex-1 px-4 pt-4 pb-36 md:px-10 md:pt-6 print:p-0">
         {currentHub && currentHub.items.length > 1 && <HubTabs hub={currentHub} />}
         {children}
       </main>

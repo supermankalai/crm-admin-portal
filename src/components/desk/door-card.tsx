@@ -58,7 +58,7 @@ export function DoorCard({
       }
     >
       {rows.length === 0 ? (
-        <p className="px-5 pt-2 pb-6 text-sm text-muted-foreground sm:px-6">Nobody has checked in yet today. Arrivals from your attendance devices show up here as they happen.</p>
+        <p className="my-auto px-5 pt-2 pb-6 text-sm text-muted-foreground sm:px-6">Nobody has checked in yet today. Arrivals from your attendance devices show up here as they happen.</p>
       ) : (
         <ul className="divide-y divide-border/70 px-5 pb-2 sm:px-6">
           {rows.map((r) => {
