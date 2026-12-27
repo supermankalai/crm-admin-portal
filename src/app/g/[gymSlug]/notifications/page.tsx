@@ -1,12 +1,14 @@
 import { gymBase } from "@/lib/gym-url";
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Info, Megaphone, MessageCircle, ShoppingBag, UserX, Users, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
+import { StatusDot } from "@/components/status-dot";
 import { PageHeader } from "@/components/layout/page-header";
-import { LinkTabs } from "@/components/link-tabs";
 import { Pagination } from "@/components/pagination";
-import { Card } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { Segmented } from "@/components/ui/segmented";
 import { formatDateTime } from "@/domain/dates";
 import type { NotificationType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
@@ -67,38 +69,38 @@ export default async function NotificationsPage({ params, searchParams }: { para
         description="Alerts for expiring memberships, overdue payments and your plan. Only you see your notifications."
         actions={canWrite && <MarkAllRead gymSlug={ctx.gym.slug} disabled={result.unread === 0} />}
       />
-      <LinkTabs
+      <Segmented
         label="Notification views"
         active={unreadOnly ? "unread" : "all"}
-        tabs={[
+        items={[
           { key: "unread", label: "Unread", href: base, count: result.unread },
           { key: "all", label: "All", href: `${base}?view=all` },
         ]}
       />
-      <Card className="mt-4 gap-0 py-0">
+      <Panel body="flush" className="mt-5 max-w-3xl">
         {result.rows.length === 0 ? (
           <EmptyState icon={<BellOff />} title={unreadOnly ? "You're all caught up" : "No notifications yet"} description={ctx.supportSessionId ? "Support access doesn't show staff notifications." : undefined} />
         ) : (
           <ul className="divide-y" aria-label="Notifications">
-            {result.rows.map((n) => {
+            {result.rows.map((n, i) => {
               const Icon = ICON[n.type];
               const unread = !n.readAt;
               return (
-                <li key={n.id} className={cn("flex items-start gap-3 p-4", unread && "bg-primary/5")}>
-                  <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full", unread ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")} aria-hidden>
+                <li key={n.id} className="animate-row-in flex items-start gap-3 px-5 py-4 sm:px-6" style={{ "--i": i } as CSSProperties}>
+                  <span className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl", unread ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")} aria-hidden>
                     <Icon className="size-4" />
                   </span>
                   <OpenNotification gymSlug={ctx.gym.slug} id={n.id} unread={unread && canWrite} hasTarget={!!n.entityType && canWrite}>
                     <span className="flex items-center gap-2 text-sm font-medium">
                       {n.title}
                       {unread && (
-                        <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground uppercase" aria-label="Unread">
+                        <StatusDot tone="info" className="font-normal">
                           New
-                        </span>
+                        </StatusDot>
                       )}
                     </span>
-                    <span className="block text-sm text-muted-foreground">{n.body}</span>
-                    <span className="mt-1 block text-xs text-muted-foreground">{formatDateTime(n.createdAt, ctx.gym.timezone)}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{n.body}</span>
+                    <span className="mt-1.5 block text-xs text-muted-foreground">{formatDateTime(n.createdAt, ctx.gym.timezone)}</span>
                   </OpenNotification>
                 </li>
               );
@@ -106,7 +108,7 @@ export default async function NotificationsPage({ params, searchParams }: { para
           </ul>
         )}
         <Pagination page={result.page} pageCount={result.pageCount} total={result.total} noun="notifications" basePath={base} params={{ view: unreadOnly ? undefined : "all" }} />
-      </Card>
+      </Panel>
     </>
   );
 }

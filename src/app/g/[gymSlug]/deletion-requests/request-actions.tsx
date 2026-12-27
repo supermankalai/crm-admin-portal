@@ -29,7 +29,7 @@ export function RequestActions({ gymSlug, requestId, memberName }: { gymSlug: st
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <Label htmlFor={noteId}>Note (optional — shown to the member if you reject)</Label>
+        <Label htmlFor={noteId}>Note (optional, shown to the member if you reject)</Label>
         <Textarea id={noteId} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="flex flex-wrap gap-2">
@@ -51,7 +51,7 @@ export function RequestActions({ gymSlug, requestId, memberName }: { gymSlug: st
         />
         <ConfirmDialog
           title="Reject this request?"
-          description="The member sees that it was rejected, with your note. Tell them why — for example, an unpaid balance to settle first."
+          description="The member sees that it was rejected, with your note. Tell them why: for example, an unpaid balance to settle first."
           confirmLabel="Reject request"
           destructive={false}
           onConfirm={() => run(rejectDeletionAction, "Request rejected.")}
