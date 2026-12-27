@@ -3,14 +3,15 @@ import type { Metadata } from "next";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/pagination";
-import { Badge } from "@/components/ui/badge";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime, isDateString } from "@/domain/dates";
+import { cn } from "@/lib/utils";
 import { AUDIT_CATEGORIES, describeAction, listAuditLog } from "@/server/services/audit-log";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 
@@ -48,8 +49,8 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader title="Audit log" description="Who changed what, and when. Entries can't be edited or deleted. Personal details are redacted." />
-      <Card className="gap-0 py-0">
-        <form className="flex flex-wrap items-end gap-3 border-b p-4" action={base}>
+      <Panel body="flush">
+        <form className="flex flex-wrap items-end gap-3 border-b px-5 py-4 sm:px-6" action={base} aria-label="Filter the audit log">
           <div className="grid gap-1.5">
             <Label htmlFor="audit-category">What</Label>
             <NativeSelect id="audit-category" name="category" defaultValue={filters.category ?? ""} className="w-52">
@@ -81,7 +82,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
             <Label htmlFor="audit-to">To</Label>
             <Input id="audit-to" name="to" type="date" defaultValue={filters.to} className="w-40" />
           </div>
-          <Button type="submit" variant="secondary">
+          <Button type="submit">
             Apply
           </Button>
         </form>
@@ -98,7 +99,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
           <TableBody>
             {result.rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
                   No entries match these filters.
                 </TableCell>
               </TableRow>
@@ -109,28 +110,24 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
                 <TableRow key={r.id}>
                   <TableCell className="text-xs whitespace-nowrap">{formatDateTime(r.createdAt, ctx.gym.timezone)}</TableCell>
                   <TableCell className="text-sm">
-                    {r.actor.name}
-                    {r.actorType === "SUPPORT" && (
-                      <Badge variant="warning" className="ml-1">
-                        Support
-                      </Badge>
-                    )}
+                    <span className="block font-medium">{r.actor.name}</span>
+                    {r.actorType === "SUPPORT" && <StatusDot tone="warn">Support</StatusDot>}
                   </TableCell>
                   <TableCell>
-                    <div className="text-sm">{describeAction(r.action)}</div>
+                    <div className="text-sm font-medium">{describeAction(r.action)}</div>
                     <div className="font-mono text-xs text-muted-foreground">{r.action}</div>
                   </TableCell>
                   <TableCell className="max-w-md truncate font-mono text-xs text-muted-foreground" title={details}>
                     {details}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{r.ip ?? "—"}</TableCell>
+                  <TableCell className={cn("text-xs whitespace-nowrap", r.ip ? "font-mono" : "text-muted-foreground")}>{r.ip ?? "Not recorded"}</TableCell>
                 </TableRow>
               );
             })}
           </TableBody>
         </Table>
         <Pagination page={result.page} pageCount={result.pageCount} total={result.total} noun="entries" basePath={base} params={{ category: filters.category, actor: filters.actorUserId, from: filters.from, to: filters.to }} />
-      </Card>
+      </Panel>
     </>
   );
 }

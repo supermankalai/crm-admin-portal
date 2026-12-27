@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { GymStatusBadge, SubscriptionStatusBadge } from "@/components/status-badges";
+import { GymStatusDot, SubscriptionStatusDot } from "@/components/status-dots";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -44,7 +44,7 @@ export default async function AdminGymPage({ params }: { params: Promise<{ gymId
       <Link href="/admin/gyms" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> All gyms
       </Link>
-      <PageHeader title={gym.name} description={`/g/${gym.slug} · created ${date.format(gym.createdAt)} · ${gym.timezone} · ${gym.currency}`} actions={<GymStatusBadge status={gym.status} />} />
+      <PageHeader title={gym.name} description={`/g/${gym.slug} · created ${date.format(gym.createdAt)} · ${gym.timezone} · ${gym.currency}`} actions={<GymStatusDot status={gym.status} />} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -58,7 +58,7 @@ export default async function AdminGymPage({ params }: { params: Promise<{ gymId
                 <Row label="Plan">{sub.plan.name}</Row>
                 <Row label="Price">{formatMoney(sub.plan.priceMonthlyMinor, sub.plan.currency)} / month</Row>
                 <Row label="Status">
-                  <SubscriptionStatusBadge status={sub.status} />
+                  <SubscriptionStatusDot status={sub.status} />
                 </Row>
                 <Row label="Provider">{sub.provider === "MANUAL" ? "Manual" : sub.provider}</Row>
                 <Row label="Period">

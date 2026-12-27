@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/data-table";
-import { GymStatusBadge, SubscriptionStatusBadge } from "@/components/status-badges";
+import { GymStatusDot, SubscriptionStatusDot } from "@/components/status-dots";
 
 export type GymRow = {
   id: string;
@@ -31,14 +31,14 @@ const columns: ColumnDef<GymRow, unknown>[] = [
       </Link>
     ),
   },
-  { header: "Status", cell: ({ row }) => <GymStatusBadge status={row.original.status} /> },
+  { header: "Status", cell: ({ row }) => <GymStatusDot status={row.original.status} /> },
   {
     header: "Plan",
     cell: ({ row }) =>
       row.original.subscription ? (
         <div className="flex items-center gap-2">
           {row.original.subscription.plan.name}
-          <SubscriptionStatusBadge status={row.original.subscription.status} />
+          <SubscriptionStatusDot status={row.original.subscription.status} />
         </div>
       ) : (
         "—"

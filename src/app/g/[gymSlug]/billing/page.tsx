@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { Check, X } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { SubscriptionStatusBadge } from "@/components/status-badges";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
+import { SubscriptionStatusDot } from "@/components/status-dots";
 import { UpgradeNotice } from "@/components/upgrade-notice";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FEATURE_LABELS, LIMIT_LABELS, limitMessage, usageLevel, type FeatureKey, type LimitKind } from "@/domain/plan-limits";
+import { FEATURE_LABELS, LIMIT_LABELS, limitMessage, usageSummary, type FeatureKey, type LimitKind } from "@/domain/plan-limits";
+import type { RowTone } from "@/domain/member-list";
+import { humanizeEnum, periodText } from "@/domain/status-views";
 import { cn } from "@/lib/utils";
 import { planLimitsOf } from "@/server/plan/limits";
 import { getBillingOverview } from "@/server/services/billing-overview";
@@ -26,6 +28,9 @@ const ACTION_LABEL: Record<string, string> = {
   EXPIRED: "Expired",
 };
 
+const METER = { ok: "bg-[var(--chart-1)]", near: "bg-warn", full: "bg-bad" } as const;
+const METER_TEXT = { ok: "text-muted-foreground", near: "text-warn-text", full: "text-bad-text" } as const;
+
 export default async function BillingPage({ params }: { params: Promise<{ gymSlug: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "billing.manage")) return <AccessDenied what="billing" />;
@@ -33,6 +38,7 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
   const plan = planLimitsOf(ctx);
   const fmt = (d: Date) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: ctx.gym.timezone }).format(d);
   const full = (Object.keys(usage) as LimitKind[]).filter((k) => !usage[k].allowed || usage[k].remaining === 0);
+  const state: { tone: RowTone; text: string } = !ctx.access.writable ? { tone: "warn", text: "Read-only" } : ctx.access.isTrial ? { tone: "info", text: "Free trial" } : { tone: "good", text: "Active" };
 
   return (
     <>
@@ -46,72 +52,44 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>{ctx.plan?.name ?? "No"} plan</CardTitle>
-            <CardDescription>
-              {ctx.access.endsAt ? `${ctx.access.isTrial ? "Trial ends" : "Current period ends"} ${fmt(ctx.access.endsAt)}` : "No active period"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <div>{ctx.access.writable ? <Badge variant={ctx.access.isTrial ? "info" : "success"}>{ctx.access.isTrial ? "Free trial" : "Active"}</Badge> : <Badge variant="warning">Read-only</Badge>}</div>
-            <ul className="grid gap-1.5 text-sm">
-              {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((f) => (
-                <li key={f} className={cn("flex items-center gap-2", !plan.features[f] && "text-muted-foreground")}>
-                  {plan.features[f] ? <Check className="size-4 text-emerald-600" aria-hidden /> : <X className="size-4" aria-hidden />}
-                  {FEATURE_LABELS[f]}
-                  <span className="sr-only">{plan.features[f] ? "included" : "not included"}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">Billing is handled by the GymPilot team. Contact them to upgrade or renew.</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+        <Panel title="Your plan" action={<StatusDot tone={state.tone}>{state.text}</StatusDot>} className="animate-rise-in">
+          <p className="type-fig text-[2.75rem]">{ctx.plan?.name ?? "No plan"}</p>
+          <p className="mt-2 text-[13px] text-muted-foreground">{periodText(ctx.access, fmt)}</p>
+          <ul className="mt-5 grid gap-2 text-sm" aria-label="What your plan includes">
+            {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((f) => (
+              <li key={f} className={cn("flex items-center gap-2.5", !plan.features[f] && "text-muted-foreground")}>
+                {plan.features[f] ? <Check className="size-4 shrink-0 text-good-text" aria-hidden /> : <X className="size-4 shrink-0 opacity-60" aria-hidden />}
+                {FEATURE_LABELS[f]}
+                <span className="sr-only">{plan.features[f] ? "included" : "not included"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 text-xs text-muted-foreground">Billing is handled by the GymPilot team. Contact them to upgrade or renew.</p>
+        </Panel>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Usage</CardTitle>
-            <CardDescription>New members, staff or locations can&apos;t be added beyond your plan&apos;s limits.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            {(Object.keys(usage) as LimitKind[]).map((k) => {
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
+        <Panel title="Usage" description="New members, staff or locations can't be added beyond your plan's limits." className="animate-rise-in">
+          <div className="grid gap-6 pt-1">
+            {(Object.keys(usage) as LimitKind[]).map((k, i) => {
               const u = usage[k];
-              const level = usageLevel(u.used, u.limit);
-              const pct = u.limit ? Math.min(100, Math.round((u.used / u.limit) * 100)) : 100;
+              const m = usageSummary(u.used, u.limit);
               return (
-                <div key={k} className="grid gap-1.5">
-                  <div className="flex items-center justify-between text-sm">
+                <div key={k} className="grid gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
                     <span className="font-medium first-letter:uppercase">{LIMIT_LABELS[k].plural}</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {u.used.toLocaleString("en-IN")} of {u.limit.toLocaleString("en-IN")}
-                      {level === "full" ? " · limit reached" : level === "near" ? " · almost full" : ""}
-                    </span>
+                    <span className={cn("tabular-nums", METER_TEXT[m.level])}>{m.text}</span>
                   </div>
-                  <div
-                    className="h-2 overflow-hidden rounded-full bg-muted"
-                    role="meter"
-                    aria-label={`${LIMIT_LABELS[k].plural} used`}
-                    aria-valuemin={0}
-                    aria-valuemax={u.limit}
-                    aria-valuenow={u.used}
-                  >
-                    <div
-                      className={cn("h-full rounded-full", level === "full" ? "bg-red-500" : level === "near" ? "bg-amber-500" : "bg-[var(--chart-1)]")}
-                      style={{ width: `${pct}%` }}
-                    />
+                  <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="meter" aria-label={`${LIMIT_LABELS[k].plural} used`} aria-valuemin={0} aria-valuemax={u.limit} aria-valuenow={u.used}>
+                    <div className={cn("animate-bar-reveal h-full rounded-full", METER[m.level])} style={{ width: `${m.pct}%`, animationDelay: `${80 + i * 60}ms` }} />
                   </div>
                 </div>
               );
             })}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </Panel>
 
-      <Card className="mt-4 gap-0 py-0">
-        <CardHeader className="py-5">
-          <CardTitle>Subscription history</CardTitle>
-        </CardHeader>
+      <Panel title="Subscription history" body="flush">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -123,20 +101,29 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
             </TableRow>
           </TableHeader>
           <TableBody>
+            {history.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  No changes yet.
+                </TableCell>
+              </TableRow>
+            )}
             {history.map((h) => (
               <TableRow key={h.id}>
-                <TableCell>{fmt(h.createdAt)}</TableCell>
-                <TableCell>{ACTION_LABEL[h.action] ?? h.action}</TableCell>
-                <TableCell>{h.toPlanName ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap">{fmt(h.createdAt)}</TableCell>
+                <TableCell>{ACTION_LABEL[h.action] ?? humanizeEnum(h.action)}</TableCell>
+                <TableCell className={cn(!h.toPlanName && "text-muted-foreground")}>{h.toPlanName ?? "No change"}</TableCell>
                 <TableCell>
-                  <SubscriptionStatusBadge status={h.toStatus} />
+                  <SubscriptionStatusDot status={h.toStatus} />
                 </TableCell>
-                <TableCell>{h.newPeriodEnd ? fmt(h.newPeriodEnd) : "—"}</TableCell>
+                <TableCell className={cn("whitespace-nowrap", !h.newPeriodEnd && "text-muted-foreground")}>{h.newPeriodEnd ? fmt(h.newPeriodEnd) : "No end date"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
+        </div>
+      </div>
     </>
   );
 }

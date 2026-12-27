@@ -58,3 +58,11 @@ export function usageLevel(used: number, limit: number): "ok" | "near" | "full" 
   if (used >= limit) return "full";
   return used / limit >= 0.8 ? "near" : "ok";
 }
+
+/** A usage meter: fill percent (capped at 100; a zero limit is full) and the words beside it. */
+export function usageSummary(used: number, limit: number): { pct: number; level: "ok" | "near" | "full"; text: string } {
+  const level = usageLevel(used, limit);
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const base = `${used.toLocaleString("en-IN")} of ${limit.toLocaleString("en-IN")}`;
+  return { pct, level, text: level === "full" ? `${base}, limit reached` : level === "near" ? `${base}, almost full` : base };
+}
