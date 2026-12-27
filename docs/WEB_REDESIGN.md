@@ -233,3 +233,85 @@ the old wording (`marketing.spec.ts`, `marketing-meta.spec.ts`, `studio.spec.ts`
   `web-classes.test.ts`, `web-leads.test.ts`.
 - Integration: `tests/integration/marketing-leads.test.ts` (board cards carry the goal and the
   preferred time).
+
+## Part 4: Setup and everything else
+
+Design: [superpowers/specs/2026-12-27-web-redesign-part4-design.md](superpowers/specs/2026-12-27-web-redesign-part4-design.md).
+Plan: [superpowers/plans/2026-12-27-web-redesign-part4.md](superpowers/plans/2026-12-27-web-redesign-part4.md).
+
+Part 4 restyles every page the first three parts left: the Setup hub, Notifications, Deletion
+requests, the sign-in and account pages, the public pages and the platform admin. No features or
+data were added, and every write still sits behind the same guards
+(`ctx.access.writable && !ctx.supportSessionId` plus the permission).
+
+### Shared pieces
+
+| Piece | Where | Use |
+|---|---|---|
+| `gymStatusView`, `subscriptionStatusView` | `@/domain/status-views` | A gym's or subscription's status as a word and a tone (Active good, Trial or Trialing info, Suspended or Past due or Expired warn, Cancelled bad). Unknown values fall back to `humanizeEnum` ("PAST_DUE" reads "Past due") with a neutral tone. |
+| `periodText` | `@/domain/status-views` | The plan period as a sentence: "Trial ends 3 Jan 2027, 7 days left", "Period ended 2 Dec 2026", "No active period". |
+| `usageSummary` | `@/domain/plan-limits` | A usage meter's width and words: "12 of 50", "48 of 50, almost full", "50 of 50, limit reached". The width is capped at 100%, and a limit of 0 shows a full meter. |
+| `GymStatusDot`, `SubscriptionStatusDot` | `src/components/status-dots.tsx` | The old status badges as `StatusDot`s (the file was `status-badges.tsx`). |
+
+### Setup
+
+- **Staff** (`staff/page.tsx`): a team grid (`aria-label="Staff"`), one card per person with the
+  avatar, role, contact, then *Clients* for trainers (with *Assign clients* for managers), *Classes
+  ahead* and *Last sign-in*. Waiting invitations sit in a panel below. The header says how many of
+  the plan's staff accounts are used.
+- **Staff member** (`staff/[staffId]/page.tsx`): a header card (avatar, role, a Removed dot, contact,
+  specialties as chips, role control and Remove), then Profile, Upcoming classes, Clients
+  (`#clients`, so *Assign clients* lands on it) and Shifts. Trainers looking at their own page get
+  no back link; removed staff get no controls.
+- **Settings** (`settings/page.tsx`): sections are `Segmented` links with the same labels and
+  `?tab=` values; an unknown tab falls back to Gym profile, and sections the plan or the role does
+  not allow stay hidden. Each section is a panel. Attendance devices show their state as a dot
+  (Online, Offline, Waiting for first call, Turned off) and missing facts as "Not yet". Online
+  payments shows Live or Test mode as a dot, numbered setup steps and the webhook warning in warn
+  colours.
+- **Plan & billing** (`billing/page.tsx`): the plan card (the plan name as the figure, a dot for
+  Free trial, Active or Read-only, the period sentence and the features), Usage meters beside it
+  and the subscription history as a flush panel. `UpgradeNotice` uses the warn colours.
+- **Audit log** (`audit/page.tsx`): the filter form (`aria-label="Filter the audit log"`), the
+  table in a flush panel, Support as a warn dot, a missing IP as "Not recorded".
+
+### Other gym pages
+
+- **Notifications**: `Segmented` Unread (with the count) and All; a flush panel list
+  (`aria-label="Notifications"`). Unread rows have a dark icon chip and a "New" dot, with no row
+  tint. They can still be marked read on a read-only gym, but not in a support session.
+- **Deletion requests**: one card per request (`aria-label="Deletion requests"`) with a dot
+  (Waiting warn, Erased neutral, Rejected bad) and the details as a sentence.
+
+### Sign-in, account and public pages
+
+- **Login**: the brand side is the Desk hero (hero colour, the gym buddy, the headline). The sign-in
+  notice and `callbackUrl` behave as before.
+- **Choose a gym** (`select-gym`): gyms as cards (`aria-label="Your gyms"`) with the brand-colour
+  initials and the role; a platform admin panel only for super admins; *Account & security* as its
+  own link. The `/g/<slug>` path is no longer shown, since gyms live on their own subdomains.
+- **Account & security**, signup and confirm pages: panels, the member avatar, plain links.
+- **Public pages**: the join page, the online payment page (amount as the figure, test mode in warn
+  colours), the legal pages (draft notice in warn colours, section headings in the section style,
+  the footer as a sentence and a row of links) and the Meta pages ("GymPilot for {gym}").
+
+### Platform admin
+
+- The admin nav is `Segmented` links (`aria-label="Platform admin"`) with the waiting trial
+  requests as a count.
+- **Overview**: a `FigureStrip` (MRR leads; the Gyms hint reads "N active, N trial, N suspended,
+  N cancelled") and chart panels.
+- **Gyms**, **Gym page**, **Plans**, **Support access**, **Audit log**: panels, status dots, sentences
+  for missing values ("No subscription", "No email", "No end date", "Not recorded").
+- **Trial requests**: `Segmented` status filter, one card per request, and a request page with the
+  contact and gym details, the request history and private notes.
+
+### Copy rules applied in part 4
+
+The same as part 3: no middle dots or spaced dashes, missing values said in words, no all-caps.
+`tests/e2e/admin.spec.ts` was updated for the Gyms hint.
+
+### Tests added in part 4
+
+- Unit: `tests/unit/web-setup.test.ts` (`humanizeEnum`, `gymStatusView`, `subscriptionStatusView`,
+  `periodText`, `usageSummary` including at, over and a limit of 0).
