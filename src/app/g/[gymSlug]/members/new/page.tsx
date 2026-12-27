@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { AccessDenied } from "@/components/access-denied";
-import { PageHeader } from "@/components/layout/page-header";
 import { MemberForm } from "@/components/members/member-form";
 import { UpgradeNotice } from "@/components/upgrade-notice";
 import { limitMessage } from "@/domain/plan-limits";
@@ -16,17 +15,18 @@ export default async function NewMemberPage({ params }: { params: Promise<{ gymS
   const usage = await getUsage(ctx);
   const canManageBilling = hasPermission(ctx, "billing.manage");
 
-  return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title="Add member"
-        description={`${usage.members.used.toLocaleString("en-IN")} of ${usage.members.limit.toLocaleString("en-IN")} members on your ${ctx.plan?.name ?? ""} plan.`}
-      />
-      {usage.members.remaining === 0 ? (
-        <UpgradeNotice message={limitMessage(planLimitsOf(ctx), "members")} canManageBilling={canManageBilling} />
-      ) : (
-        <MemberForm gymSlug={ctx.gym.slug} mode={{ kind: "create" }} canManageBilling={canManageBilling} />
-      )}
-    </div>
+  const heading = {
+    title: "Add member",
+    description: `${usage.members.used.toLocaleString("en-IN")} of ${usage.members.limit.toLocaleString("en-IN")} members on your ${ctx.plan?.name ?? ""} plan.`,
+  };
+
+  return usage.members.remaining === 0 ? (
+    <section className="rounded-[22px] border bg-card p-5 shadow-card sm:p-7">
+      <h1 className="type-title">{heading.title}</h1>
+      <p className="mt-1.5 mb-5 text-sm text-muted-foreground">{heading.description}</p>
+      <UpgradeNotice message={limitMessage(planLimitsOf(ctx), "members")} canManageBilling={canManageBilling} />
+    </section>
+  ) : (
+    <MemberForm gymSlug={ctx.gym.slug} mode={{ kind: "create" }} canManageBilling={canManageBilling} heading={heading} />
   );
 }

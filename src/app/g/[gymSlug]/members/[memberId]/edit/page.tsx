@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AccessDenied } from "@/components/access-denied";
-import { PageHeader } from "@/components/layout/page-header";
 import { MemberForm } from "@/components/members/member-form";
 import { NotFoundError } from "@/server/errors";
 import { getMemberProfile } from "@/server/services/members/profile";
@@ -21,31 +20,29 @@ export default async function EditMemberPage({ params }: { params: Promise<{ gym
   });
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        title={`Edit ${member.firstName} ${member.lastName}`}
-        description={fullEdit ? undefined : "Your role can update contact details. Ask a manager to change anything else."}
-      />
-      <MemberForm
-        gymSlug={gymSlug}
-        mode={{ kind: "edit", memberId, contactOnly: !fullEdit }}
-        canManageBilling={hasPermission(ctx, "billing.manage")}
-        defaults={{
-          firstName: member.firstName,
-          lastName: member.lastName,
-          email: member.email ?? "",
-          phone: member.phone ?? "",
-          address: member.address ?? "",
-          dateOfBirth: member.dateOfBirth ?? "",
-          healthNotes: member.healthNotes ?? "",
-          gender: member.gender ?? "",
-          emergencyContact: {
-            name: member.emergencyContact?.name ?? "",
-            phone: member.emergencyContact?.phone ?? "",
-            relation: member.emergencyContact?.relation ?? "",
-          },
-        }}
-      />
-    </div>
+    <MemberForm
+      gymSlug={gymSlug}
+      mode={{ kind: "edit", memberId, contactOnly: !fullEdit }}
+      canManageBilling={hasPermission(ctx, "billing.manage")}
+      heading={{
+        title: `Edit ${member.firstName} ${member.lastName}`,
+        description: fullEdit ? undefined : "Your role can update contact details. Ask a manager to change anything else.",
+      }}
+      defaults={{
+        firstName: member.firstName,
+        lastName: member.lastName,
+        email: member.email ?? "",
+        phone: member.phone ?? "",
+        address: member.address ?? "",
+        dateOfBirth: member.dateOfBirth ?? "",
+        healthNotes: member.healthNotes ?? "",
+        gender: member.gender ?? "",
+        emergencyContact: {
+          name: member.emergencyContact?.name ?? "",
+          phone: member.emergencyContact?.phone ?? "",
+          relation: member.emergencyContact?.relation ?? "",
+        },
+      }}
+    />
   );
 }
