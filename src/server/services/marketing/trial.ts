@@ -48,81 +48,88 @@ export async function bookTrial(
   assertCan(ctx, "leads.manage");
   assertMarketing(ctx);
   assertWritable(ctx);
+  return inTenant(ctx, (tx) => bookTrialInTx(tx, ctx, input, meta));
+}
+
+/** Book a free trial inside a caller's transaction (also used when a call ends "Booked a free trial"). */
+export async function bookTrialInTx(
+  tx: Tx,
+  ctx: TenantContext,
+  input: { leadId: string; startDate: DateString; memberId?: string | null; managerOverride: boolean },
+  meta: RequestMeta
+): Promise<{ memberId: string; membershipId: string; endDate: DateString }> {
   const today = todayFor(ctx);
   if (input.startDate < today) throw new ValidationError("A trial can't start in the past.", { startDate: ["Choose today or later"] });
   if (input.startDate > addDays(today, 60)) throw new ValidationError("Book the trial within the next 60 days.", { startDate: ["Too far ahead"] });
   const override = input.managerOverride && hasPermission(ctx, "marketing.manage");
+  // One booking at a time per lead (a double click must not create two trial visitors).
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lead:${input.leadId}`}))`;
+  const lead = await findLead(tx, input.leadId);
+  if (!isOpenStage(lead.stage)) throw new ValidationError("Reopen the lead before booking a trial.");
+  if (lead.trialMembershipId && lead.stage === "TRIAL_BOOKED") throw new ValidationError("A trial is already booked for this lead.");
 
-  return inTenant(ctx, async (tx) => {
-    // One booking at a time per lead (a double click must not create two trial visitors).
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lead:${input.leadId}`}))`;
-    const lead = await findLead(tx, input.leadId);
-    if (!isOpenStage(lead.stage)) throw new ValidationError("Reopen the lead before booking a trial.");
-    if (lead.trialMembershipId && lead.stage === "TRIAL_BOOKED") throw new ValidationError("A trial is already booked for this lead.");
+  // Who takes the trial: the linked member, the one staff picked, the only phone match, or someone new.
+  let memberId = lead.memberId;
+  if (!memberId) {
+    const matches = await membersWithPhone(tx, lead.phoneBlindIndex);
+    if (input.memberId) {
+      if (!matches.some((m) => m.id === input.memberId)) throw new ValidationError("Choose one of the members with this phone number.");
+      memberId = input.memberId;
+    } else if (matches.length === 1) memberId = matches[0].id;
+    else if (matches.length > 1) throw new ValidationError("Several members share this phone number. Choose who is taking the trial.");
+  }
 
-    // Who takes the trial: the linked member, the one staff picked, the only phone match, or someone new.
-    let memberId = lead.memberId;
-    if (!memberId) {
-      const matches = await membersWithPhone(tx, lead.phoneBlindIndex);
-      if (input.memberId) {
-        if (!matches.some((m) => m.id === input.memberId)) throw new ValidationError("Choose one of the members with this phone number.");
-        memberId = input.memberId;
-      } else if (matches.length === 1) memberId = matches[0].id;
-      else if (matches.length > 1) throw new ValidationError("Several members share this phone number. Choose who is taking the trial.");
-    }
-
-    if (memberId) {
-      const memberships = await tx.membership.findMany({
-        where: { memberId },
-        select: { status: true, endDate: true, plan: { select: { type: true } } },
-      });
-      const todayDate = fromDateString(today);
-      // Any trial counts, even one cancelled when they joined; a cancelled paid membership doesn't.
-      const paid = memberships.filter((m) => m.plan.type !== "TRIAL" && m.status !== "CANCELLED");
-      if (paid.some((m) => (m.status === "ACTIVE" || m.status === "FROZEN") && m.endDate >= todayDate)) throw new ValidationError(ALREADY_MEMBER);
-      if (memberships.some((m) => m.plan.type === "TRIAL") && !override) throw new ValidationError(HAD_TRIAL);
-      if (paid.length && !override) throw new ValidationError(EX_MEMBER);
-    }
-    if (!override) {
-      const earlier = await tx.lead.findFirst({ where: { phoneBlindIndex: lead.phoneBlindIndex, trialMembershipId: { not: null }, id: { not: lead.id } }, select: { id: true } });
-      if (earlier) throw new ValidationError(HAD_TRIAL);
-    }
-
-    if (!memberId) memberId = await createProspect(tx, ctx, lead);
-    // The join page's WhatsApp tick; no welcome while they are only a trial visitor.
-    if (lead.whatsappUpdates) await optInFromLead(tx, memberId);
-
-    const gym = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { trialDays: true } });
-    const planId = await ensureTrialPlan(tx, ctx.gym.id);
-    const endDate = addDays(input.startDate, Math.min(TRIAL_DAYS.max, Math.max(TRIAL_DAYS.min, gym.trialDays)) - 1);
-    const membershipId = createId();
-    await tx.membership.create({
-      data: { id: membershipId, gymId: ctx.gym.id, memberId, planId, startDate: fromDateString(input.startDate), endDate: fromDateString(endDate), priceMinor: 0 },
-      select: { id: true },
+  if (memberId) {
+    const memberships = await tx.membership.findMany({
+      where: { memberId },
+      select: { status: true, endDate: true, plan: { select: { type: true } } },
     });
+    const todayDate = fromDateString(today);
+    // Any trial counts, even one cancelled when they joined; a cancelled paid membership doesn't.
+    const paid = memberships.filter((m) => m.plan.type !== "TRIAL" && m.status !== "CANCELLED");
+    if (paid.some((m) => (m.status === "ACTIVE" || m.status === "FROZEN") && m.endDate >= todayDate)) throw new ValidationError(ALREADY_MEMBER);
+    if (memberships.some((m) => m.plan.type === "TRIAL") && !override) throw new ValidationError(HAD_TRIAL);
+    if (paid.length && !override) throw new ValidationError(EX_MEMBER);
+  }
+  if (!override) {
+    const earlier = await tx.lead.findFirst({ where: { phoneBlindIndex: lead.phoneBlindIndex, trialMembershipId: { not: null }, id: { not: lead.id } }, select: { id: true } });
+    if (earlier) throw new ValidationError(HAD_TRIAL);
+  }
 
-    const when = formatDate(input.startDate, ctx.gym.timezone);
-    await tx.lead.update({
-      where: { id: lead.id },
-      data: {
-        stage: "TRIAL_BOOKED",
-        memberId,
-        trialMembershipId: membershipId,
-        trialVisitedAt: null,
-        nextFollowUpAt: localDateTime(input.startDate, "10:00", ctx.gym.timezone),
-        nextFollowUpNote: `Trial on ${when}`,
-        followUpNotifiedAt: null,
-      },
-      select: { id: true },
-    });
-    await addActivity(tx, ctx.gym.id, lead.id, "TRIAL_BOOKED", {
-      staffId: ctx.staffId,
-      body: `Free trial ${when} – ${formatDate(endDate, ctx.gym.timezone)}${override && input.managerOverride ? " (allowed by a manager)" : ""}`,
-      data: { membershipId, memberId },
-    });
-    await recordAudit(tx, ctx, { action: "lead.trial_booked", entityType: "Lead", entityId: lead.id, changes: { memberId, membershipId, startDate: input.startDate, endDate, override } }, meta);
-    return { memberId, membershipId, endDate };
+  if (!memberId) memberId = await createProspect(tx, ctx, lead);
+  // The join page's WhatsApp tick; no welcome while they are only a trial visitor.
+  if (lead.whatsappUpdates) await optInFromLead(tx, memberId);
+
+  const gym = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { trialDays: true } });
+  const planId = await ensureTrialPlan(tx, ctx.gym.id);
+  const endDate = addDays(input.startDate, Math.min(TRIAL_DAYS.max, Math.max(TRIAL_DAYS.min, gym.trialDays)) - 1);
+  const membershipId = createId();
+  await tx.membership.create({
+    data: { id: membershipId, gymId: ctx.gym.id, memberId, planId, startDate: fromDateString(input.startDate), endDate: fromDateString(endDate), priceMinor: 0 },
+    select: { id: true },
   });
+
+  const when = formatDate(input.startDate, ctx.gym.timezone);
+  await tx.lead.update({
+    where: { id: lead.id },
+    data: {
+      stage: "TRIAL_BOOKED",
+      memberId,
+      trialMembershipId: membershipId,
+      trialVisitedAt: null,
+      nextFollowUpAt: localDateTime(input.startDate, "10:00", ctx.gym.timezone),
+      nextFollowUpNote: `Trial on ${when}`,
+      followUpNotifiedAt: null,
+    },
+    select: { id: true },
+  });
+  await addActivity(tx, ctx.gym.id, lead.id, "TRIAL_BOOKED", {
+    staffId: ctx.staffId,
+    body: `Free trial ${when} – ${formatDate(endDate, ctx.gym.timezone)}${override && input.managerOverride ? " (allowed by a manager)" : ""}`,
+    data: { membershipId, memberId },
+  });
+  await recordAudit(tx, ctx, { action: "lead.trial_booked", entityType: "Lead", entityId: lead.id, changes: { memberId, membershipId, startDate: input.startDate, endDate, override } }, meta);
+  return { memberId, membershipId, endDate };
 }
 
 /** A new trial visitor. Deliberately no member-limit check: prospects don't count (D4). */

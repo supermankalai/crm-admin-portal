@@ -4,7 +4,7 @@ import { OPEN_STAGES } from "@/domain/marketing";
 import { normalisePhone } from "@/domain/phone";
 import { decryptOptional, encryptOptional } from "@/server/crypto";
 import type { Tx } from "@/server/db/context";
-import { ForbiddenError, NotFoundError } from "@/server/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import type { TenantContext } from "@/server/tenant/types";
 
 /** Shared pieces of the marketing module (docs/MARKETING.md). */
@@ -64,3 +64,8 @@ export function whatsappUrl(phone: string): string | null {
 }
 
 export const fullName = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
+
+/** A follow-up must not be in the past (a few minutes' grace for a slow form). */
+export function assertDueAhead(dueAt: Date): void {
+  if (dueAt.getTime() < Date.now() - 5 * 60_000) throw new ValidationError("Choose a time that hasn't passed.", { dueAt: ["Choose a time that hasn't passed"] });
+}
