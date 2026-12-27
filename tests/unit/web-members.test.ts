@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { memberRowStatus, usualVisitTime, visitCalendar } from "@/domain/member-list";
+import { paidInvoiceLabel } from "@/domain/billing";
+import { dueAction, memberRowStatus, renewOffer, usualVisitTime, visitCalendar } from "@/domain/member-list";
 import { formatMoneyFigure } from "@/domain/money";
 
 const today = "2026-12-27"; // a Sunday
@@ -78,5 +79,45 @@ describe("usualVisitTime", () => {
   it("says nothing with too few visits", () => {
     expect(usualVisitTime([6, 7])).toBeNull();
     expect(usualVisitTime([])).toBeNull();
+  });
+});
+
+describe("renewOffer", () => {
+  it("offers the same plan at today's price with tax", () => {
+    expect(renewOffer({ id: "p1", priceMinor: 180_000, isActive: true }, 1800)).toEqual({ planId: "p1", totalMinor: 212_400 });
+  });
+
+  it("offers no plan or price once the plan is off sale", () => {
+    expect(renewOffer({ id: "p1", priceMinor: 180_000, isActive: false }, 1800)).toEqual({ planId: null, totalMinor: null });
+    expect(renewOffer(null, 1800)).toEqual({ planId: null, totalMinor: null });
+  });
+});
+
+describe("dueAction", () => {
+  const inv = (id: string, totalMinor: number, amountPaidMinor: number) => ({ id, totalMinor, amountPaidMinor });
+
+  it("collects a single open invoice", () => {
+    expect(dueAction([inv("a", 177_000, 0)], true)).toEqual({ kind: "collect", dueMinor: 177_000, invoiceId: "a" });
+  });
+
+  it("sends several open invoices to the payments tab rather than one of them", () => {
+    expect(dueAction([inv("a", 177_000, 0), inv("b", 50_000, 0)], true)).toEqual({ kind: "view", dueMinor: 227_000, invoiceId: null });
+  });
+
+  it("only shows the amount to staff who can't record a payment", () => {
+    expect(dueAction([inv("a", 177_000, 77_000)], false)).toEqual({ kind: "view", dueMinor: 100_000, invoiceId: "a" });
+  });
+
+  it("shows nothing when nothing is due", () => {
+    expect(dueAction([inv("a", 1_000, 1_000)], true)).toBeNull();
+    expect(dueAction([], true)).toBeNull();
+  });
+});
+
+describe("paidInvoiceLabel", () => {
+  it("says refunded instead of paid in full once money went back", () => {
+    expect(paidInvoiceLabel(212_400, 0)).toBe("Paid in full");
+    expect(paidInvoiceLabel(212_400, 212_400)).toBe("Refunded");
+    expect(paidInvoiceLabel(212_400, 50_000)).toBe("Part refunded");
   });
 });

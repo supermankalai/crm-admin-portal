@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { StatusDot } from "@/components/status-dot";
 import { TestBadge } from "@/components/test-badge";
-import { canVoid, formatInvoiceNumber } from "@/domain/billing";
+import { canVoid, formatInvoiceNumber, paidInvoiceLabel } from "@/domain/billing";
 import { formatDate, formatDateTime, toDateString } from "@/domain/dates";
 import type { RowTone } from "@/domain/member-list";
 import { formatMemberNumber } from "@/domain/member-search";
@@ -64,7 +64,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
     invoice.status === "OPEN"
       ? { label: invoice.overdue ? `Overdue since ${formatDate(invoice.dueDate)}` : `Due by ${formatDate(invoice.dueDate)}`, value: formatMoneyFigure(invoice.outstandingMinor, invoice.currency) }
       : invoice.status === "PAID"
-        ? { label: "Paid in full", value: formatMoneyFigure(invoice.totalMinor, invoice.currency) }
+        ? { label: paidInvoiceLabel(invoice.amountPaidMinor, refundedMinor), value: formatMoneyFigure(invoice.totalMinor, invoice.currency) }
         : { label: "Void, nothing to pay", value: formatMoneyFigure(invoice.totalMinor, invoice.currency) };
 
   return (

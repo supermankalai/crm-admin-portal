@@ -16,12 +16,13 @@ import { SellForm } from "./sell-form";
 
 export const metadata: Metadata = { title: "Sell membership" };
 
-export default async function SellMembershipPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ memberId?: string }> }) {
+export default async function SellMembershipPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ memberId?: string; planId?: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "payments.record")) return <AccessDenied what="selling memberships" />;
   if (!ctx.access.writable || ctx.supportSessionId) return <AccessDenied what="selling memberships while the gym is read-only" />;
   const plans = (await listMembershipPlans(ctx)).filter((p) => p.isActive);
-  const memberId = (await searchParams).memberId;
+  const { memberId, planId } = await searchParams;
+  const initialPlanId = plans.some((p) => p.id === planId) ? planId : undefined;
 
   let initialMember = null;
   if (memberId) {
@@ -60,6 +61,7 @@ export default async function SellMembershipPage({ params, searchParams }: { par
           today={today}
           initialMember={initialMember}
           initialStart={initialStart}
+          initialPlanId={initialPlanId}
         />
       )}
     </div>

@@ -50,6 +50,7 @@ export function SellForm({
   today,
   initialMember,
   initialStart,
+  initialPlanId,
 }: {
   gymSlug: string;
   plans: Plan[];
@@ -58,13 +59,15 @@ export function SellForm({
   today: string;
   initialMember: PickedMember | null;
   initialStart: string;
+  /** Preselected plan, e.g. the member's own plan when renewing. */
+  initialPlanId?: string;
 }) {
   const router = useRouter();
   const [member, setMember] = useState<PickedMember | null>(initialMember);
   const [pending, startTransition] = useTransition();
   const form = useForm<SellMembershipFormValues, unknown, SellMembershipInput>({
     resolver: zodResolver(sellMembershipSchema),
-    defaultValues: { memberId: initialMember?.id ?? "", planId: plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "" },
+    defaultValues: { memberId: initialMember?.id ?? "", planId: initialPlanId ?? plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "" },
   });
   const [planId, startDate, payNow, method, amount] = useWatch({ control: form.control, name: ["planId", "startDate", "payNow", "method", "amount"] });
   const plan = plans.find((p) => p.id === planId);

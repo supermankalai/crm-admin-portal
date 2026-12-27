@@ -99,18 +99,34 @@ export function MembersBrowser({
   const loadedKey = useRef<string | null>(keyOf(start) === DEFAULT_KEY ? DEFAULT_KEY : null);
   const filtersRef = useRef(filters);
   const initialRef = useRef(initial);
+  // Rows play their entrance when a chosen filter's results arrive, not on the click itself.
+  const animateNext = useRef(false);
 
   const load = useCallback(
     async (f: Filters, page: number) => {
       const id = ++latest.current;
       if (page === 1) setLoading(true);
       else setLoadingMore(true);
-      const r = await listMembersAction(gymSlug, { q: f.q || undefined, status: f.status === "all" ? undefined : f.status, sort: f.sort, page });
+      let r: Awaited<ReturnType<typeof listMembersAction>>;
+      try {
+        r = await listMembersAction(gymSlug, { q: f.q || undefined, status: f.status === "all" ? undefined : f.status, sort: f.sort, page });
+      } catch {
+        r = { ok: false, error: "Couldn't load members. Check the connection and try again.", code: "network" };
+      }
       if (id !== latest.current) return; // a newer search has started
       setLoading(false);
       setLoadingMore(false);
-      if (!r.ok) return void toast.error(r.error);
-      setList((prev) => (page === 1 || !prev ? r.data : { ...r.data, rows: [...prev.rows, ...r.data.rows] }));
+      if (!r.ok) {
+        if (page === 1) loadedKey.current = null; // choosing the same filter again retries
+        return void toast.error(r.error);
+      }
+      const data = r.data;
+      if (page === 1 && animateNext.current) {
+        animateNext.current = false;
+        setStagger(true);
+        setListKey((k) => k + 1);
+      }
+      setList((prev) => (page === 1 || !prev ? data : { ...data, rows: [...prev.rows, ...data.rows] }));
     },
     [gymSlug]
   );
@@ -143,8 +159,7 @@ export function MembersBrowser({
     const f = readFilters(searchParams);
     if (keyOf(f) === keyOf(filtersRef.current)) return;
     setQuery(f.q);
-    setStagger(true);
-    setListKey((k) => k + 1);
+    animateNext.current = true;
     setFilters(f);
   }, [searchParams, mode]);
 
@@ -160,8 +175,7 @@ export function MembersBrowser({
   }, [filters, mode]);
 
   const choose = (patch: Partial<Filters>) => {
-    setStagger(true);
-    setListKey((k) => k + 1);
+    animateNext.current = true;
     setFilters((f) => ({ ...f, ...patch }));
   };
 
@@ -290,7 +304,7 @@ export function MembersBrowser({
                 </li>
               ) : (
                 list.rows.map((r, i) => (
-                  <li key={r.id} className={cn(stagger && i < STAGGERED && "animate-rise-in")} style={{ "--i": i } as CSSProperties}>
+                  <li key={r.id} className={cn(stagger && i < STAGGERED && "animate-row-in")} style={{ "--i": i } as CSSProperties}>
                     <Link
                       href={`${base}/${r.id}`}
                       aria-current={r.id === selectedId ? "page" : undefined}
@@ -311,7 +325,7 @@ export function MembersBrowser({
               )}
               {list && left > 0 && (
                 <li className="px-1 pt-1 pb-0.5">
-                  <Button variant="ghost" className="w-full text-muted-foreground" disabled={loadingMore} onClick={() => void load(filters, list.page + 1)}>
+                  <Button variant="ghost" className="w-full text-muted-foreground" disabled={loadingMore || loading} onClick={() => void load(filters, list.page + 1)}>
                     {loadingMore && <Loader2 className="animate-spin" aria-hidden />} Show more · {left.toLocaleString("en-IN")} left
                   </Button>
                 </li>

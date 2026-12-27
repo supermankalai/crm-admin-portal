@@ -156,15 +156,15 @@ async function PaymentsView({ ctx, sp, base, online }: { ctx: TenantContext; sp:
           <div>
             <p className="type-label text-muted-foreground">{method ? `Net received by ${ALL_PAYMENT_METHOD_LABELS[method].toLowerCase()}` : "Net received"}</p>
             <p className="type-fig mt-3 text-[2.75rem] sm:text-[3.25rem]">{figure(result.totals.netMinor)}</p>
-            <dl className="mt-6 grid max-w-md grid-cols-3 divide-x">
+            <dl className="mt-6 grid max-w-md divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               {[
                 { label: "Received", value: figure(result.totals.grossMinor) },
                 { label: "Refunded", value: figure(result.totals.refundsMinor) },
                 { label: "Payments", value: result.total.toLocaleString("en-IN") },
               ].map((f) => (
-                <div key={f.label} className="px-4 first:pl-0">
+                <div key={f.label} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0 last:pb-0 sm:block sm:px-4 sm:py-0 sm:first:pl-0">
                   <dt className="text-xs text-muted-foreground">{f.label}</dt>
-                  <dd className="mt-1.5 truncate text-[1.0625rem] font-semibold tabular-nums">{f.value}</dd>
+                  <dd className="text-[1.0625rem] font-semibold tabular-nums sm:mt-1.5">{f.value}</dd>
                 </div>
               ))}
             </dl>

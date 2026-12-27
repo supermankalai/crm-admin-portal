@@ -26,7 +26,7 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
       where: { memberId },
       orderBy: { startDate: "desc" },
       include: {
-        plan: { select: { name: true, type: true, allowFreeze: true, maxFreezeDays: true, cancellationNoticeDays: true, cancellationFeeMinor: true, classCredits: true } },
+        plan: { select: { id: true, priceMinor: true, isActive: true, name: true, type: true, allowFreeze: true, maxFreezeDays: true, cancellationNoticeDays: true, cancellationFeeMinor: true, classCredits: true } },
         freezes: { orderBy: { startDate: "asc" }, select: { id: true, startDate: true, endDate: true, reason: true } },
       },
     });
@@ -95,6 +95,8 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
         id: s.id,
         planName: s.plan.name,
         planType: s.plan.type,
+        /** The plan as it is sold today, for "Renew". */
+        plan: { id: s.plan.id, priceMinor: s.plan.priceMinor, isActive: s.plan.isActive },
         startDate: s.startDate,
         endDate: s.endDate,
         priceMinor: s.priceMinor,

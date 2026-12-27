@@ -17,11 +17,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatInvoiceNumber } from "@/domain/billing";
 import { ageOn, diffDays, formatDate, formatDateTime, localDate, toDateString } from "@/domain/dates";
 import { monthName, whenFrom } from "@/domain/desk";
-import { memberRowStatus, usualVisitTime, visitCalendar, type RowTone } from "@/domain/member-list";
+import { dueAction, memberRowStatus, renewOffer, usualVisitTime, visitCalendar, type RowTone } from "@/domain/member-list";
 import { formatMemberNumber } from "@/domain/member-search";
 import { daysRemaining, type MembershipState } from "@/domain/membership";
 import { formatMoney, formatMoneyFigure } from "@/domain/money";
 import { ROLE_LABELS } from "@/domain/permissions";
+import { cn } from "@/lib/utils";
 import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
 import { NotFoundError } from "@/server/errors";
 import { memberDeviceAccess } from "@/server/services/biometric/devices";
@@ -59,6 +60,8 @@ const PAYMENT_STATUS: Record<string, { text: string; tone: RowTone }> = {
   REFUNDED: { text: "Refunded", tone: "neutral" },
   VOID: { text: "Void", tone: "neutral" },
 };
+/** Recent-payment tiles: stacked on phones, side by side from `sm` (literal classes for Tailwind). */
+const TILE_COLUMNS: Record<number, string> = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3" };
 const WHATSAPP_STATUS: Record<string, { text: string; tone: RowTone }> = {
   QUEUED: { text: "Waiting", tone: "neutral" },
   SENDING: { text: "Sending", tone: "neutral" },
@@ -159,6 +162,11 @@ export default async function MemberProfilePage({
       ? `In today at ${new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(lastVisit)}`
       : `Last visit ${whenFrom(localDate(lastVisit, tz), today)}`;
   const due = profile.openInvoices.reduce((sum, i) => sum + i.totalMinor - i.amountPaidMinor, 0);
+  const dueButton = permissions.canSeePayments ? dueAction(profile.openInvoices, canSell) : null;
+  // Renew offers the member's own plan at today's price with tax, preselected on the sell page.
+  const renew = renewOffer(governing?.plan ?? null, ctx.gym.taxRateBps);
+  const renewHref = renew.planId ? `${sellHref}&planId=${renew.planId}` : sellHref;
+  const renewLabel = renew.totalMinor !== null ? `Renew for ${money(renew.totalMinor)}` : "Renew";
 
   const showOverview = tab === "overview";
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
@@ -216,14 +224,16 @@ export default async function MemberProfilePage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {permissions.canSeePayments && due > 0 && profile.openInvoices[0] && (
+            {dueButton && (
               <Button asChild variant="outline">
-                <Link href={`${gymBase(gymSlug)}/invoices/${profile.openInvoices[0].id}`}>Collect {money(due)}</Link>
+                <Link href={dueButton.invoiceId ? `${gymBase(gymSlug)}/invoices/${dueButton.invoiceId}` : tabHref("payments")}>
+                  {dueButton.kind === "collect" ? `Collect ${money(dueButton.dueMinor)}` : `${money(dueButton.dueMinor)} due`}
+                </Link>
               </Button>
             )}
             {canSell && (
               <Button asChild>
-                <Link href={sellHref}>{current ? "Renew" : "Sell membership"}</Link>
+                <Link href={current ? renewHref : sellHref}>{current ? "Renew" : "Sell membership"}</Link>
               </Button>
             )}
             {writable && (
@@ -296,7 +306,7 @@ export default async function MemberProfilePage({
                       )}
                       {canSell && !renewal && (
                         <Button asChild size="sm" variant="outline" className="mt-1 justify-self-start">
-                          <Link href={sellHref}>Renew for {money(current.priceMinor)}</Link>
+                          <Link href={renewHref}>{renewLabel}</Link>
                         </Button>
                       )}
                     </div>
@@ -309,7 +319,7 @@ export default async function MemberProfilePage({
                     </StatusDot>
                     {canSell && governing.state !== "upcoming" && (
                       <Button asChild size="sm" className="mt-1 justify-self-start">
-                        <Link href={sellHref}>Renew for {money(governing.priceMinor)}</Link>
+                        <Link href={renewHref}>{renewLabel}</Link>
                       </Button>
                     )}
                   </div>
@@ -337,17 +347,19 @@ export default async function MemberProfilePage({
                   {profile.payments.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No payments yet.</p>
                   ) : (
-                    <ul
-                      className="grid divide-x overflow-hidden rounded-[14px] border"
-                      style={{ gridTemplateColumns: `repeat(${Math.min(profile.payments.length, 3)}, minmax(0, 1fr))` }}
-                    >
+                    <ul className={cn("grid divide-y overflow-hidden rounded-[14px] border sm:divide-x sm:divide-y-0", TILE_COLUMNS[Math.min(profile.payments.length, 3)])}>
                       {profile.payments.slice(0, 3).map((p) => (
-                        <li key={p.id} className="px-3.5 py-3">
+                        <li key={p.id} className="flex items-start justify-between gap-3 px-3.5 py-3 sm:block">
                           <p className="type-fig text-[1.375rem] font-normal">{money(p.amountMinor)}</p>
-                          <p className="mt-1.5 text-xs text-muted-foreground">
-                            {formatDate(localDate(p.receivedAt, tz))}
-                            <span className="block">{ALL_PAYMENT_METHOD_LABELS[p.method as keyof typeof ALL_PAYMENT_METHOD_LABELS] ?? p.method}</span>
-                          </p>
+                          <div className="text-right text-xs text-muted-foreground sm:mt-1.5 sm:text-left">
+                            <p>{formatDate(localDate(p.receivedAt, tz))}</p>
+                            <p>{ALL_PAYMENT_METHOD_LABELS[p.method as keyof typeof ALL_PAYMENT_METHOD_LABELS] ?? p.method}</p>
+                            {p.status !== "COMPLETED" && (
+                              <StatusDot tone={PAYMENT_STATUS[p.status]?.tone ?? "neutral"} className="mt-1 text-xs">
+                                {PAYMENT_STATUS[p.status]?.text ?? p.status}
+                              </StatusDot>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>

@@ -85,6 +85,12 @@ export function priceMembershipSale(
   };
 }
 
+/** The headline on a paid invoice: money that went back is never "paid in full". */
+export function paidInvoiceLabel(amountPaidMinor: number, refundedMinor: number): "Paid in full" | "Refunded" | "Part refunded" {
+  if (refundedMinor <= 0) return "Paid in full";
+  return refundedMinor >= amountPaidMinor ? "Refunded" : "Part refunded";
+}
+
 export function formatInvoiceNumber(n: number): string {
   return `INV-${String(n).padStart(6, "0")}`;
 }
