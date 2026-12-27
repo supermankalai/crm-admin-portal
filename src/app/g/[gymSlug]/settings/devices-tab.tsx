@@ -23,6 +23,13 @@ const STATUS = {
 /** A device clock this far off makes check-in times wrong; worth a warning. */
 const SKEW_WARNING_SECONDS = 5 * 60;
 
+/** How the device keeps out members who may not train, with how many it holds that way now. */
+function keptOut(d: Data["devices"][number]): string {
+  if (!d.removeExpired) return "Let in (attendance only)";
+  const grace = d.removeGraceDays ? ` after ${d.removeGraceDays} ${d.removeGraceDays === 1 ? "day" : "days"}` : "";
+  return d.blockGroup !== null ? `Moved to group ${d.blockGroup}${grace} (${d.counts.blocked} blocked)` : `Removed${grace} (${d.counts.removed} now)`;
+}
+
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid content-start gap-0.5">
@@ -49,8 +56,8 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
             </li>
             <li>Add the device here with its serial number. It shows as online within a minute.</li>
             <li>
-              Add each member on the device with their <span className="font-medium">Device ID</span> as the user ID (it&apos;s their member number, shown on their page), then enroll their finger or
-              face.
+              Enroll members from their page: <span className="font-medium">Add fingerprint</span> opens the enroll screen on the device. You can also add them on the device itself, with their{" "}
+              <span className="font-medium">Device ID</span> (their member number) as the user ID.
             </li>
           </ol>
       </Panel>
@@ -84,7 +91,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 <DeviceDialog
                   gymSlug={gymSlug}
                   locations={data.locations}
-                  device={{ id: d.id, name: d.name, serialNumber: d.serialNumber, locationId: d.locationId, allowedIp: d.allowedIp, removeExpired: d.removeExpired, removeGraceDays: d.removeGraceDays }}
+                  device={{ id: d.id, name: d.name, serialNumber: d.serialNumber, locationId: d.locationId, allowedIp: d.allowedIp, removeExpired: d.removeExpired, removeGraceDays: d.removeGraceDays, blockGroup: d.blockGroup, allowGroup: d.allowGroup }}
                 />
               )
             }
@@ -93,9 +100,9 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
               {d.held.length > 0 && (
                 <div role="alert" className="grid gap-2 rounded-[14px] border border-warn/40 bg-warn/5 p-4 text-sm">
                   <p className="flex items-center gap-2 font-medium">
-                    <AlertTriangle className="size-4 shrink-0 text-warn-text" aria-hidden /> {d.held.length} members are due to be removed for expired memberships
+                    <AlertTriangle className="size-4 shrink-0 text-warn-text" aria-hidden /> {d.held.length} members are due to be {d.blockGroup !== null ? "blocked" : "removed"} at the door
                   </p>
-                  <p className="text-muted-foreground">That&apos;s more than usual at once, so nothing was removed. Check the list, renew anyone who shouldn&apos;t be on it, then confirm.</p>
+                  <p className="text-muted-foreground">That&apos;s more than usual at once, so nothing was changed. Check the list, renew anyone who shouldn&apos;t be on it, then confirm.</p>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
                     {d.held.slice(0, 30).map((m) => (
                       <li key={m.pin}>
@@ -108,7 +115,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                   </ul>
                   {!readOnly && (
                     <div>
-                      <ApproveRemovals gymSlug={gymSlug} deviceId={d.id} deviceName={d.name} count={d.held.length} />
+                      <ApproveRemovals gymSlug={gymSlug} deviceId={d.id} deviceName={d.name} count={d.held.length} blockMode={d.blockGroup !== null} />
                     </div>
                   )}
                 </div>
@@ -123,7 +130,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 <Fact label="Last call">{when(d.lastSeenAt)}</Fact>
                 <Fact label="Last punch">{when(d.lastPunchAt)}</Fact>
                 <Fact label="Users on device">{d.userCount ?? d.counts.onDevice}</Fact>
-                <Fact label="Expired members">{d.removeExpired ? `Removed${d.removeGraceDays ? ` after ${d.removeGraceDays} days` : ""} (${d.counts.removed} now)` : "Not removed"}</Fact>
+                <Fact label="Expired members">{keptOut(d)}</Fact>
                 {d.counts.needsEnroll > 0 && <Fact label="To enroll again">{d.counts.needsEnroll}</Fact>}
                 {d.counts.pending > 0 && <Fact label="Waiting to send">{d.counts.pending} changes</Fact>}
                 {d.allowedIp && (

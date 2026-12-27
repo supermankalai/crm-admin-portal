@@ -35,7 +35,7 @@ import { memberWhatsApp } from "@/server/services/whatsapp/history";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { SellPackageDialog } from "../../pt/package-forms";
 import { MemberPackagesList } from "../../pt/pt-shared";
-import { DeviceAccess } from "./device-access";
+import { FingerprintCard } from "./fingerprint-card";
 import { MemberActions } from "./member-actions";
 import { MemberAppCard } from "./member-app-card";
 import { MembershipActions } from "./membership-actions";
@@ -172,7 +172,7 @@ export default async function MemberProfilePage({
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
     showOverview || tab === "attendance" ? memberVisitDays(ctx, member.id) : Promise.resolve(null),
     tab === "details" && ctx.plan?.features.memberApp ? memberAppStatus(ctx, member.id) : Promise.resolve(null),
-    tab === "details" ? memberDeviceAccess(ctx, member.id) : Promise.resolve(null),
+    showOverview && !member.prospect ? memberDeviceAccess(ctx, member.id) : Promise.resolve(null),
     showOverview || tab === "details" ? memberWhatsApp(ctx, member.id) : Promise.resolve(null),
   ]);
   // PT packages: for whoever sells them (front desk too) or coaches.
@@ -338,6 +338,29 @@ export default async function MemberProfilePage({
               <Block title="Attendance" action={<TextLink href={tabHref("attendance")}>All check-ins</TextLink>}>
                 {attendance}
               </Block>
+
+              {deviceAccess && (
+                <Block
+                  title="Fingerprint"
+                  action={
+                    <span className="text-sm text-muted-foreground">
+                      Device ID <span className="font-mono font-medium text-foreground">{deviceAccess.pin}</span>
+                      {deviceAccess.linked && " (linked by hand)"}
+                    </span>
+                  }
+                >
+                  <FingerprintCard
+                    gymSlug={gymSlug}
+                    memberId={member.id}
+                    firstName={member.firstName}
+                    access={deviceAccess}
+                    timeZone={tz}
+                    membershipText={status.text}
+                    canEnroll={writable && hasPermission(ctx, "checkin.perform")}
+                    canEditDoor={writable && hasPermission(ctx, "members.edit")}
+                  />
+                </Block>
+              )}
 
               {permissions.canSeePayments && (
                 <Block title="Payments" action={profile.payments.length > 0 && <TextLink href={tabHref("payments")}>All payments</TextLink>}>
@@ -606,7 +629,6 @@ export default async function MemberProfilePage({
                       </Link>
                     )}
                   </Detail>
-                  {deviceAccess && <DeviceAccess access={deviceAccess} timeZone={tz} />}
                 </dl>
               </Block>
             </div>

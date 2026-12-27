@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Fingerprint, Link2, Loader2, Pencil, Power, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -14,12 +14,26 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { MAX_GRACE_DAYS } from "@/domain/biometric";
+import { MAX_GRACE_DAYS, MAX_GROUP, MIN_GROUP } from "@/domain/biometric";
+import { cn } from "@/lib/utils";
 import { deviceSchema } from "@/lib/validation/biometric";
 import { approveRemovalsAction, linkPinAction, refreshDeviceUsersAction, saveDeviceAction, setDeviceActiveAction, unlinkPinAction } from "./actions";
 
 type DeviceValues = z.input<typeof deviceSchema>;
-export type EditableDevice = { id: string; name: string; serialNumber: string; locationId: string; allowedIp: string | null; removeExpired: boolean; removeGraceDays: number };
+export type EditableDevice = {
+  id: string;
+  name: string;
+  serialNumber: string;
+  locationId: string;
+  allowedIp: string | null;
+  removeExpired: boolean;
+  removeGraceDays: number;
+  blockGroup: number | null;
+  allowGroup: number;
+};
+
+/** The group a new device suggests for members who are kept out; any unused group on the device works. */
+const SUGGESTED_BLOCK_GROUP = 100;
 
 const Err = ({ message }: { message?: string }) => (message ? <p className="text-sm text-destructive">{message}</p> : null);
 
@@ -27,12 +41,19 @@ export function DeviceDialog({ gymSlug, locations, device }: { gymSlug: string; 
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const blank: DeviceValues = { name: "", serialNumber: "", locationId: locations[0]?.id ?? "", allowedIp: "", removeExpired: true, removeGraceDays: 0 };
+  const blank: DeviceValues = { name: "", serialNumber: "", locationId: locations[0]?.id ?? "", allowedIp: "", removeExpired: true, removeGraceDays: 0, blockGroup: SUGGESTED_BLOCK_GROUP, allowGroup: MIN_GROUP };
+  const [mode, setMode] = useState<"block" | "remove">(device && device.blockGroup === null ? "remove" : "block");
   const form = useForm<DeviceValues, unknown, z.output<typeof deviceSchema>>({
     resolver: zodResolver(deviceSchema),
     defaultValues: device ? { ...device, deviceId: device.id, allowedIp: device.allowedIp ?? "" } : blank,
   });
   const e = form.formState.errors;
+  const keepOut = useWatch({ control: form.control, name: "removeExpired" });
+  const pickMode = (m: "block" | "remove") => {
+    setMode(m);
+    form.clearErrors("blockGroup");
+    form.setValue("blockGroup", m === "remove" ? null : (device?.blockGroup ?? SUGGESTED_BLOCK_GROUP));
+  };
   const prefix = device?.id ?? "new-device";
 
   return (
@@ -47,7 +68,7 @@ export function DeviceDialog({ gymSlug, locations, device }: { gymSlug: string; 
         </Button>
       )}
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <form
             noValidate
             className="grid gap-4"
@@ -60,7 +81,10 @@ export function DeviceDialog({ gymSlug, locations, device }: { gymSlug: string; 
                 }
                 toast.success(device ? "Device saved." : "Device added. It shows as online once it calls in.");
                 setOpen(false);
-                if (!device) form.reset(blank);
+                if (!device) {
+                  form.reset(blank);
+                  setMode("block");
+                }
                 router.refresh();
               })
             )}
@@ -96,12 +120,56 @@ export function DeviceDialog({ gymSlug, locations, device }: { gymSlug: string; 
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" {...form.register("removeExpired")} />
               <span>
-                <span className="font-medium">Remove expired members from the device</span>
-                <span className="block text-muted-foreground">
-                  So the door won&apos;t open for them. This erases their fingerprint and face on the device; after renewal they&apos;re added back and enroll again.
-                </span>
+                <span className="font-medium">Keep members out when their plan ends</span>
+                <span className="block text-muted-foreground">The door opens only for members who may train. Turn off to use the device for attendance only.</span>
               </span>
             </label>
+            {keepOut && (
+              <fieldset className="grid gap-2 pl-7">
+                <legend className="mb-2 text-sm font-medium">How are members kept out?</legend>
+                <label className={cn("grid cursor-pointer gap-1 rounded-[12px] border px-3 py-2.5 text-sm", mode === "block" && "border-primary bg-primary/5")}>
+                  <span className="flex items-start gap-3">
+                    <input type="radio" name={`${prefix}-mode`} className="mt-1" checked={mode === "block"} onChange={() => pickMode("block")} />
+                    <span>
+                      <span className="font-medium">Move them to a blocked group</span> <span className="text-xs text-muted-foreground">(recommended)</span>
+                      <span className="block text-muted-foreground">Keeps their fingerprint. They&apos;re let back in the moment they renew.</span>
+                    </span>
+                  </span>
+                </label>
+                {mode === "block" && (
+                  <div className="grid gap-3 rounded-[12px] bg-foreground/[0.035] p-3 text-sm">
+                    <div className="flex flex-wrap gap-4">
+                      <div className="grid gap-1.5">
+                        <Label htmlFor={`${prefix}-block`}>Blocked group</Label>
+                        <Input id={`${prefix}-block`} type="number" min={MIN_GROUP} max={MAX_GROUP} className="w-28" {...form.register("blockGroup")} aria-invalid={!!e.blockGroup} />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor={`${prefix}-allow`}>Normal group</Label>
+                        <Input id={`${prefix}-allow`} type="number" min={MIN_GROUP} max={MAX_GROUP} className="w-28" {...form.register("allowGroup")} aria-invalid={!!e.allowGroup} />
+                      </div>
+                    </div>
+                    <Err message={e.blockGroup?.message ?? e.allowGroup?.message} />
+                    <ol className="grid list-decimal gap-1 pl-5 text-xs text-muted-foreground">
+                      <li>
+                        On the device, open <span className="font-medium text-foreground">Access Control, Access Group</span>.
+                      </li>
+                      <li>Pick a group number nobody uses (for example 100) and leave it with no time period. Enter it above.</li>
+                      <li>The normal group is the one members are in today, usually 1.</li>
+                      <li>
+                        Test it: block a member from their page and punch. &ldquo;Invalid time period&rdquo; on the device means it works.
+                      </li>
+                    </ol>
+                  </div>
+                )}
+                <label className={cn("flex cursor-pointer items-start gap-3 rounded-[12px] border px-3 py-2.5 text-sm", mode === "remove" && "border-primary bg-primary/5")}>
+                  <input type="radio" name={`${prefix}-mode`} className="mt-1" checked={mode === "remove"} onChange={() => pickMode("remove")} />
+                  <span>
+                    <span className="font-medium">Remove them from the device</span>
+                    <span className="block text-muted-foreground">Erases their fingerprint and face. After renewal they&apos;re added back and enroll again.</span>
+                  </span>
+                </label>
+              </fieldset>
+            )}
             <div className="grid gap-2">
               <Label htmlFor={`${prefix}-grace`}>Days of grace after a membership ends</Label>
               <Input id={`${prefix}-grace`} type="number" min={0} max={MAX_GRACE_DAYS} className="w-28" {...form.register("removeGraceDays")} aria-invalid={!!e.removeGraceDays} />
@@ -180,20 +248,25 @@ export function DeviceControls({ gymSlug, deviceId, name, isActive }: { gymSlug:
   );
 }
 
-export function ApproveRemovals({ gymSlug, deviceId, deviceName, count }: { gymSlug: string; deviceId: string; deviceName: string; count: number }) {
+export function ApproveRemovals({ gymSlug, deviceId, deviceName, count, blockMode }: { gymSlug: string; deviceId: string; deviceName: string; count: number; blockMode: boolean }) {
   const { run } = useDeviceAction();
+  const verb = blockMode ? "Block" : "Remove";
   return (
     <ConfirmDialog
       trigger={(open) => (
         <Button size="sm" variant="destructive" onClick={open}>
-          Remove {count} members
+          {verb} {count} members
         </Button>
       )}
-      title={`Remove ${count} members from ${deviceName}?`}
-      description="Their fingerprints and faces are erased on the device, so the door won't open for them. Anyone who renews is added back automatically and enrolls again."
-      confirmLabel="Remove them"
+      title={`${verb} ${count} members on ${deviceName}?`}
+      description={
+        blockMode
+          ? "The door won't open for them. Their fingerprints stay on the device, and anyone who renews is let back in automatically."
+          : "Their fingerprints and faces are erased on the device, so the door won't open for them. Anyone who renews is added back automatically and enrolls again."
+      }
+      confirmLabel={blockMode ? "Block them" : "Remove them"}
       destructive
-      onConfirm={() => run(() => approveRemovalsAction(gymSlug, { deviceId }), "Removals sent to the device.")}
+      onConfirm={() => run(() => approveRemovalsAction(gymSlug, { deviceId }), "Changes sent to the device.")}
     />
   );
 }
