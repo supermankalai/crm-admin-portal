@@ -5,6 +5,7 @@ import * as loginRoute from "@/app/api/mobile/v1/auth/login/route";
 import * as selectGymRoute from "@/app/api/mobile/v1/auth/select-gym/route";
 import { addDays, fromDateString, localDate } from "@/domain/dates";
 import { hashPassword } from "@/server/auth/password";
+import { encryptField, phoneBlindIndex } from "@/server/crypto";
 import { appDb } from "@/server/db/client";
 import { createTwoGyms, type World } from "../support/fixtures";
 import { callApi, device } from "../support/mobile-api";
@@ -100,6 +101,8 @@ function sampleBody(name: keyof typeof api): unknown {
       return { method: "CASH" };
     case "staffShopCancel":
       return { reason: "" };
+    case "staffLeadOutcome":
+      return { outcome: "NO_ANSWER", dueAt: `${addDays(today(), 1)}T11:00`, note: "" };
     case "selectGym":
       return { gymSlug: "gym-a" };
     case "changePassword":
@@ -206,6 +209,11 @@ beforeAll(async () => {
       data: { gymId: w.gymA.id, memberId: w.memberA.id, planId: A.membershipPlanId, planName: "Monthly", durationDays: 30, subtotalMinor: 100, taxMinor: 0, totalMinor: 100, currency: "INR", startDate: fromDateString(today()), keyId: "rzp_test_matrix1", orderId: "order_matrix1", testMode: true, status: "EXPIRED" },
     })
   ).id;
+  // A lead in gym A, for the follow-up endpoints.
+  A.leadId = createId();
+  await db.lead.create({
+    data: { id: A.leadId, gymId: w.gymA.id, firstName: "Leela", lastName: "Matrix", phoneEnc: encryptField("+91 97777 77777", { gymId: w.gymA.id, model: "Lead", field: "phone", recordId: A.leadId }), phoneBlindIndex: phoneBlindIndex(w.gymA.id, "+91 97777 77777")!, source: "WALK_IN" },
+  });
   A.notificationId = (await db.notification.create({ data: { gymId: w.gymA.id, recipientUserId: userA, type: "SYSTEM", title: "for A", body: "x", dedupeKey: createId(), pushedAt: new Date() } })).id;
 
   t.ownerA = await token(w.users.ownerA.email, "gym-a");
@@ -297,7 +305,7 @@ describe("cross-gym and cross-member access", () => {
   });
 
   it("nothing gym A owns shows up in anything gym B can list", async () => {
-    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, "Alice", "Anand", "Gym A"];
+    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, A.leadId, "Leela", "Alice", "Anand", "Gym A"];
     const leaks: string[] = [];
     for (const [name, d] of ENDPOINTS) {
       if (d.method !== "GET" || d.params || d.auth === "none") continue;

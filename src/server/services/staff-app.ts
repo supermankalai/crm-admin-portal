@@ -14,6 +14,7 @@ import { sellMembership } from "./billing/sell";
 import { canMarkAttendance } from "@/domain/classes";
 import { getSession, ownSessionsOnly } from "./classes/sessions";
 import { getDashboard } from "./dashboard";
+import { followUpSummary } from "./marketing/follow-ups";
 import { listMembershipPlans } from "./membership-plans";
 import { createMember } from "./members/commands";
 import { listMembers } from "./members/list";
@@ -90,6 +91,7 @@ export async function staffDashboard(ctx: TenantContext) {
     revenue: d.revenue ? { todayMinor: d.revenue.today, monthMinor: d.revenue.month } : null,
     expiring: d.expiring.map((e) => ({ memberId: e.memberId, name: e.name, plan: e.plan, endDate: e.endDate })),
     overdue: await overdueSummary(ctx),
+    followUps: await followUpSummary(ctx),
     todaysClasses: classes.map((c) => ({ id: c.id, startsAt: c.startsAt, className: c.className, classColor: c.classColor, trainer: c.trainer, room: c.room, capacity: c.capacity, booked: c.booked, waitlisted: c.waitlisted, status: c.status })),
   };
 }
