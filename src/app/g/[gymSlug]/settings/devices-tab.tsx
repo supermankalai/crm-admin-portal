@@ -2,8 +2,8 @@ import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { AlertTriangle, Clock } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
@@ -14,10 +14,10 @@ import { ApproveRemovals, DeviceControls, DeviceDialog, LinkPinDialog, UnlinkPin
 type Data = Awaited<ReturnType<typeof listDevices>>;
 
 const STATUS = {
-  online: { label: "Online", variant: "success" },
-  offline: { label: "Offline", variant: "danger" },
-  never: { label: "Waiting for first call", variant: "warning" },
-  off: { label: "Turned off", variant: "secondary" },
+  online: { label: "Online", tone: "good" },
+  offline: { label: "Offline", tone: "bad" },
+  never: { label: "Waiting for first call", tone: "warn" },
+  off: { label: "Turned off", tone: "neutral" },
 } as const;
 
 /** A device clock this far off makes check-in times wrong; worth a warning. */
@@ -25,9 +25,9 @@ const SKEW_WARNING_SECONDS = 5 * 60;
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid content-start gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children ?? <span className="text-muted-foreground">—</span>}</dd>
+      <dd className="text-sm font-medium">{children ?? <span className="font-normal text-muted-foreground">Not yet</span>}</dd>
     </div>
   );
 }
@@ -38,15 +38,10 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Connect a device</CardTitle>
-          <CardDescription>eSSL fingerprint and face terminals send punches straight to this app over the internet. Set this up once on each device.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ol className="grid list-decimal gap-2 pl-5 text-sm">
+      <Panel title="Connect a device" description="eSSL fingerprint and face terminals send punches straight to this app over the internet. Set this up once on each device." className="animate-rise-in">
+          <ol className="grid list-decimal gap-2 pl-5 text-sm marker:font-semibold marker:text-muted-foreground">
             <li>
-              On the device, open <span className="font-medium">Menu → Comm → Cloud Server Setting</span> (on some models: ADMS).
+              On the device, open <span className="font-medium">Menu, Comm, Cloud Server Setting</span> (on some models: ADMS).
             </li>
             <li>
               Set <span className="font-medium">Server address</span> to <code className="rounded bg-muted px-1 font-mono">{host}</code>, <span className="font-medium">Server port</span> to{" "}
@@ -58,8 +53,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
               face.
             </li>
           </ol>
-        </CardContent>
-      </Card>
+      </Panel>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
@@ -72,29 +66,34 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
       {data.devices.map((d) => {
         const status = STATUS[d.status];
         return (
-          <Card key={d.id}>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
-              <div className="grid gap-1">
-                <CardTitle className="flex flex-wrap items-center gap-2">
-                  {d.name} <Badge variant={status.variant}>{status.label}</Badge>
-                </CardTitle>
-                <CardDescription>
-                  {d.location.name} · <span className="font-mono">{d.serialNumber}</span>
-                </CardDescription>
-              </div>
-              {!readOnly && (
+          <Panel
+            key={d.id}
+            title={
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {d.name} <StatusDot tone={status.tone} className="font-normal">{status.label}</StatusDot>
+              </span>
+            }
+            description={
+              <>
+                {d.location.name}, serial <span className="font-mono">{d.serialNumber}</span>
+              </>
+            }
+            className="animate-rise-in"
+            action={
+              !readOnly && (
                 <DeviceDialog
                   gymSlug={gymSlug}
                   locations={data.locations}
                   device={{ id: d.id, name: d.name, serialNumber: d.serialNumber, locationId: d.locationId, allowedIp: d.allowedIp, removeExpired: d.removeExpired, removeGraceDays: d.removeGraceDays }}
                 />
-              )}
-            </CardHeader>
-            <CardContent className="grid gap-4">
+              )
+            }
+          >
+            <div className="grid gap-4">
               {d.held.length > 0 && (
-                <div role="alert" className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <div role="alert" className="grid gap-2 rounded-[14px] border border-warn/40 bg-warn/5 p-4 text-sm">
                   <p className="flex items-center gap-2 font-medium">
-                    <AlertTriangle className="size-4" aria-hidden /> {d.held.length} members are due to be removed for expired memberships
+                    <AlertTriangle className="size-4 shrink-0 text-warn-text" aria-hidden /> {d.held.length} members are due to be removed for expired memberships
                   </p>
                   <p className="text-muted-foreground">That&apos;s more than usual at once, so nothing was removed. Check the list, renew anyone who shouldn&apos;t be on it, then confirm.</p>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
@@ -115,12 +114,12 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 </div>
               )}
               {d.clockSkewSeconds !== null && Math.abs(d.clockSkewSeconds) > SKEW_WARNING_SECONDS && (
-                <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
-                  <Clock className="size-4" aria-hidden /> The device clock looks {Math.round(Math.abs(d.clockSkewSeconds) / 60)} minutes {d.clockSkewSeconds > 0 ? "fast" : "slow"}. Check its date
+                <p className="flex items-center gap-2 text-sm text-warn-text">
+                  <Clock className="size-4 shrink-0" aria-hidden /> The device clock looks {Math.round(Math.abs(d.clockSkewSeconds) / 60)} minutes {d.clockSkewSeconds > 0 ? "fast" : "slow"}. Check its date
                   and time, or check-in times will be off.
                 </p>
               )}
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-[14px] bg-foreground/[0.035] p-4 sm:grid-cols-4">
                 <Fact label="Last call">{when(d.lastSeenAt)}</Fact>
                 <Fact label="Last punch">{when(d.lastPunchAt)}</Fact>
                 <Fact label="Users on device">{d.userCount ?? d.counts.onDevice}</Fact>
@@ -135,19 +134,17 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 {d.firmware && <Fact label="Firmware">{d.firmware}</Fact>}
               </dl>
               {!readOnly && <DeviceControls gymSlug={gymSlug} deviceId={d.id} name={d.name} isActive={d.isActive} />}
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
         );
       })}
 
       {data.devices.length > 0 && (
-        <Card className="gap-0 py-0">
-          <CardHeader className="py-5">
-            <CardTitle>Device users not linked to anyone</CardTitle>
-            <CardDescription>
-              User IDs on your devices that aren&apos;t a member number. Link each to a member so their punches count. (IDs from 900000 up are for staff.)
-            </CardDescription>
-          </CardHeader>
+        <Panel
+          title="Device users not linked to anyone"
+          description="User IDs on your devices that aren't a member number. Link each to a member so their punches count. (IDs from 900000 up are for staff.)"
+          body="flush"
+        >
           {data.unlinked.length === 0 ? (
             <EmptyState title="Everyone on your devices is linked" />
           ) : (
@@ -165,24 +162,20 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
                 {data.unlinked.map((u) => (
                   <TableRow key={u.pin}>
                     <TableCell className="font-mono">{u.pin}</TableCell>
-                    <TableCell>{u.name || <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell>{u.name || <span className="text-muted-foreground">No name</span>}</TableCell>
                     <TableCell className="text-xs">{u.devices.join(", ")}</TableCell>
-                    <TableCell className="text-xs">{when(u.lastPunchAt) ?? "—"}</TableCell>
+                    <TableCell className={u.lastPunchAt ? "text-xs" : "text-xs text-muted-foreground"}>{when(u.lastPunchAt) ?? "Not yet"}</TableCell>
                     <TableCell className="text-right">{!readOnly && <LinkPinDialog gymSlug={gymSlug} pin={u.pin} deviceName={u.name} />}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
-        </Card>
+        </Panel>
       )}
 
       {data.links.length > 0 && (
-        <Card className="gap-0 py-0">
-          <CardHeader className="py-5">
-            <CardTitle>Linked device IDs</CardTitle>
-            <CardDescription>Device IDs you linked to members by hand.</CardDescription>
-          </CardHeader>
+        <Panel title="Linked device IDs" description="Device IDs you linked to members by hand." body="flush">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -206,7 +199,7 @@ export function DevicesTab({ gymSlug, timeZone, readOnly, data }: { gymSlug: str
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </Panel>
       )}
     </>
   );
