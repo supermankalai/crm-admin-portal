@@ -87,3 +87,13 @@ export function liveEnrollment<E extends { commandId: string; state: EnrollState
   if (mine.commandId === server.commandId) return settlingState(mine.state) && !settlingState(server.state) ? server : mine;
   return mine.base !== undefined && mine.base === server.commandId ? mine : server;
 }
+
+/**
+ * What the enroll dialog shows for its device: the device's latest enroll once it is newer than
+ * the one there when staff pressed start (`before`); until then the request is on its way. It
+ * follows the device rather than the id the start call returns, so the dialog can't wait on an id
+ * it never gets.
+ */
+export function dialogEnrollment<E extends { commandId: string }>(live: E | null, before: string | null): E | null {
+  return live && live.commandId !== before ? live : null;
+}

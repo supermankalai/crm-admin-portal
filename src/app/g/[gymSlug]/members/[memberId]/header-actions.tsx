@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ENROLL_SCREEN_SECONDS } from "@/domain/biometric";
 import { formatDate } from "@/domain/dates";
-import { biometricHeader, ptHeader } from "@/domain/member-header";
+import { biometricHeader, dialogEnrollment, ptHeader } from "@/domain/member-header";
 import { cn } from "@/lib/utils";
 import type { MemberDeviceAccess } from "@/server/services/biometric/devices";
 import { SellPackageDialog, type CatalogPackage } from "../../pt/package-forms";
@@ -64,12 +64,15 @@ export function BiometricHeaderButton({ gymSlug, memberId, firstName, access, me
 
   const start = (deviceId: string) => {
     const device = devices.find((d) => d.deviceId === deviceId);
-    if (!device) return;
-    setStep({ kind: "progress", deviceId, commandId: null });
+    // The page's own copy, as the card passes: the store keeps the page's enroll as the one replaced.
+    const onPage = access.devices.find((d) => d.deviceId === deviceId);
+    if (!device || !onPage) return;
+    // The dialog follows the device's next enroll after this one (see dialogEnrollment).
+    setStep({ kind: "progress", deviceId, before: device.enrollment?.commandId ?? null });
     startTransition(async () => {
-      const commandId = await startEnrollment(device);
-      // Closed meanwhile: stay closed.
-      setStep((s) => (s === null ? s : commandId ? { kind: "progress", deviceId, commandId } : devices.length > 1 ? { kind: "pick" } : null));
+      const commandId = await startEnrollment(onPage);
+      // Couldn't start (the error is shown): back to the devices, or close. Closed meanwhile: stay closed.
+      if (!commandId) setStep((s) => (s === null ? s : devices.length > 1 ? { kind: "pick" } : null));
     });
   };
   // One device to use: start straight away. Otherwise (or if it's offline) ask which one.
@@ -98,7 +101,7 @@ export function BiometricHeaderButton({ gymSlug, memberId, firstName, access, me
   } else if (state.kind === "adding") {
     const view = devices.find((d) => d.deviceId === state.deviceId)?.enrollment ?? null;
     button = (
-      <Button variant="outline" onClick={() => setStep({ kind: "progress", deviceId: state.deviceId, commandId: state.commandId })}>
+      <Button variant="outline" onClick={() => setStep({ kind: "progress", deviceId: state.deviceId, before: null })}>
         <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> Adding…
         {view && <SecondsLeft key={`${view.commandId}:${view.state}:${view.secondsLeft}`} seconds={view.secondsLeft ?? ENROLL_SCREEN_SECONDS} sending={view.state === "sending"} />}
       </Button>
@@ -179,8 +182,8 @@ function SecondsLeft({ seconds, sending }: { seconds: number; sending: boolean }
   );
 }
 
-/** Which device the enroll dialog is on and how far along. `commandId` is null while the request is being made. */
-type Step = { kind: "pick" } | { kind: "progress"; deviceId: string; commandId: string | null };
+/** Which device the enroll dialog is on. `before`: the device's enroll when staff pressed start, if any. */
+type Step = { kind: "pick" } | { kind: "progress"; deviceId: string; before: string | null };
 
 /** The enroll dialog's body, mounted fresh each time it opens. */
 function AddBiometric({
@@ -252,7 +255,7 @@ function AddBiometric({
   }
 
   const device = devices.find((d) => d.deviceId === step.deviceId);
-  const view = device?.enrollment && device.enrollment.commandId === step.commandId ? device.enrollment : null;
+  const view = dialogEnrollment(device?.enrollment ?? null, step.before);
   const name = device?.name ?? "the device";
 
   if (view?.state === "done") {

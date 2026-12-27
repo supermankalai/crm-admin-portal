@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biometricHeader, liveEnrollment, ptHeader, type HeaderDevice, type HeaderPackage } from "@/domain/member-header";
+import { biometricHeader, dialogEnrollment, liveEnrollment, ptHeader, type HeaderDevice, type HeaderPackage } from "@/domain/member-header";
 
 const device = (over: Partial<HeaderDevice> = {}): HeaderDevice => ({ deviceId: "d1", name: "Front door", ready: true, user: null, enrollment: null, ...over });
 const user = (access: NonNullable<HeaderDevice["user"]>["access"], needsEnroll = false, fingers = 1) => ({ access, needsEnroll, fingers });
@@ -106,5 +106,21 @@ describe("liveEnrollment", () => {
     expect(liveEnrollment(e("new", "done", "old"), e("other", "waiting"))).toEqual(e("other", "waiting"));
     // A command watched from the page is replaced by the page's next one.
     expect(liveEnrollment(e("c1", "done"), e("c2", "waiting"))).toEqual(e("c2", "waiting"));
+  });
+});
+
+describe("dialogEnrollment", () => {
+  const e = (commandId: string, state: "sending" | "waiting" | "done") => ({ commandId, state });
+  it("shows nothing while the device still has the enroll from before the press", () => {
+    expect(dialogEnrollment(null, null)).toBeNull();
+    expect(dialogEnrollment(e("old", "done"), "old")).toBeNull();
+  });
+  it("follows the device's newer enroll, whatever the start call returned", () => {
+    // The stuck dialog: the device finished while the dialog waited for one exact id.
+    expect(dialogEnrollment(e("new", "done"), "old")).toEqual(e("new", "done"));
+    expect(dialogEnrollment(e("new", "waiting"), "old")).toEqual(e("new", "waiting"));
+  });
+  it("with no enroll before the press, follows the first one that appears", () => {
+    expect(dialogEnrollment(e("first", "sending"), null)).toEqual(e("first", "sending"));
   });
 });

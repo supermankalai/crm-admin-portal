@@ -16,6 +16,10 @@ type DeviceRef = { deviceId: string; name: string; enrollment: Enrollment | null
 
 export const settling = (e: Pick<Enrollment, "state"> | null | undefined) => e?.state === "sending" || e?.state === "waiting";
 
+/** Status checks that can fail in a row (about 10 seconds) before the page stops asking. */
+const MAX_FAILED_CHECKS = 5;
+const LOST_TOUCH = "Couldn't reach the server to check the device. Reload the page to see if the fingerprint was added.";
+
 type Store = {
   latest: Record<string, Live>;
   start: (device: DeviceRef) => Promise<string | null>;
@@ -63,28 +67,38 @@ export function EnrollmentWatch({
       const current = chains.current.get(device.deviceId);
       if (current?.commandId === commandId) return;
       if (current) clearTimeout(current.timer);
-      const check = async () => {
-        const r = await enrollmentStatusAction(gymSlug, { commandId });
-        if (chains.current.get(device.deviceId)?.commandId !== commandId) return;
-        if (!r.ok) {
-          chains.current.delete(device.deviceId);
-          return void toast.error(r.error);
-        }
-        const next: Live = { commandId, ...r.data };
+      const show = (view: Enrollment) =>
         setLatest((m) => {
           const mine = m[device.deviceId];
           if (mine && mine.commandId !== commandId) return m;
-          return { ...m, [device.deviceId]: mine ? { ...next, base: mine.base } : next };
+          return { ...m, [device.deviceId]: mine ? { ...view, base: mine.base } : view };
         });
-        if (settling(r.data)) {
-          chains.current.set(device.deviceId, { commandId, timer: setTimeout(check, 2000) });
-          return;
+      // Stops asking with a message instead of a ring that never moves.
+      const giveUp = (message: string) => {
+        chains.current.delete(device.deviceId);
+        toast.error(message);
+        show({ commandId, state: "failed", secondsLeft: null, message });
+      };
+      const later = () => chains.current.set(device.deviceId, { commandId, timer: setTimeout(check, 2000) });
+      let failures = 0;
+      const check = async () => {
+        let r: Awaited<ReturnType<typeof enrollmentStatusAction>> | null = null;
+        try {
+          r = await enrollmentStatusAction(gymSlug, { commandId });
+        } catch {
+          // A dropped request (Wi-Fi, or the app was just updated): ask again shortly.
         }
+        if (chains.current.get(device.deviceId)?.commandId !== commandId) return;
+        if (!r) return void (++failures < MAX_FAILED_CHECKS ? later() : giveUp(LOST_TOUCH));
+        failures = 0;
+        if (!r.ok) return giveUp(r.error);
+        show({ commandId, ...r.data });
+        if (settling(r.data)) return void later();
         chains.current.delete(device.deviceId);
         if (r.data.state === "done") toast.success(`Fingerprint added on ${device.name}.`);
         router.refresh();
       };
-      chains.current.set(device.deviceId, { commandId, timer: setTimeout(check, 2000) });
+      later();
     },
     [canPoll, gymSlug, router]
   );
