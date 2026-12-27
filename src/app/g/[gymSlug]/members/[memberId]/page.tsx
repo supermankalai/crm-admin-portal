@@ -37,6 +37,7 @@ import { SellPackageDialog } from "../../pt/package-forms";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
+import { BiometricHeaderButton, PtHeaderButton } from "./header-actions";
 import { MemberActions } from "./member-actions";
 import { MemberAppCard } from "./member-app-card";
 import { MembershipActions } from "./membership-actions";
@@ -91,9 +92,9 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Block({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+function Block({ id, title, action, children, className }: { id?: string; title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={className}>
+    <section id={id} className={cn(id && "scroll-mt-24", className)}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="type-section">{title}</h2>
         {action}
@@ -173,11 +174,12 @@ export default async function MemberProfilePage({
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
     showOverview || tab === "attendance" ? memberVisitDays(ctx, member.id) : Promise.resolve(null),
     tab === "details" && ctx.plan?.features.memberApp ? memberAppStatus(ctx, member.id) : Promise.resolve(null),
-    showOverview && !member.prospect ? memberDeviceAccess(ctx, member.id) : Promise.resolve(null),
+    // The header's biometric button needs this on every tab.
+    !member.prospect ? memberDeviceAccess(ctx, member.id) : Promise.resolve(null),
     showOverview || tab === "details" ? memberWhatsApp(ctx, member.id) : Promise.resolve(null),
   ]);
-  // PT packages: for whoever sells them (front desk too) or coaches.
-  const showPt = showOverview && (hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage"));
+  // PT packages: for whoever sells them (front desk too) or coaches. The header's PT button needs them on every tab.
+  const showPt = hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage");
   const [ptPackages, ptCatalog, ptTrainers] = await Promise.all([
     showPt ? memberPackages(ctx, member.id) : Promise.resolve(null),
     showPt && canSell ? listPackages(ctx, { activeOnly: true }) : Promise.resolve([]),
@@ -227,7 +229,34 @@ export default async function MemberProfilePage({
               {profile.trainers.length > 0 && `, trains with ${profile.trainers.map((t) => t.name).join(", ")}`}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {/* On a phone these two share a row of their own. */}
+            <div className="flex w-full gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none">
+              {deviceAccess && (
+                <BiometricHeaderButton
+                  gymSlug={gymSlug}
+                  memberId={member.id}
+                  firstName={member.firstName}
+                  access={deviceAccess}
+                  membershipText={status.text}
+                  canEnroll={canEnroll}
+                  canEditDoor={writable && hasPermission(ctx, "members.edit")}
+                  fingerprintHref={`${base}#fingerprint`}
+                />
+              )}
+              <PtHeaderButton
+                gymSlug={gymSlug}
+                today={today}
+                currency={currency}
+                taxRateBps={ctx.gym.taxRateBps}
+                catalog={ptCatalog}
+                trainers={ptTrainers}
+                member={{ id: member.id, name }}
+                packages={ptPackages}
+                canSell={canSell}
+                packagesHref={`${base}#pt-packages`}
+              />
+            </div>
             {dueButton && (
               <Button asChild variant="outline">
                 <Link href={dueButton.invoiceId ? `${gymBase(gymSlug)}/invoices/${dueButton.invoiceId}` : tabHref("payments")}>
@@ -236,7 +265,7 @@ export default async function MemberProfilePage({
               </Button>
             )}
             {canSell && (
-              <Button asChild>
+              <Button asChild className="flex-1 sm:flex-none">
                 <Link href={current ? renewHref : sellHref}>{current ? "Renew" : "Sell membership"}</Link>
               </Button>
             )}
@@ -345,6 +374,7 @@ export default async function MemberProfilePage({
 
               {deviceAccess && (
                 <Block
+                  id="fingerprint"
                   title="Fingerprint"
                   action={
                     <span className="text-sm text-muted-foreground">
@@ -642,8 +672,9 @@ export default async function MemberProfilePage({
 
       {tab === "overview" && ptPackages && (ptPackages.length > 0 || canSell) && (
         <section
+          id="pt-packages"
           aria-labelledby="pt-title"
-          className="animate-rise-in rounded-[22px] border bg-card p-5 shadow-card sm:p-7"
+          className="animate-rise-in scroll-mt-24 rounded-[22px] border bg-card p-5 shadow-card sm:p-7"
           style={{ "--i": 1 } as CSSProperties}
         >
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">

@@ -171,6 +171,14 @@ never set the device's time zone; the device keeps the clock the gym set on it.
      → "The device refused (code n)". Both failures offer "Try again".
    - The member card asks for the status every 2 seconds while the device waits, showing a
      60-second countdown, and refreshes when it finishes. Audit: `device.enroll_start`.
+   - **Header button.** The member page header (every tab, beside Renew) shows the same state:
+     **Add biometric** opens a dialog (pick the device when the gym has more than one or the
+     only one is offline, then the countdown, then "Biometric added" or "Not finished" with
+     Try again); **Adding…** with the time left while the device waits; **Biometric added**
+     (green) with a menu for another finger, door access and the fingerprint card;
+     **Biometric blocked** (red) when the member is kept out on any device. The header and the
+     card share one status check, so an enrollment started in either place shows in both.
+     Staff without `checkin.perform` see the added and blocked states only.
 
 9. **Daily user check.**
    - At a poll where the last user query is over 20 hours old and the device's local hour is

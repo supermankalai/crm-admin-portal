@@ -18,7 +18,7 @@ export const settling = (e: Pick<Enrollment, "state"> | null | undefined) => e?.
 
 type Store = {
   latest: Record<string, Live>;
-  start: (device: DeviceRef) => Promise<boolean>;
+  start: (device: DeviceRef) => Promise<string | null>;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -99,13 +99,13 @@ export function EnrollmentWatch({
       const r = await startEnrollmentAction(gymSlug, { memberId, deviceId: device.deviceId });
       if (!r.ok) {
         toast.error(r.error);
-        return false;
+        return null;
       }
       const sent: Live = { commandId: r.data.commandId, state: "sending", secondsLeft: ENROLL_SCREEN_SECONDS, message: "Sending to the device…", base: device.enrollment?.commandId ?? null };
       setLatest((m) => ({ ...m, [device.deviceId]: sent }));
       watch(device, sent.commandId);
       if (r.data.blocked) toast.info(`${firstName} is kept out at the door, so the device adds them to its blocked group. The gate opens once their membership is active.`);
-      return true;
+      return sent.commandId;
     },
     [gymSlug, memberId, firstName, watch]
   );
@@ -126,15 +126,15 @@ export function useLiveDevices<D extends DeviceRef>(devices: D[]): D[] {
   return useMemo(() => devices.map((d) => ({ ...d, enrollment: liveEnrollment(store?.latest[d.deviceId], d.enrollment) })), [devices, store]);
 }
 
-/** Starts enrolling on a device; false when it couldn't (the error is already shown). */
-export function useStartEnrollment(): (device: DeviceRef) => Promise<boolean> {
+/** Starts enrolling on a device: the new request's id, or null when it couldn't (the error is already shown). */
+export function useStartEnrollment(): (device: DeviceRef) => Promise<string | null> {
   const store = useContext(Ctx);
   return store?.start ?? noStore;
 }
 
 const noStore = async () => {
   toast.error("Something went wrong. Reload the page and try again.");
-  return false;
+  return null;
 };
 
 /** Seconds left on the device's enroll screen, counting down once the device has the request. */
