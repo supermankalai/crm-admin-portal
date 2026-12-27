@@ -1,5 +1,21 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState, Linking } from "react-native";
+import FollowUpsScreen from "@/app/(app)/followups";
 import { markCallStarted, takeReturnedCall } from "@/lib/follow-up-queries";
 import { targetRoute } from "@/lib/inbox-queries";
+import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useLocalSearchParams: () => ({}),
+  useFocusEffect: (fn: () => void) => fn(),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: { children: unknown }) => children,
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock("expo-image", () => ({ Image: () => null }));
 
 describe("follow-ups: routing and the pending call", () => {
   it("lead notifications open Follow-ups only where the role has it", () => {
@@ -15,5 +31,166 @@ describe("follow-ups: routing and the pending call", () => {
     expect(takeReturnedCall(1_000 + 60_000)).toBeNull();
     markCallStarted("l2", 0);
     expect(takeReturnedCall(2 * 60 * 60 * 1000 + 1)).toBeNull();
+  });
+});
+
+/** 11:00 AM in the gym (Asia/Kolkata) on Sun 27 Dec 2026. */
+const NOW = new Date("2026-12-27T05:30:00Z");
+
+const deskGym = { followUps: true, shop: false, slug: "gym-a", name: "Gym A", brandColor: "#ea580c", logoUrl: null, timezone: "Asia/Kolkata", currency: "INR", role: "FRONT_DESK" as const, permissions: ["leads.manage"], access: { writable: true, reason: null, isTrial: false, endsAt: null } };
+
+const LIST = {
+  scope: "mine",
+  day: "today",
+  today: "2026-12-27",
+  counts: { overdue: 2, today: 2, tomorrow: 1 },
+  progress: { done: 1, total: 3 },
+  leads: [
+    { id: "l1", name: "Arun Kumar", firstName: "Arun", phone: "+919876543210", stage: "NEW", source: "Walk-in", dueAt: "2026-12-27T05:30:00.000Z", dated: false, note: "New enquiry", unassigned: true, lastContact: null },
+    { id: "l2", name: "Meena R", firstName: "Meena", phone: "+919800011122", stage: "TRIAL_BOOKED", source: "Instagram", dueAt: "2026-12-27T08:30:00.000Z", dated: true, note: "Trial today", unassigned: false, lastContact: { kind: "CALL", at: "2026-12-26T06:00:00.000Z", outcome: "NO_ANSWER" } },
+  ],
+  doneToday: [{ id: "l3", name: "Priya S", outcome: "TALKED", at: "2026-12-27T04:00:00.000Z", next: { kind: "followUp", at: "2026-12-30T05:30:00.000Z" } }],
+};
+
+type Call = { method: string; path: string; query: string; body: unknown };
+let calls: Call[] = [];
+let routes: Record<string, unknown> = {};
+let failures: Record<string, { status: number; body: unknown }> = {};
+function mockApi() {
+  global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    const [path, query = ""] = url.replace("https://api.test/api/mobile/v1", "").split("?");
+    const method = init?.method ?? "GET";
+    const key = `${method} ${path}`;
+    calls.push({ method, path, query, body: init?.body ? JSON.parse(String(init.body)) : null });
+    const failure = failures[key];
+    if (failure) return { status: failure.status, ok: false, json: async () => failure.body };
+    const body = routes[key];
+    const status = body === undefined ? 404 : 200;
+    return { status, ok: status < 400, json: async () => body ?? { error: { code: "not_found", message: "Not found" } } };
+  }) as unknown as typeof fetch;
+}
+/** Answers one route with an error from now on. */
+function failWith(key: string, status: number, body: unknown) {
+  failures[key] = { status, body };
+}
+
+async function show(ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+let appStateListeners: ((s: string) => void)[] = [];
+const appStateListener = (status: string) => appStateListeners.forEach((l) => l(status));
+let openURL: jest.SpyInstance;
+
+describe("follow-ups screen", () => {
+  beforeEach(() => {
+    // Only the clock is frozen; timers stay real so queries and waitFor behave as usual.
+    jest.useFakeTimers({ now: NOW, doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "queueMicrotask", "hrtime", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback"] });
+    calls = [];
+    routes = { "GET /staff/follow-ups": LIST };
+    failures = {};
+    appStateListeners = [];
+    __resetSessionForTests();
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Desk" }, gym: deskGym });
+    mockApi();
+    openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    jest.spyOn(AppState, "addEventListener").mockImplementation(((_type: string, listener: (s: string) => void) => {
+      appStateListeners.push(listener);
+      return { remove: () => (appStateListeners = appStateListeners.filter((l) => l !== listener)) };
+    }) as unknown as typeof AppState.addEventListener);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("lists today's calls with counts, progress and done today", async () => {
+    await show(<FollowUpsScreen />);
+    expect(await screen.findByText("Arun Kumar")).toBeTruthy();
+    expect(screen.getByText("Today 2")).toBeTruthy();
+    expect(screen.getByText("1 of 3 done today")).toBeTruthy();
+    expect(screen.getByText("Unassigned")).toBeTruthy();
+    expect(screen.getByText("Not contacted yet")).toBeTruthy();
+    expect(screen.getByText("Called yesterday: no answer")).toBeTruthy();
+    expect(screen.getByText("Due now")).toBeTruthy();
+    expect(screen.getByText("Done today")).toBeTruthy();
+    expect(screen.getByText("Priya S · Talked, interested · Next: Wed 30 Dec, 11:00 AM")).toBeTruthy();
+  });
+
+  it("Call dials and the sheet opens on return; saving shows the toast", async () => {
+    routes["POST /staff/leads/l1/outcome"] = { outcome: "NO_ANSWER", nextFollowUpAt: "2026-12-28T05:30:00.000Z", trialStartDate: null, lost: false };
+    await show(<FollowUpsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Call Arun Kumar"));
+    expect(openURL).toHaveBeenCalledWith("tel:+919876543210");
+    await act(async () => appStateListener("active"));
+    expect(await screen.findByText("How did the call go?")).toBeTruthy();
+    await fireEvent.press(screen.getByText("No answer"));
+    expect(screen.getByLabelText("Tomorrow")).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
+    await fireEvent.press(screen.getByText("Save"));
+    await waitFor(() => expect(calls.find((c) => c.path === "/staff/leads/l1/outcome")?.body).toMatchObject({ outcome: "NO_ANSWER", fromCall: true, dueAt: expect.stringMatching(/T\d\d:\d\d$/) }));
+    expect(calls.find((c) => c.path === "/staff/leads/l1/outcome")?.body).toMatchObject({ dueAt: "2026-12-28T11:00", trialDate: null });
+    expect(await screen.findByText(/^Saved\. Next call with Arun:/)).toBeTruthy();
+    expect(screen.queryByText("How did the call go?")).toBeNull();
+  });
+
+  it("coming back without a pending call opens nothing", async () => {
+    await show(<FollowUpsScreen />);
+    await screen.findByText("Arun Kumar");
+    await act(async () => appStateListener("active"));
+    expect(screen.queryByText("How did the call go?")).toBeNull();
+  });
+
+  it("Done opens 'What happened?'; a trial asks for the day only; a lead in a trial has no trial option", async () => {
+    await show(<FollowUpsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Done with Arun Kumar"));
+    expect(screen.getByText("What happened?")).toBeTruthy();
+    expect(screen.getByLabelText("Save")).toHaveProp("accessibilityState", expect.objectContaining({ disabled: true }));
+    await fireEvent.press(screen.getByText("Booked a free trial"));
+    expect(screen.getByText("Trial day")).toBeTruthy();
+    expect(screen.queryByLabelText("Time")).toBeNull();
+    await fireEvent.press(screen.getByText("Cancel"));
+    await fireEvent.press(screen.getByLabelText("Done with Meena R"));
+    expect(screen.queryByText("Booked a free trial")).toBeNull();
+  });
+
+  it("Not interested says the lead moves to Lost and sends no follow-up", async () => {
+    routes["POST /staff/leads/l2/outcome"] = { outcome: "NOT_INTERESTED", nextFollowUpAt: null, trialStartDate: null, lost: true };
+    await show(<FollowUpsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Done with Meena R"));
+    await fireEvent.press(screen.getByText("Not interested"));
+    expect(screen.getByText("The lead moves to Lost. You can reopen it on the web.")).toBeTruthy();
+    expect(screen.queryByLabelText("Time")).toBeNull();
+    await fireEvent.press(screen.getByText("Save"));
+    await waitFor(() => expect(calls.find((c) => c.path === "/staff/leads/l2/outcome")?.body).toMatchObject({ outcome: "NOT_INTERESTED", fromCall: false, dueAt: null, trialDate: null }));
+    expect(await screen.findByText("Moved to Lost.")).toBeTruthy();
+  });
+
+  it("a refused save keeps the sheet open with the server's message", async () => {
+    failWith("POST /staff/leads/l1/outcome", 422, { error: { code: "validation_error", message: "Choose a time that hasn't passed." } });
+    await show(<FollowUpsScreen />);
+    await fireEvent.press(await screen.findByLabelText("Done with Arun Kumar"));
+    await fireEvent.press(screen.getByText("Busy, call back"));
+    await fireEvent.press(screen.getByText("Save"));
+    expect(await screen.findByText("Choose a time that hasn't passed.")).toBeTruthy();
+    expect(screen.getByText("What happened?")).toBeTruthy();
+  });
+
+  it("WhatsApp logs then opens the chat; a read-only refusal shows the server's message", async () => {
+    routes["POST /staff/leads/l1/whatsapp"] = { waUrl: "https://wa.me/919876543210" };
+    await show(<FollowUpsScreen />);
+    await fireEvent.press(await screen.findByLabelText("WhatsApp Arun Kumar"));
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith("https://wa.me/919876543210"));
+    openURL.mockClear();
+    failWith("POST /staff/leads/l1/whatsapp", 409, { error: { code: "read_only", message: "This gym is read-only." } });
+    await fireEvent.press(screen.getByLabelText("WhatsApp Arun Kumar"));
+    expect(await screen.findByText("This gym is read-only.")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("an empty day says nobody to call", async () => {
+    routes["GET /staff/follow-ups"] = { ...LIST, counts: { overdue: 0, today: 0, tomorrow: 0 }, progress: { done: 0, total: 0 }, leads: [], doneToday: [] };
+    await show(<FollowUpsScreen />);
+    expect(await screen.findByText("Nobody to call")).toBeTruthy();
   });
 });
