@@ -1,6 +1,7 @@
 import "server-only";
 import { addDays, dayBounds, diffDays, fromDateString, localTime, monthBounds, toDateString, type DateString } from "@/domain/dates";
 import type { HourRow } from "@/domain/desk";
+import { ENDING_WITHIN_DAYS } from "@/domain/member-list";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor, visibilityWhere } from "./members/shared";
@@ -76,7 +77,7 @@ export async function getDashboard(ctx: TenantContext) {
           AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM "TrainerClient" tc WHERE tc."memberId" = m.id AND tc."trainerId" = $4))
         ORDER BY s."endDate", name`,
       today,
-      addDays(today, 7),
+      addDays(today, ENDING_WITHIN_DAYS - 1), // 7 days counting today, as the members "Ending" filter
       ownClientsOnly,
       ctx.staffId ?? "__none__"
     );

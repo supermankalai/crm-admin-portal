@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { fromDateString, localDate, type DateString } from "@/domain/dates";
+import { addDays, fromDateString, localDate, type DateString } from "@/domain/dates";
+import { ENDING_WITHIN_DAYS } from "@/domain/member-list";
 import { encryptJson, encryptOptional, tryDecrypt } from "@/server/crypto";
 import { NotFoundError } from "@/server/errors";
 import type { Tx } from "@/server/db/context";
@@ -31,6 +32,14 @@ export function statusWhere(status: MemberStatusFilter | undefined, today: DateS
   switch (status) {
     case "active":
       return { memberships: { some: { OR: [f.activeNow, f.upcoming] } } };
+    case "ending":
+      // Active today, last day within the week, nothing queued after it (the Desk's rule).
+      return {
+        AND: [
+          { memberships: { some: { ...f.activeNow, endDate: { gte: fromDateString(today), lte: fromDateString(addDays(today, ENDING_WITHIN_DAYS - 1)) }, plan: { type: { not: "TRIAL" } } } } },
+          { memberships: { none: f.upcoming } },
+        ],
+      };
     case "inactive":
       return { memberships: { none: { OR: [f.activeNow, f.upcoming] } } };
     case "frozen":

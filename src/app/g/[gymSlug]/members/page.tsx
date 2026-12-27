@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Members" };
 
 type Search = { q?: string; status?: string; sort?: string; page?: string };
 
-const STATUS_LABELS: Record<MemberStatusFilter, string> = { active: "Active", inactive: "Inactive", frozen: "Frozen", expired: "Expired", none: "No membership", trial: "Trial visitors" };
+const STATUS_LABELS: Record<MemberStatusFilter, string> = { active: "Active", ending: "Ending this week", inactive: "Inactive", frozen: "Frozen", expired: "Expired", none: "No membership", trial: "Trial visitors" };
 
 export default async function MembersPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<Search> }) {
   const ctx = await requireGymAccess((await params).gymSlug);

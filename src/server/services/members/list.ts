@@ -66,6 +66,7 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
         phoneEnc: true,
         photoFileId: true,
         joinedAt: true,
+        prospect: true,
         memberships: {
           orderBy: { endDate: "desc" },
           take: 6,
@@ -87,6 +88,8 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
           freezes: s.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })),
         }));
         const current = currentMembership(memberships, today) ?? memberships[0] ?? null;
+        // Paid ahead: a later membership that hasn't been cancelled.
+        const renewed = !!current && memberships.some((s) => s.id !== current.id && s.startDate > current.startDate && s.status !== "CANCELLED");
         return {
           id: m.id,
           memberNumber: m.memberNumber,
@@ -97,7 +100,10 @@ export async function listMembers(ctx: TenantContext, filters: MemberListFilters
           joinedAt: m.joinedAt,
           status: memberStatusOn(memberships, today),
           planName: current?.plan.name ?? null,
+          startDate: current?.startDate ?? null,
           endDate: current?.endDate ?? null,
+          prospect: m.prospect,
+          renewed,
           cancelling: !!current?.cancelledAt,
           lastVisit: m.checkIns[0]?.checkedInAt ?? null,
         };
