@@ -1,7 +1,8 @@
 import { BrandMark } from "@/components/layout/brand-mark";
 import { LegalLinks } from "@/components/layout/legal-links";
 import { PoweredBy } from "@/components/layout/powered-by";
-import { GymFeed } from "@/components/auth/gym-feed";
+import { FeatureCards } from "@/components/auth/feature-cards";
+import { GymScene } from "@/components/auth/gym-scene";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -24,15 +25,17 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="grid min-h-svh lg:h-svh lg:grid-cols-2">
-      {/* On large screens the page is exactly one screen tall: the feed takes the space that is left and
-          drops out on short windows, so nothing on the left is ever cut off or needs scrolling. */}
+      {/* On large screens the page is exactly one screen tall: the feature cards take the space that is
+          left and drop out on short windows, so nothing on the left is ever cut off or needs scrolling. */}
       <section className="relative isolate m-3 hidden min-h-0 flex-col overflow-hidden rounded-[26px] bg-hero px-10 pt-9 pb-7 text-hero-foreground lg:flex">
         <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 -z-10 size-[28rem] rounded-full opacity-25 blur-3xl" style={{ background: "var(--brand)" }} />
         <div className="flex items-center gap-2 text-lg font-semibold">
           <BrandMark className="size-9" /> GymPilot
         </div>
-        <div className="flex min-h-0 flex-1 items-center py-6 [@media(max-height:640px)]:hidden">
-          <GymFeed />
+        <div className="relative flex min-h-0 flex-1 items-center py-6 [@media(max-height:640px)]:hidden">
+          {/* The gym sits behind the cards in this band only, so it never runs under the headline. */}
+          <GymScene className="absolute inset-x-0 top-1/2 -z-10 h-full max-h-[600px] w-full -translate-y-1/2" />
+          <FeatureCards />
         </div>
         <div className="mt-auto animate-rise-in pt-6">
           <h2 className="type-title max-w-md sm:text-[2.25rem]">Run every gym from one secure platform.</h2>

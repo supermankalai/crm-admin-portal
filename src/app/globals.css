@@ -305,7 +305,7 @@
   animation: bar-reveal 480ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
 }
 
-/* ── Sign-in "gym feed": every 2.5 s the whole stack slides down one place (72 px), a card enters at
+/* ── Sign-in feature cards: every 2.5 s the whole stack slides down one place (72 px), a card enters at
    the top and the bottom one slides out under the container's fade, so cards never overlap.
    Without animation (reduced motion) each card rests in its slot and the fourth stays hidden. ── */
 .gf-card {
@@ -339,6 +339,127 @@
   100% {
     transform: translateY(216px);
     opacity: 0;
+  }
+}
+
+/* Feature card icons: a fingerprint scan line, a tick that pops, a dumbbell lift, a coin flip.
+   Each rests in place (the scan line hidden) when motion is reduced. */
+.gf-scan {
+  opacity: 0;
+  animation: gf-scan 2.2s ease-in-out infinite;
+}
+.gf-icon-pop {
+  animation: gf-icon-pop 2.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite;
+}
+.gf-icon-lift {
+  animation: gf-icon-lift 1.6s ease-in-out infinite;
+}
+.gf-icon-flip {
+  animation: gf-icon-flip 3.2s ease-in-out infinite;
+}
+@keyframes gf-scan {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(18px);
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+@keyframes gf-icon-pop {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.22);
+  }
+}
+@keyframes gf-icon-lift {
+  0%,
+  100% {
+    transform: translateY(2px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(-10deg);
+  }
+}
+@keyframes gf-icon-flip {
+  0%,
+  60% {
+    transform: rotateY(0deg);
+  }
+  85%,
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+/* ── Sign-in gym scene: lamps breathe, light falls, dust drifts up, a sheen crosses the mirror. ── */
+.gs-glow {
+  opacity: 0.8;
+  animation: gs-glow 4.5s ease-in-out infinite;
+}
+.gs-beam {
+  opacity: 0.75;
+  animation: gs-beam 4.5s ease-in-out infinite;
+}
+.gs-dust {
+  opacity: 0;
+  animation: gs-dust 8s linear infinite;
+}
+.gs-sheen {
+  transform: translateX(-200px) skewX(-18deg);
+  animation: gs-sheen 9s ease-in-out 1.5s infinite;
+}
+@keyframes gs-glow {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes gs-beam {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes gs-dust {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(10px, -140px);
+    opacity: 0;
+  }
+}
+@keyframes gs-sheen {
+  0% {
+    transform: translateX(-200px) skewX(-18deg);
+  }
+  35%,
+  100% {
+    transform: translateX(460px) skewX(-18deg);
   }
 }
 

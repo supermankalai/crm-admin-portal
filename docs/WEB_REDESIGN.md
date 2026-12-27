@@ -293,8 +293,13 @@ data were added, and every write still sits behind the same guards
 
 ### Sign-in, account and public pages
 
-- **Login**: the brand side is the Desk hero (hero colour, the gym buddy, the headline). The sign-in
-  notice and `callbackUrl` behave as before.
+- **Login**: the brand side uses the hero colour and is exactly one screen tall on large screens
+  (nothing scrolls or is cut off). Between the logo and the headline: `FeatureCards`
+  (`src/components/auth/feature-cards.tsx`), four product features that slide down a place every
+  2.5 s, each icon with its own motion, over `GymScene` (`gym-scene.tsx`), a line-art gym with
+  breathing lamps, falling light, drifting dust and a mirror sheen. Both drop out below 640 px tall
+  and sit still with reduced motion. The cards name features only, never members or amounts, since
+  the page is public. The sign-in notice and `callbackUrl` behave as before.
 - **Choose a gym** (`select-gym`): gyms as cards (`aria-label="Your gyms"`) with the brand-colour
   initials and the role; a platform admin panel only for super admins; *Account & security* as its
   own link. The `/g/<slug>` path is no longer shown, since gyms live on their own subdomains.
