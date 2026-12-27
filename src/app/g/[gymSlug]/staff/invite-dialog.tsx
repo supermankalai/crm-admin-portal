@@ -46,7 +46,7 @@ export function InviteDialog({ gymSlug, roles, canManageBilling }: { gymSlug: st
             <div className="grid gap-4">
               <DialogHeader>
                 <DialogTitle>Invitation sent</DialogTitle>
-                <DialogDescription>We emailed the link. You can also share it directly — it works once and expires in 7 days. It won&apos;t be shown again.</DialogDescription>
+                <DialogDescription>We emailed the link. You can also share it yourself. It works once and expires in 7 days. It won&apos;t be shown again.</DialogDescription>
               </DialogHeader>
               <div className="flex gap-2">
                 <Input readOnly value={link} aria-label="Invitation link" onFocus={(e) => e.currentTarget.select()} />
