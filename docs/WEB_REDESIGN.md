@@ -1,11 +1,12 @@
-# Web redesign (part 1): shell, type and the Desk
+# Web redesign: shell, type, the Desk, Members and Money
 
 The web app for gym staff no longer has a sidebar. It has a top bar, a dock of six hubs at the
 bottom of the screen, one typeface and type scale everywhere, and a new home page, the **Desk**.
 
 Design: [superpowers/specs/2026-12-27-web-redesign-design.md](superpowers/specs/2026-12-27-web-redesign-design.md).
 Plan: [superpowers/plans/2026-12-27-web-redesign-part1.md](superpowers/plans/2026-12-27-web-redesign-part1.md).
-Parts 2 (Members) and 3 (the other hubs) restyle the pages inside the shell.
+Part 2 (Members and Money) is described [below](#part-2-members-and-money). Part 3 restyles
+Classes and Grow; part 4 the remaining pages.
 
 ## Type and colour
 
@@ -88,3 +89,80 @@ chart and count-up check `prefers-reduced-motion` themselves.
 - Unit: `tests/unit/web-hubs.test.ts`, `web-command-search.test.ts`, `web-desk.test.ts`.
 - Integration: `tests/integration/desk.test.ts` (door order and flags, calls, hourly and monthly
   counts, financial visibility, trainer scoping, other gyms never shown).
+
+## Part 2: Members and Money
+
+Design: [superpowers/specs/2026-12-27-web-redesign-part2-design.md](superpowers/specs/2026-12-27-web-redesign-part2-design.md).
+Plan: [superpowers/plans/2026-12-27-web-redesign-part2.md](superpowers/plans/2026-12-27-web-redesign-part2.md).
+
+### Shared pieces
+
+| Piece | Where | Use |
+|---|---|---|
+| `Segmented` | `src/components/ui/segmented.tsx` | Filter and period chips with a sliding pill and optional counts. Items are links (`href`), so filters live in the address and survive a reload. In a horizontal row pass `className="min-w-0 shrink"` so the chips wrap on phones. |
+| `useSlidingPill` | `src/components/motion/use-sliding-pill.ts` | One hook for the dock, hub tabs and chips; re-measures on resize and once the font loads. |
+| `FigureStrip` | `src/components/figure-strip.tsx` | A row of headline figures in one card; `lead` makes the first one larger. Replaces `StatTile` rows on restyled pages. |
+| `StatusDot` | `src/components/status-dot.tsx` | A coloured dot plus words (`good`, `warn`, `bad`, `info`, `neutral`). Status is never colour alone. |
+| `MethodBar` | `src/components/money/method-bar.tsx` | Payment-method shares as one segmented bar with a legend (name, amount, percent). Colours follow `--chart-1..5` in a fixed order. |
+| `MembershipRing`, `VisitCalendar` | `src/components/members/` | Days left of the current membership; 26 weeks of visits. |
+| Money figures | `formatMoneyFigure` (`@/domain/money`) | Headline amounts drop `.00`. Tables keep `formatMoney` (two decimals) so columns line up. |
+| Period presets | `@/domain/date-range` | `rangePreset`, `presetFor`: this month, last 30 days, last 90 days, or custom. |
+
+Panels on restyled pages are `rounded-[22px] border bg-card shadow-card`; titles use `type-section`.
+Grids that hold tables or tab rows need `grid-cols-1` (or `min-w-0` on the item), or a wide row
+pushes the page sideways on phones.
+
+### Members
+
+- **Split view.** `members/layout.tsx` renders the list (`members-browser.tsx`, a client component
+  fed by `listMembersAction`) on the left and the page on the right: the open member, the add/edit
+  form, import, or an overview (renew this week, joined recently). Changing member keeps the list's
+  scroll and filters; `template.tsx` slides the panel in. On phones the list and the member are
+  separate screens.
+- **Filters**: All, Active, Ending, Expired, Frozen, No membership, Trial, each with a count
+  (`memberFilterCounts`). **Ending** means active today, last day within 7 days counting today
+  (`ENDING_WITHIN_DAYS`), nothing queued after it, and not a trial plan. The Desk's "ending this
+  week" uses the same rule and links to this filter.
+- **Row wording** comes from `memberRowStatus` (`packages/shared/src/domain/member-list.ts`): a member
+  who already renewed says so and is never shown as ending.
+- **Profile** (`members/[memberId]/page.tsx`): one card with the status line, then tabs. Overview
+  shows the membership ring, attendance (visits this month, usual time, the calendar), payments and
+  the last WhatsApp messages; Details holds contact, emergency contact, device access, the member
+  app and WhatsApp settings. *Collect* appears only with `payments.view` and an amount due;
+  *Renew* only when the gym is writable and the person has `payments.record`.
+- **Add, edit, import**: the member form is one card with named sections (`MemberForm` takes a
+  `heading`). Import is three numbered steps with a drop zone.
+- Trainers see only their own clients everywhere here: list, counts, overview and visit days all go
+  through `visibilityWhere`.
+
+### Money
+
+- **Payments** (`payments/page.tsx`): period chips (default last 30 days) and a summary card with
+  net received as the big figure, received, refunded, the payment count and the by-method bar;
+  method chips above the table. With a method chosen, refunds count only that method's payments
+  (`listPayments`), so "Net received by card" is right. Invoices and online purchases use status
+  chips.
+- **Selling a membership** (`payments/sell/sell-form.tsx`): plans are cards to pick; the receipt
+  summary on the right stays in view and says what is paid now.
+- **Invoice** (`invoices/[invoiceId]/page.tsx`): a receipt. The amount due (or paid) is the big
+  figure, then the lines, a tear line, then payments and refunds.
+- **Plans** (`plans/page.tsx`): a card per plan with the price up front and members, freezing and
+  cancelling rules underneath.
+- **Reports** (`reports/page.tsx`): period chips (last 30 days, last 90 days, this month, last 12
+  months, custom), a figure strip per report, then charts and tables in panels. Bars are at most
+  24px wide (20px when horizontal) with rounded ends; the line chart is a 2px line with dots and
+  no fill.
+
+### Motion added in part 2
+
+`animate-panel-in` (member panel), `lift` (hover on cards), `animate-shimmer` (skeletons in
+`loading.tsx`), `animate-ring-draw` (membership ring, `--ring-from`), `animate-bar-reveal` (the
+method bar wipes in), and gentler dialog and menu open/close. The reduced-motion rule covers all of
+them. `color-scheme` follows the theme so native date pickers and selects match dark mode.
+
+### Tests added in part 2
+
+- Unit: `tests/unit/web-members.test.ts` (row wording, calendar, usual time, money figures),
+  `web-date-range.test.ts`.
+- Integration: `tests/integration/members-browser.test.ts` (ending rule, chip counts equal rows,
+  overview, visit days, trainer visibility); `billing.test.ts` (refunds under a method filter).
