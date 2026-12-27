@@ -671,7 +671,7 @@ export function DeleteLeadDialog({ gymSlug, leadId, hasProspect }: { gymSlug: st
                   if (!report(await deleteLeadAction(gymSlug, { leadId, deleteProspect: hasProspect && alsoProspect }))) return;
                   toast.success("Lead deleted.");
                   d.close();
-                  router.push(`${gymBase(gymSlug)}/marketing/leads`);
+                  router.push(`${gymBase(gymSlug)}/marketing`);
                 })
               }
             >

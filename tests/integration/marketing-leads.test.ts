@@ -133,6 +133,17 @@ describe("adding leads", () => {
   });
 });
 
+describe("board", () => {
+  it("cards carry the lead's goal and preferred time", async () => {
+    const { leadId } = await createLead(desk, input({ firstName: "Goal", phone: "95555 55555", goal: "WEIGHT_LOSS", preferredTime: "EVENING" }), meta);
+    const board = await leadBoard(desk, {});
+    const card = Object.values(board).flat().find((c) => c.id === leadId)!;
+    expect(card.goal).toBe("WEIGHT_LOSS");
+    expect(card.preferredTime).toBe("EVENING");
+    await deleteLead(owner, { leadId, deleteProspect: false }, meta);
+  });
+});
+
 describe("overview", () => {
   it("counts leads by source; front desk sees no money", async () => {
     const o = await marketingOverview(desk, { days: 30 });

@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { StatusDot } from "@/components/status-dot";
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, LEAD_STAGES, type LeadSource, type LeadStage } from "@/domain/marketing";
 import { cn } from "@/lib/utils";
 import { moveStageAction } from "./actions";
@@ -20,6 +20,10 @@ export type BoardCard = {
   autoLabel: string | null;
   amount: string | null;
   test?: boolean;
+  /** "Weight loss, mornings", or null. */
+  goalLine: string | null;
+  /** "12 min", "Yesterday", "16 Dec". */
+  age: string;
 };
 
 /**
@@ -45,12 +49,12 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
   };
 
   return (
-    <div className={cn("grid gap-3 overflow-x-auto pb-2 [grid-template-columns:repeat(6,minmax(14rem,1fr))]", pending && "opacity-70")}>
+    <div className={cn("grid items-start gap-3 overflow-x-auto pb-2 [grid-template-columns:repeat(6,minmax(13.5rem,1fr))]", pending && "opacity-70")}>
       {LEAD_STAGES.map((stage) => (
         <section
           key={stage}
           aria-label={LEAD_STAGE_LABELS[stage]}
-          className={cn("flex min-h-40 flex-col gap-2 rounded-xl border bg-muted/40 p-2", over === stage && "ring-2 ring-primary")}
+          className={cn("flex min-h-40 flex-col gap-2 rounded-[20px] bg-foreground/[0.035] p-2 transition-shadow dark:bg-foreground/[0.06]", over === stage && "ring-2 ring-ring")}
           onDragOver={(e) => {
             if (!dragging) return;
             e.preventDefault();
@@ -62,11 +66,11 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
             drop(stage);
           }}
         >
-          <h2 className="flex items-center justify-between px-1 text-sm font-semibold">
+          <h3 className="flex items-baseline gap-2 px-2 pt-1.5 text-sm font-semibold">
             {LEAD_STAGE_LABELS[stage]}
-            <span className="text-xs font-normal text-muted-foreground tabular-nums">{columns[stage].length}</span>
-          </h2>
-          {(stage === "JOINED" || stage === "LOST") && <p className="px-1 text-xs text-muted-foreground">Last 30 days</p>}
+            <span className="text-[13px] font-normal text-muted-foreground tabular-nums">{columns[stage].length}</span>
+            {(stage === "JOINED" || stage === "LOST") && <span className="ml-auto text-xs font-normal text-muted-foreground">Last 30 days</span>}
+          </h3>
           {columns[stage].map((c) => (
             <Link
               key={c.id}
@@ -80,19 +84,31 @@ export function LeadBoard({ gymSlug, columns, canMove }: { gymSlug: string; colu
                 setDragging(null);
                 setOver(null);
               }}
-              className="grid gap-1 rounded-lg border bg-card p-2.5 text-sm shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+              className="lift grid gap-1 rounded-[16px] border bg-card p-3 text-sm shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="font-medium">{c.name}</span>
-              <span className="flex flex-wrap items-center gap-1">
-                <Badge variant="outline" className="font-normal">
-                  {LEAD_SOURCE_LABELS[c.source]}
-                </Badge>
-                {c.test && <Badge variant="warning">Test</Badge>}
-                {c.autoLabel && <Badge variant="info">{c.autoLabel}</Badge>}
-                {c.amount && <Badge variant="success">{c.amount}</Badge>}
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate font-semibold">{c.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{c.age}</span>
               </span>
-              {c.followUp && <span className={cn("text-xs", c.overdue ? "font-medium text-destructive" : "text-muted-foreground")}>{c.overdue ? `Overdue: ${c.followUp}` : `Next: ${c.followUp}`}</span>}
-              <span className="text-xs text-muted-foreground">{c.assignedTo ?? "Unassigned"}</span>
+              {c.goalLine && <span className="text-[12.5px] text-muted-foreground">{c.goalLine}</span>}
+              {c.followUp && (
+                <StatusDot tone={c.overdue ? "bad" : "warn"} className="mt-1.5 font-medium text-foreground">
+                  {c.overdue ? `Overdue, ${c.followUp}` : `Follow up ${c.followUp}`}
+                </StatusDot>
+              )}
+              {(c.autoLabel || c.amount || c.test) && (
+                <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {c.test && <StatusDot tone="warn">Test lead</StatusDot>}
+                  {c.autoLabel && <StatusDot tone="info">{c.autoLabel}</StatusDot>}
+                  {c.amount && <StatusDot tone="good">{c.amount}</StatusDot>}
+                </span>
+              )}
+              <span className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <StatusDot tone="neutral" className="text-xs">
+                  {LEAD_SOURCE_LABELS[c.source]}
+                </StatusDot>
+                <span className="truncate">{c.assignedTo ?? "Unassigned"}</span>
+              </span>
             </Link>
           ))}
         </section>

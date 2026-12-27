@@ -2,7 +2,9 @@ import { gymBase } from "@/lib/gym-url";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { LinkTabs } from "@/components/link-tabs";
+import { StatusDot } from "@/components/status-dot";
 import { Badge } from "@/components/ui/badge";
+import type { RowTone } from "@/domain/member-list";
 import { LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type LeadSource, type LeadStage } from "@/domain/marketing";
 import { metaConnectionState } from "@/server/services/marketing/meta/connect";
 import { whatsappConnectionState } from "@/server/services/whatsapp/connect";
@@ -44,6 +46,25 @@ export function StageBadge({ stage }: { stage: LeadStage }) {
 
 export function SourceChip({ source }: { source: LeadSource }) {
   return <Badge variant="outline" className="font-normal">{LEAD_SOURCE_LABELS[source]}</Badge>;
+}
+
+const STAGE_TONE: Record<LeadStage, RowTone> = {
+  NEW: "info",
+  CONTACTED: "neutral",
+  TRIAL_BOOKED: "warn",
+  TRIAL_VISITED: "warn",
+  JOINED: "good",
+  LOST: "bad",
+};
+
+/** A lead's stage in the new style: a dot and its word. */
+export function StageDot({ stage }: { stage: LeadStage }) {
+  return <StatusDot tone={STAGE_TONE[stage]}>{LEAD_STAGE_LABELS[stage]}</StatusDot>;
+}
+
+/** Where a lead came from, as quiet text (sources aren't colour-coded: colour would follow rank). */
+export function SourceDot({ source }: { source: LeadSource }) {
+  return <StatusDot tone="neutral">{LEAD_SOURCE_LABELS[source]}</StatusDot>;
 }
 
 /** Shown instead of a marketing page when the gym's plan doesn't include it. */

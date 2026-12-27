@@ -1,5 +1,5 @@
 import "server-only";
-import { LEAD_SOURCES, LEAD_STAGES, type LeadSource, type LeadStage } from "@/domain/marketing";
+import { LEAD_SOURCES, LEAD_STAGES, type LeadGoal, type LeadSource, type LeadStage, type PreferredTime } from "@/domain/marketing";
 import type { MetaEventName } from "@/domain/meta";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/server/db/context";
@@ -48,6 +48,7 @@ const CARD_SELECT = {
   source: true,
   stage: true,
   goal: true,
+  preferredTime: true,
   assignedToStaffId: true,
   nextFollowUpAt: true,
   nextFollowUpNote: true,
@@ -66,6 +67,8 @@ export type LeadCard = {
   name: string;
   source: LeadSource;
   stage: LeadStage;
+  goal: LeadGoal | null;
+  preferredTime: PreferredTime | null;
   assignedTo: string | null;
   nextFollowUpAt: Date | null;
   nextFollowUpNote: string | null;
@@ -84,6 +87,8 @@ function toCard(l: Prisma.LeadGetPayload<{ select: typeof CARD_SELECT }>, names:
     name: fullName(l),
     source: l.source,
     stage: l.stage,
+    goal: l.goal,
+    preferredTime: l.preferredTime,
     assignedTo: l.assignedToStaffId ? (names.get(l.assignedToStaffId) ?? null) : null,
     nextFollowUpAt: l.nextFollowUpAt,
     nextFollowUpNote: l.nextFollowUpNote,
