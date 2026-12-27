@@ -3,7 +3,7 @@ import { Package } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney, minorToMajorInput } from "@/domain/money";
 import { SHOP_CATEGORY_LABELS } from "@/domain/shop";
@@ -34,10 +34,16 @@ export default async function ShopProductsPage({ params }: { params: Promise<{ g
         actions={canManage && <ProductDialog gymSlug={slug} currency={ctx.gym.currency} />}
       />
       <ShopTabs slug={slug} active="products" placed={placed} />
-      <Card className="mt-4 gap-0 py-0">
+      <Panel
+        className="mt-5"
+        title={products.length > 0 ? `${products.length} ${products.length === 1 ? "product" : "products"}` : undefined}
+        description={products.length > 0 ? `${products.filter((p) => p.isVisible && p.inStock).length} showing in the app and in stock.` : undefined}
+        body="flush"
+      >
         {products.length === 0 ? (
           <EmptyState icon={<Package />} title="No products yet" description="Add what you sell at the desk: supplements, T-shirts, shakers, drinks." action={canManage && <ProductDialog gymSlug={slug} currency={ctx.gym.currency} />} />
         ) : (
+          <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -56,9 +62,9 @@ export default async function ShopProductsPage({ params }: { params: Promise<{ g
                     <div className="flex items-center gap-3">
                       {p.photoId ? (
                         // eslint-disable-next-line @next/next/no-img-element -- served by the gym's file route, sized by CSS
-                        <img src={`/api/g/${slug}/files/${p.photoId}`} alt="" className="size-10 shrink-0 rounded-md object-cover" />
+                        <img src={`/api/g/${slug}/files/${p.photoId}`} alt="" className="size-11 shrink-0 rounded-[12px] border object-cover" />
                       ) : (
-                        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
+                        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-muted text-xs font-semibold text-foreground/70">
                           {initials(p.name)}
                         </span>
                       )}
@@ -92,8 +98,9 @@ export default async function ShopProductsPage({ params }: { params: Promise<{ g
               ))}
             </TableBody>
           </Table>
+          </div>
         )}
-      </Card>
+      </Panel>
     </>
   );
 }

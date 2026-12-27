@@ -43,7 +43,7 @@ export function AnnouncementForm({ gymSlug }: { gymSlug: string }) {
         <Label htmlFor="ann-title">Title</Label>
         <Input id="ann-title" maxLength={120} aria-invalid={!!errors.title} aria-describedby="ann-title-help ann-title-error" {...form.register("title")} />
         <p id="ann-title-help" className="text-xs text-muted-foreground">
-          Shown on members&apos; lock screens — don&apos;t include anyone&apos;s personal details.
+          Shown on members&apos; lock screens, so don&apos;t include anyone&apos;s personal details.
         </p>
         <p id="ann-title-error" role="alert" className="text-sm text-destructive">
           {errors.title?.message}

@@ -171,7 +171,7 @@ export function ConfirmConnectionForm({ gymSlug, choices, gymCurrency }: { gymSl
           <option value="">Don&apos;t track ad spend</option>
         </NativeSelect>
         {account && account.currency !== gymCurrency && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+          <p className="text-xs text-warn-text">
             This account bills in {account.currency}; your gym uses {gymCurrency}. Spend is shown in {account.currency} and isn&apos;t compared with revenue.
           </p>
         )}

@@ -23,7 +23,7 @@ test.describe("studio", () => {
     const long = await rows(`SELECT p.name FROM $S."MembershipPlan" p JOIN $S."Gym" g ON g.id = p."gymId"
                              WHERE g.slug = 'iron-temple' AND p."isActive" AND p."deletedAt" IS NULL AND p.type <> 'TRIAL' AND p."durationDays" >= 180 ORDER BY p.name`);
     expect(long.length).toBeGreaterThan(0);
-    const tick = (name: string) => page.getByRole("checkbox", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `) });
+    const tick = (name: string) => page.getByRole("checkbox", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, `) });
     for (const p of long) await expect(tick(p.name)).toBeChecked({ timeout: 20_000 });
 
     await tick(long[0].name).click();

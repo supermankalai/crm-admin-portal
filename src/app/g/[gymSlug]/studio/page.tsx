@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { AccessDenied } from "@/components/access-denied";
+import { FigureStrip } from "@/components/figure-strip";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { STUDIO_GROUP_LABELS, STUDIO_SET_LABELS } from "@/domain/studio";
 import { getStudioSettings, studioAvailable } from "@/server/services/studio/settings";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
@@ -21,12 +23,9 @@ export default async function StudioPage({ params }: { params: Promise<{ gymSlug
     return (
       <>
         {header}
-        <Card>
-          <CardHeader>
-            <CardTitle>GymPilot Studio</CardTitle>
-            <CardDescription>Studio is part of a higher GymPilot plan.</CardDescription>
-          </CardHeader>
-        </Card>
+        <Panel title="Not in your GymPilot plan" description="Studio is part of a higher GymPilot plan.">
+          <p className="text-sm text-muted-foreground">Ask the GymPilot team to move you to a plan with Studio.</p>
+        </Panel>
       </>
     );
   }
@@ -35,67 +34,63 @@ export default async function StudioPage({ params }: { params: Promise<{ gymSlug
   return (
     <>
       {header}
-      <div className="grid gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Show Studio to members</CardTitle>
-            <CardDescription>
-              {s.clipCount} exercise videos. Members on the plans ticked below watch them all; everyone else can watch one free video in each group and is offered a longer plan.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <StudioSwitch gymSlug={ctx.gym.slug} enabled={s.enabled} readOnly={readOnly} />
-          </CardContent>
-        </Card>
+      <div className="grid gap-4">
+        <Panel
+          title="Studio in the member app"
+          description={`${s.clipCount} exercise videos. Members on the plans ticked below watch them all. Everyone else can watch one free video in each group and is offered a longer plan.`}
+          action={s.enabled ? <StatusDot tone="good">On for members</StatusDot> : <StatusDot tone="neutral">Hidden from members</StatusDot>}
+        >
+          <StudioSwitch gymSlug={ctx.gym.slug} enabled={s.enabled} readOnly={readOnly} />
+        </Panel>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Plans that include Studio</CardTitle>
-            <CardDescription>Members get Studio as soon as they pay for a ticked plan, even if it starts later, and lose it when it ends.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-1">
-            {s.plans.length === 0 && <p className="text-sm text-muted-foreground">No membership plans yet.</p>}
-            {s.plans.map((p) => (
-              <div key={p.id} className="flex items-center gap-2">
-                <PlanStudioTick gymSlug={ctx.gym.slug} planId={p.id} label={`${p.name} · ${days(p.durationDays)}`} included={p.includesStudio} readOnly={readOnly} />
-                {!p.isActive && <Badge variant="secondary">Not on sale</Badge>}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <FigureStrip
+          className="sm:grid-cols-3"
+          items={[
+            { label: "Members with Studio", value: s.stats.membersWithStudio.toLocaleString("en-IN"), hint: "Right now", lead: true },
+            { label: "Videos played", value: s.stats.playsThisMonth.toLocaleString("en-IN"), hint: "This month" },
+            { label: "Videos in the library", value: s.clipCount.toLocaleString("en-IN"), hint: "Men's and women's sets" },
+          ]}
+        />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>This month</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-6">
-            <dl className="grid grid-cols-2 gap-4 sm:max-w-md">
-              <div>
-                <dt className="text-sm text-muted-foreground">Members with Studio</dt>
-                <dd className="type-fig text-[2rem]">{s.stats.membersWithStudio}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Videos played</dt>
-                <dd className="type-fig text-[2rem]">{s.stats.playsThisMonth}</dd>
-              </div>
-            </dl>
-            {s.stats.top.length > 0 && (
-              <div className="grid gap-2">
-                <h3 className="text-sm font-medium">Most watched</h3>
-                <ol className="grid gap-1 text-sm">
-                  {s.stats.top.map((t, i) => (
-                    <li key={t.clipId} className="flex justify-between gap-4">
-                      <span>
-                        {i + 1}. {t.name} <span className="text-muted-foreground">· {STUDIO_GROUP_LABELS[t.group]} · {STUDIO_SET_LABELS[t.set]}</span>
-                      </span>
-                      <span className="tabular-nums">{t.plays}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+        <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+          <Panel title="Plans that include Studio" description="Members get Studio as soon as they pay for a ticked plan, even if it starts later, and lose it when it ends.">
+            {s.plans.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No membership plans yet.</p>
+            ) : (
+              <ul className="-my-1.5 divide-y">
+                {s.plans.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 py-0.5">
+                    <PlanStudioTick gymSlug={ctx.gym.slug} planId={p.id} label={`${p.name}, ${days(p.durationDays)}`} included={p.includesStudio} readOnly={readOnly} />
+                    {!p.isActive && <StatusDot tone="neutral">Not on sale</StatusDot>}
+                  </li>
+                ))}
+              </ul>
             )}
-          </CardContent>
-        </Card>
+          </Panel>
+
+          <Panel title="Most watched" description="This month.">
+            {s.stats.top.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No videos played this month yet.</p>
+            ) : (
+              <ol className="-my-3 divide-y text-sm">
+                {s.stats.top.map((t, i) => (
+                  <li key={t.clipId} className="flex animate-row-in items-baseline gap-3 py-3" style={{ "--i": i } as CSSProperties}>
+                    <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium">{t.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {STUDIO_GROUP_LABELS[t.group]}, {STUDIO_SET_LABELS[t.set]}
+                      </span>
+                    </span>
+                    <span className="tabular-nums">
+                      {t.plays.toLocaleString("en-IN")} <span className="text-muted-foreground">{t.plays === 1 ? "play" : "plays"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+        </div>
       </div>
     </>
   );

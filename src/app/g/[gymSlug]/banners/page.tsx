@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { GalleryHorizontal } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
+import { StatusDot } from "@/components/status-dot";
 import { BANNER_LIMITS, BANNER_STATUS_LABELS, type BannerStatus } from "@/domain/banners";
 import { formatDate } from "@/domain/dates";
+import type { RowTone } from "@/domain/member-list";
 import { bannerTargetOptions, listBanners, type BannerView } from "@/server/services/banners/views";
 import { shopAvailable } from "@/server/services/shop/shared";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
@@ -16,12 +18,12 @@ import { BannerSwitch, DeleteBannerButton, MoveButtons } from "./banner-row";
 
 export const metadata: Metadata = { title: "Home banners" };
 
-const VARIANT: Record<BannerStatus, "success" | "info" | "secondary" | "outline" | "warning"> = {
-  live: "success",
+const TONE: Record<BannerStatus, RowTone> = {
+  live: "good",
   scheduled: "info",
-  ended: "secondary",
-  off: "outline",
-  target_missing: "warning",
+  ended: "neutral",
+  off: "neutral",
+  target_missing: "warn",
 };
 
 /** Why a banner isn't showing, in words an owner can act on. */
@@ -33,6 +35,11 @@ function statusText(b: BannerView): string {
   }
   if (b.status === "live" && b.kind === "IMAGE" && !b.imageFileId) return "Hidden: no image yet";
   return BANNER_STATUS_LABELS[b.status];
+}
+
+function statusTone(b: BannerView): RowTone {
+  if (b.status === "live" && b.kind === "IMAGE" && !b.imageFileId) return "warn";
+  return TONE[b.status];
 }
 
 function dates(b: BannerView, tz: string): string | null {
@@ -76,6 +83,7 @@ export default async function HomeBannersPage({ params }: { params: Promise<{ gy
   const shopOn = shopAvailable(ctx);
   const dialogProps = { gymSlug: slug, brandColor: ctx.gym.brandColor, shopOn, products: options.products, announcements: options.announcements };
   const add = canManage && <BannerDialog {...dialogProps} />;
+  const onCount = banners.filter((b) => b.isActive).length;
 
   return (
     <>
@@ -84,17 +92,21 @@ export default async function HomeBannersPage({ params }: { params: Promise<{ gy
         description={`Promos on the member app's home screen. Every member sees the same banners, in this order. Up to ${BANNER_LIMITS.maxActive} can be on at once.`}
         actions={banners.length > 0 && add}
       />
-      <Card className="gap-0 py-0">
+      <Panel
+        title={banners.length > 0 ? "In the app" : undefined}
+        description={banners.length > 0 ? `Members see them top to bottom. ${onCount} of ${BANNER_LIMITS.maxActive} switched on.` : undefined}
+        body="flush"
+      >
         {banners.length === 0 ? (
           <EmptyState icon={<GalleryHorizontal />} title="No banners yet" description="Put an offer, a new product or a class on the app's home screen." action={add} />
         ) : (
-          <ul className="divide-y">
+          <ul className="divide-y border-t">
             {banners.map((b, i) => {
               const name = b.title ?? b.altText ?? "Banner";
               const when = dates(b, tz);
               return (
-                <li key={b.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                  <div className="w-full shrink-0 sm:w-48">
+                <li key={b.id} className="flex animate-row-in flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:px-6" style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+                  <div className="w-full shrink-0 sm:w-52">
                     <BannerPreview
                       kind={b.kind}
                       theme={b.theme ?? "BRAND"}
@@ -108,13 +120,15 @@ export default async function HomeBannersPage({ params }: { params: Promise<{ gy
                       brandColor={ctx.gym.brandColor}
                     />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-medium">{name}</span>
-                      <Badge variant={VARIANT[b.status]}>{statusText(b)}</Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{target(b)}</p>
-                    {when && <p className="text-xs text-muted-foreground">{when}</p>}
+                  <div className="grid min-w-0 flex-1 gap-1">
+                    <span className="truncate text-[15px] font-semibold">{name}</span>
+                    <StatusDot tone={statusTone(b)} className="whitespace-normal">
+                      {statusText(b)}
+                    </StatusDot>
+                    <p className="text-sm text-muted-foreground">
+                      {target(b)}
+                      {when ? `, ${when.charAt(0).toLowerCase()}${when.slice(1)}` : ""}
+                    </p>
                   </div>
                   <div className="flex items-center gap-1">
                     <BannerSwitch gymSlug={slug} bannerId={b.id} name={name} checked={b.isActive} disabled={!canManage} />
@@ -131,7 +145,7 @@ export default async function HomeBannersPage({ params }: { params: Promise<{ gy
             })}
           </ul>
         )}
-      </Card>
+      </Panel>
     </>
   );
 }
