@@ -1,12 +1,12 @@
-# Web redesign: shell, type, the Desk, Members and Money
+# Web redesign: shell, type, the Desk, Members, Money, Classes and Grow
 
 The web app for gym staff no longer has a sidebar. It has a top bar, a dock of six hubs at the
 bottom of the screen, one typeface and type scale everywhere, and a new home page, the **Desk**.
 
 Design: [superpowers/specs/2026-12-27-web-redesign-design.md](superpowers/specs/2026-12-27-web-redesign-design.md).
 Plan: [superpowers/plans/2026-12-27-web-redesign-part1.md](superpowers/plans/2026-12-27-web-redesign-part1.md).
-Part 2 (Members and Money) is described [below](#part-2-members-and-money). Part 3 restyles
-Classes and Grow; part 4 the remaining pages.
+Part 2 (Members and Money) and part 3 (Classes and Grow) are described below. Part 4 restyles
+the remaining pages.
 
 ## Type and colour
 
@@ -103,7 +103,7 @@ Plan: [superpowers/plans/2026-12-27-web-redesign-part2.md](superpowers/plans/202
 | `useSlidingPill` | `src/components/motion/use-sliding-pill.ts` | One hook for the dock, hub tabs and chips; re-measures on resize and once the font loads. |
 | `FigureStrip` | `src/components/figure-strip.tsx` | A row of headline figures in one card; `lead` makes the first one larger. Replaces `StatTile` rows on restyled pages. |
 | `StatusDot` | `src/components/status-dot.tsx` | A coloured dot plus words (`good`, `warn`, `bad`, `info`, `neutral`). Status is never colour alone. |
-| `MethodBar` | `src/components/money/method-bar.tsx` | Payment-method shares as one segmented bar with a legend (name, amount, percent). Colours follow `--chart-1..5` in a fixed order. |
+| `MethodBar` | replaced in part 3 by `ShareBar` | Payment-method shares as one segmented bar with a legend (name, amount, percent). Colours follow `--chart-1..5` in a fixed order. |
 | `MembershipRing`, `VisitCalendar` | `src/components/members/` | Days left of the current membership; 26 weeks of visits. |
 | Money figures | `formatMoneyFigure` (`@/domain/money`) | Headline amounts drop `.00`. Tables keep `formatMoney` (two decimals) so columns line up. |
 | Period presets | `@/domain/date-range` | `rangePreset`, `presetFor`: this month, last 30 days, last 90 days, or custom. |
@@ -166,3 +166,70 @@ them. `color-scheme` follows the theme so native date pickers and selects match 
   `web-date-range.test.ts`.
 - Integration: `tests/integration/members-browser.test.ts` (ending rule, chip counts equal rows,
   overview, visit days, trainer visibility); `billing.test.ts` (refunds under a method filter).
+
+## Part 3: Classes and Grow
+
+Design: [superpowers/specs/2026-12-27-web-redesign-part3-design.md](superpowers/specs/2026-12-27-web-redesign-part3-design.md).
+Plan: [superpowers/plans/2026-12-27-web-redesign-part3.md](superpowers/plans/2026-12-27-web-redesign-part3.md).
+
+### Shared pieces
+
+| Piece | Where | Use |
+|---|---|---|
+| `Panel` | `src/components/panel.tsx` | The standard card: optional title, one short line and an action on the right. `body="padded"` for text and lists (lists inside use `-my-3 divide-y` with `py-3` rows), `"chart"` for charts, `"flush"` for tables, whose first and last columns line up with the title. |
+| `ShareBar` | `src/components/charts/share-bar.tsx` | Shares of a whole as one segmented bar with a legend. Replaces part 2's `MethodBar`. Colours go by rank in a fixed order, so pass items largest first; `foldShares` (`@/domain/shares`) folds anything past five into "Other". |
+| `WeekNav` | `src/components/week-nav.tsx` | Previous, this week (or *Today*), next. Links keep the page's other filters. |
+| `StageDot`, `SourceDot` | `marketing/marketing-shared.tsx` | A lead's stage as a dot and word; the source as quiet text (sources are not colour-coded, because colour would follow rank). |
+| Grouped hub tabs | `group` on `GYM_NAV` items, `buildHubs` | Grow's tabs come in three labelled runs: Find members (Leads, Lead forms, Meta ads), Talk to members (WhatsApp, Announcements, Home banners), Sell more (Shop, Studio). The longest matching tab is the active one, so `/marketing/meta` lights *Meta ads*, not *Leads*. |
+
+Pure helpers, unit tested: `classFill` (`@/domain/classes-view`: tone, words and fraction for a
+class's spots), `leadAge` and `leadGoalLine` (`@/domain/leads-view`: "12 min", "Yesterday", "16 Dec";
+"Weight loss, mornings").
+
+### Classes
+
+- **Timetable** (`classes/page.tsx`): a week at a time in the gym's time zone, a column per day with
+  class cards (colour edge, fill meter, a dot for full or waitlist). Figures are 2×2 on phones.
+- **Class page** (`classes/[sessionId]/page.tsx`): the class's colour, place and trainer, then
+  Booked, Waitlist and Cancelled panels; each booking's state is a dot.
+- **My schedule** (`schedule/page.tsx`): a panel per day with shifts, classes and PT sessions in one
+  list sorted by start time.
+- **Personal training** (`pt/`): figures, trainer table, goals as a `ShareBar`, sessions by week with
+  *Today*; a client's page has a panel per package, plan and progress measure. PT keeps its own
+  in-page tabs.
+- **Workout plans** (`workouts/`): status chips, then a panel per day with numbered exercises
+  ("3 × 12, rest 90 s").
+
+### Grow
+
+- **Leads** (`marketing/page.tsx`, title *Leads*) is the old overview and the old leads list in one
+  page: period chips, figures with where leads come from, then the lead board (cards show the goal,
+  the age of the lead and the follow-up) or the list, *By source*, *Follow-ups due* and
+  *Tracked automatically*. `/marketing/leads` redirects here and keeps its filters
+  (`?view=list&source=...`).
+- **Lead page** (`marketing/leads/[leadId]/page.tsx`): a stage track (`aria-label="Stage"`, the
+  current stage has `aria-current="step"`) with the actions under it, then Details, the lead ad
+  (what was sent to Meta, as dots) and a History timeline.
+- **Meta ads** (`marketing/meta/page.tsx`): the ad performance moved here from the old overview:
+  period chips, spend, cost per lead and per new member, return on ad spend, a lead-to-member
+  funnel and campaigns. Money figures need `dashboard.financials`, as before. The connection
+  details come after. The confirm step shows no form while the gym is read-only.
+- **Lead forms, WhatsApp, Announcements, Home banners**: panels and dots; switches use the good
+  colour. WhatsApp's usage table has *This month* and *Last month* chips.
+- **Shop** (`shop/`): order status chips with counts and an article card per order; products in a
+  flush panel. Shop keeps its Orders and Products tabs.
+- **Studio** (`studio/page.tsx`): an on/off switch, figures, the plan ticks ("Half-yearly
+  Standard, 6 months") and the most watched videos.
+
+### Copy rules applied in part 3
+
+No middle dots or spaced dashes in the interface: lists of facts take commas, and a missing value
+is said in words ("None yet", "Not covered", "Never"). The e2e specs were updated where they quoted
+the old wording (`marketing.spec.ts`, `marketing-meta.spec.ts`, `studio.spec.ts`, `live.spec.ts`).
+
+### Tests added in part 3
+
+- Unit: `tests/unit/web-hubs.test.ts` (grouped tabs, longest match), `web-shares.test.ts`,
+  `web-classes.test.ts`, `web-leads.test.ts`.
+- Integration: `tests/integration/marketing-leads.test.ts` (board cards carry the goal and the
+  preferred time).
