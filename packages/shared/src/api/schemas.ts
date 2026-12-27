@@ -396,7 +396,8 @@ export const followUpSummarySchema = z.object({
   overdue: z.number().int(),
   done: z.number().int(),
   total: z.number().int(),
-  next: z.object({ id: z.string(), name: z.string(), phone: z.string(), dueAt: isoDateTime }).nullable(),
+  /** firstName, stage and dated let the app ask "How did the call go?" after a call from the card (absent from older servers). */
+  next: z.object({ id: z.string(), name: z.string(), firstName: z.string().optional(), stage: z.enum(LEAD_STAGES).optional(), dated: z.boolean().optional(), phone: z.string(), dueAt: isoDateTime }).nullable(),
 });
 
 export const staffDashboardResponseSchema = z.object({

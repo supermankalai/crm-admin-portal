@@ -26,7 +26,9 @@ export function FollowUpsCard({ data, tz, now }: { data: FollowUpSummary; tz: st
 
   const call = () => {
     if (!next) return;
-    markCallStarted(next.id);
+    // A copy for the sheet: the list may open on a day that doesn't have this lead (older servers send no stage).
+    const copy = next.firstName && next.stage && next.dated !== undefined ? { id: next.id, name: next.name, firstName: next.firstName, stage: next.stage, dueAt: next.dueAt, dated: next.dated } : null;
+    markCallStarted(next.id, Date.now(), copy);
     router.push("/followups");
     Linking.openURL(`tel:${next.phone.replace(/[^\d+]/g, "")}`).catch(() => takeReturnedCall());
   };

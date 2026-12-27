@@ -51,12 +51,19 @@ export async function bookTrial(
   return inTenant(ctx, (tx) => bookTrialInTx(tx, ctx, input, meta));
 }
 
-/** Book a free trial inside a caller's transaction (also used when a call ends "Booked a free trial"). */
+/** The app has no way to choose between members who share a phone, so it sends staff to the web. */
+export const SHARED_PHONE_USE_WEB = "Book this trial on the web, where you can pick who it's for.";
+
+/**
+ * Book a free trial inside a caller's transaction (also used when a call ends "Booked a free trial").
+ * `canPickMember: false` (the app) turns "choose who" into "book it on the web".
+ */
 export async function bookTrialInTx(
   tx: Tx,
   ctx: TenantContext,
   input: { leadId: string; startDate: DateString; memberId?: string | null; managerOverride: boolean },
-  meta: RequestMeta
+  meta: RequestMeta,
+  opts: { canPickMember: boolean } = { canPickMember: true }
 ): Promise<{ memberId: string; membershipId: string; endDate: DateString }> {
   const today = todayFor(ctx);
   if (input.startDate < today) throw new ValidationError("A trial can't start in the past.", { startDate: ["Choose today or later"] });
@@ -76,7 +83,7 @@ export async function bookTrialInTx(
       if (!matches.some((m) => m.id === input.memberId)) throw new ValidationError("Choose one of the members with this phone number.");
       memberId = input.memberId;
     } else if (matches.length === 1) memberId = matches[0].id;
-    else if (matches.length > 1) throw new ValidationError("Several members share this phone number. Choose who is taking the trial.");
+    else if (matches.length > 1) throw new ValidationError(opts.canPickMember ? "Several members share this phone number. Choose who is taking the trial." : SHARED_PHONE_USE_WEB);
   }
 
   if (memberId) {

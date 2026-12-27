@@ -136,6 +136,27 @@ describe("follow-ups screen", () => {
     expect(screen.queryByText("How did the call go?")).toBeNull();
   });
 
+  it("Call on the dashboard card opens the sheet on return even when the list shows another day", async () => {
+    // The card's next lead is overdue; the list opens on Today, which doesn't have them.
+    routes["GET /staff/dashboard"] = { today: "2026-12-27", checkInsToday: 0, activeMembers: 0, newThisMonth: 0, currency: "INR", revenue: null, expiring: [], overdue: null, todaysClasses: [], followUps: { scope: "mine", toCall: 3, overdue: 1, done: 1, total: 4, next: { id: "l9", name: "Ravi Overdue", firstName: "Ravi", stage: "CONTACTED", dated: true, phone: "+919811122233", dueAt: "2026-12-26T04:30:00.000Z" } } };
+    routes["POST /staff/leads/l9/outcome"] = { outcome: "BUSY", nextFollowUpAt: "2026-12-27T07:30:00.000Z", trialStartDate: null, lost: false };
+    await show(
+      <>
+        <DashboardTab />
+        <FollowUpsScreen />
+      </>
+    );
+    await screen.findByText("Arun Kumar");
+    await fireEvent.press(await screen.findByLabelText("Call Ravi Overdue"));
+    expect(openURL).toHaveBeenCalledWith("tel:+919811122233");
+    await act(async () => appStateListener("active"));
+    expect(await screen.findByText("How did the call go?")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Busy, call back"));
+    await fireEvent.press(screen.getByText("Save"));
+    await waitFor(() => expect(calls.find((c) => c.path === "/staff/leads/l9/outcome")?.body).toMatchObject({ outcome: "BUSY", fromCall: true }));
+    expect(await screen.findByText(/^Saved\. Next call with Ravi:/)).toBeTruthy();
+  });
+
   it("coming back without a pending call opens nothing", async () => {
     await show(<FollowUpsScreen />);
     await screen.findByText("Arun Kumar");
@@ -151,6 +172,9 @@ describe("follow-ups screen", () => {
     await fireEvent.press(screen.getByText("Booked a free trial"));
     expect(screen.getByText("Trial day")).toBeTruthy();
     expect(screen.queryByLabelText("Time")).toBeNull();
+    // A trial booked for today would come straight back as due now, so the day starts tomorrow.
+    expect(screen.queryByLabelText("Today")).toBeNull();
+    expect(screen.getByLabelText("Tomorrow")).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
     await fireEvent.press(screen.getByText("Cancel"));
     await fireEvent.press(screen.getByLabelText("Done with Meena R"));
     expect(screen.queryByText("Booked a free trial")).toBeNull();

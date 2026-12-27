@@ -16,6 +16,8 @@ export type FollowUps = ResponseOf<"staffFollowUps">;
 export type FollowUpLead = FollowUps["leads"][number];
 export type DoneLead = FollowUps["doneToday"][number];
 export type OutcomeBody = RequestOf<"staffLeadOutcome">["body"];
+/** What the after-call sheet needs to know about a lead. */
+export type CallLead = Pick<FollowUpLead, "id" | "name" | "firstName" | "stage" | "dueAt" | "dated">;
 
 function useGymSlug() {
   return useSession().gym?.slug ?? "none";
@@ -57,21 +59,29 @@ export function useLeadWhatsapp() {
  */
 export const CALL_RETURN_WINDOW_MS = 2 * 60 * 60 * 1000;
 
-let pendingCall: { leadId: string; at: number } | null = null;
+let pendingCall: { leadId: string; lead: CallLead | null; at: number } | null = null;
 
-export function markCallStarted(leadId: string, now = Date.now()): void {
-  pendingCall = { leadId, at: now };
+/**
+ * Remembers the call. `lead` is a copy for the sheet, for when the list is showing another day
+ * (the Dashboard card dials an overdue lead while the list opens on Today).
+ */
+export function markCallStarted(leadId: string, now = Date.now(), lead: CallLead | null = null): void {
+  pendingCall = { leadId, lead, at: now };
+}
+
+function takeReturned(now: number) {
+  const call = pendingCall;
+  pendingCall = null;
+  return call && now - call.at <= CALL_RETURN_WINDOW_MS ? call : null;
 }
 
 /** The lead whose call just ended, once; null when there is none or it is too old. */
 export function takeReturnedCall(now = Date.now()): string | null {
-  const call = pendingCall;
-  pendingCall = null;
-  return call && now - call.at <= CALL_RETURN_WINDOW_MS ? call.leadId : null;
+  return takeReturned(now)?.leadId ?? null;
 }
 
-/** Calls `onReturn` with the lead when the app comes back to the front after a call. */
-export function useCallReturn(onReturn: (leadId: string) => void) {
+/** Calls `onReturn` with the lead (and its copy, if any) when the app comes back to the front after a call. */
+export function useCallReturn(onReturn: (leadId: string, lead: CallLead | null) => void) {
   const latest = useRef(onReturn);
   useEffect(() => {
     latest.current = onReturn;
@@ -79,8 +89,8 @@ export function useCallReturn(onReturn: (leadId: string) => void) {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (status) => {
       if (status !== "active") return;
-      const leadId = takeReturnedCall();
-      if (leadId) latest.current(leadId);
+      const call = takeReturned(Date.now());
+      if (call) latest.current(call.leadId, call.lead);
     });
     return () => sub.remove();
   }, []);

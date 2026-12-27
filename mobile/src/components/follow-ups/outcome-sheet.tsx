@@ -18,19 +18,19 @@ import {
 import { Button, ChipGroup, FormError, TextField } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { useRecordOutcome, type FollowUpLead } from "@/lib/follow-up-queries";
+import { useRecordOutcome, type CallLead } from "@/lib/follow-up-queries";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FOLLOW_UP_OUTCOMES: readonly CallOutcome[] = ["TALKED", "NO_ANSWER", "BUSY"];
-/** A trial is booked for a day, so "Later today" becomes plain "Today". */
-const TRIAL_CHOICES: readonly NextChoice[] = ["TODAY", "TOMORROW", "IN_3_DAYS", "NEXT_WEEK", "PICK"];
+/** A trial is for a day, from tomorrow: one booked for today would be due again at once (its reminder is 10:00 that day). */
+const TRIAL_CHOICES: readonly NextChoice[] = ["TOMORROW", "IN_3_DAYS", "NEXT_WEEK", "PICK"];
 
 /**
  * After a call (or Done): what happened, and when to call next. Saving is one request; the server
  * either does all of it or none, and its refusal (read-only gym, a past time, a trial it can't
  * book) shows here with the sheet still open.
  */
-export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: FollowUpLead; from: "call" | "done"; onClose: () => void; onSaved: (text: string) => void }) {
+export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: CallLead; from: "call" | "done"; onClose: () => void; onSaved: (text: string) => void }) {
   const { gym } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const [now] = useState(() => new Date());

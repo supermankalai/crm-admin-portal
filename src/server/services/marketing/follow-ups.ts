@@ -57,7 +57,7 @@ export async function recordCallOutcome(
       await markLostInTx(tx, ctx, lead, { reason: "NOT_INTERESTED", note: input.note }, meta);
       stage = "LOST";
     } else if (outcome === "TRIAL") {
-      await bookTrialInTx(tx, ctx, { leadId: lead.id, startDate: input.trialDate!, managerOverride: false }, meta);
+      await bookTrialInTx(tx, ctx, { leadId: lead.id, startDate: input.trialDate!, managerOverride: false }, meta, { canPickMember: false });
       stage = "TRIAL_BOOKED";
       trialStartDate = input.trialDate;
     } else {
@@ -287,7 +287,9 @@ export async function followUpSummary(ctx: TenantContext) {
       overdue: f.counts.overdue,
       done: f.progress.done,
       total: f.progress.total,
-      next: next ? { id: next.id, name: fullName(next), phone: leadCrypto(ctx.gym.id, next.id).decPhone(next.phoneEnc), dueAt: dueOf(next).toISOString() } : null,
+      next: next
+        ? { id: next.id, name: fullName(next), firstName: next.firstName, stage: next.stage, dated: next.nextFollowUpAt !== null, phone: leadCrypto(ctx.gym.id, next.id).decPhone(next.phoneEnc), dueAt: dueOf(next).toISOString() }
+        : null,
     };
   });
 }

@@ -114,6 +114,18 @@ describe("recording a call outcome", () => {
     expect(await snapshot(leadId)).toEqual(before);
   });
 
+  it("a trial for a phone several members share asks to book it on the web, and changes nothing", async () => {
+    const shared = "+91 92222 22222";
+    for (const [n, name] of [[7, "Ravi"], [8, "Rani"]] as const) {
+      const m = await db().member.create({ data: { gymId: w.gymA.id, memberNumber: n, firstName: name, lastName: "Family", checkInCode: `FAM0000${n}00` } });
+      await db().member.update({ where: { id: m.id }, data: { phoneEnc: encryptField(shared, { gymId: w.gymA.id, model: "Member", field: "phone", recordId: m.id }), phoneBlindIndex: phoneBlindIndex(w.gymA.id, shared) } });
+    }
+    const { leadId } = await lead(desk, shared, "Ravi");
+    const before = await snapshot(leadId);
+    await expect(recordCallOutcome(desk, { leadId, outcome: "TRIAL", dueAt: null, trialDate: tomorrow(), note: null, fromCall: true }, meta)).rejects.toThrow("Book this trial on the web, where you can pick who it's for.");
+    expect(await snapshot(leadId)).toEqual(before);
+  });
+
   it("refuses a trial for a lead already in one, a past time, a closed lead, and a read-only gym", async () => {
     const { leadId } = await lead(desk, "93000 00005");
     await recordCallOutcome(desk, { leadId, outcome: "TRIAL", dueAt: null, trialDate: today(), note: null, fromCall: true }, meta);
@@ -263,7 +275,8 @@ describe("the follow-ups list", () => {
     const s = await followUpSummary(desk);
     const list = await followUpList(desk, { scope: "mine", day: "today" });
     expect(s).toMatchObject({ scope: "mine", overdue: list.counts.overdue, toCall: list.counts.overdue + list.counts.today, done: list.progress.done, total: list.progress.total });
-    expect(s!.next).toMatchObject({ id: ids.overdueLead, name: "overdueLead M", phone: expect.stringContaining("94000") });
+    // Enough of the lead for the after-call sheet when the list is showing another day.
+    expect(s!.next).toMatchObject({ id: ids.overdueLead, name: "overdueLead M", firstName: "overdueLead", stage: "NEW", dated: true, phone: expect.stringContaining("94000") });
     expect((await followUpSummary(owner))?.scope).toBe("everyone");
     await db().platformPlan.update({ where: { code: "TEST" }, data: { featureMarketing: false } });
     try {

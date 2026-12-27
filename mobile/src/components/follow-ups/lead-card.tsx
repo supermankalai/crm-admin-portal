@@ -29,7 +29,7 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
 
   const call = () => {
     setOpenError(null);
-    markCallStarted(lead.id);
+    markCallStarted(lead.id, Date.now(), lead);
     Linking.openURL(`tel:${lead.phone.replace(/[^\d+]/g, "")}`).catch(() => {
       takeReturnedCall(); // no call happened, so nothing to ask about
       setOpenError("Couldn't open the phone app.");

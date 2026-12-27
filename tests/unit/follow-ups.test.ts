@@ -8,6 +8,7 @@ import {
   defaultTime,
   dueChip,
   firstFollowUpDueAt,
+  timeForToday,
   lastContactText,
   laterToday,
   nextStepText,
@@ -121,6 +122,16 @@ describe("requests", () => {
 });
 
 describe("the web's first follow-up", () => {
+  it("Today moves a time that has already passed to later today", () => {
+    // 4:10 PM in the gym: 11:00 has passed, so Today means later today (6:10 PM, rounded up to 6:30 PM).
+    expect(timeForToday("11:00", at("2026-12-27", "16:10"), TZ)).toBe("18:30");
+    // A time still ahead stays.
+    expect(timeForToday("19:00", at("2026-12-27", "16:10"), TZ)).toBe("19:00");
+    expect(timeForToday("11:00", at("2026-12-27", "09:30"), TZ)).toBe("11:00");
+    // Too late in the evening for later today: the time stays and the server says it has passed.
+    expect(timeForToday("11:00", at("2026-12-27", "19:30"), TZ)).toBe("11:00");
+  });
+
   it("builds the due time from a choice, a picked date and a time", () => {
     expect(firstFollowUpDueAt("TODAY", "2026-12-27", null, "18:00")).toBe("2026-12-27T18:00");
     expect(firstFollowUpDueAt("TOMORROW", "2026-12-27", null, "11:00")).toBe("2026-12-28T11:00");

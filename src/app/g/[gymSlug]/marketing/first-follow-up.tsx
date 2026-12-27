@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { localDate } from "@/domain/dates";
-import { DEFAULT_FOLLOW_UP_TIME, FIRST_FOLLOW_UP_CHOICES, FIRST_FOLLOW_UP_NOTE, firstFollowUpDueAt, NEXT_CHOICE_LABELS, type FirstFollowUpChoice } from "@/domain/follow-ups";
+import { DEFAULT_FOLLOW_UP_TIME, FIRST_FOLLOW_UP_CHOICES, FIRST_FOLLOW_UP_NOTE, firstFollowUpDueAt, NEXT_CHOICE_LABELS, timeForToday, type FirstFollowUpChoice } from "@/domain/follow-ups";
 
 /**
  * "Next follow-up" in the Add lead form: when to call this person first (default tomorrow at
@@ -24,7 +24,13 @@ export function FirstFollowUpFields({ timezone, onChange, error }: { timezone: s
   return (
     <fieldset className="grid gap-3 rounded-xl border p-3">
       <legend className="px-1 text-sm font-medium">Next follow-up</legend>
-      <Segmented label="When to call" items={FIRST_FOLLOW_UP_CHOICES.map((c) => ({ key: c, label: NEXT_CHOICE_LABELS[c] }))} active={choice} onSelect={(k) => setChoice(k as FirstFollowUpChoice)} />
+      <Segmented label="When to call" items={FIRST_FOLLOW_UP_CHOICES.map((c) => ({ key: c, label: NEXT_CHOICE_LABELS[c] }))} active={choice} onSelect={(k) => {
+          const next = k as FirstFollowUpChoice;
+          // Today at a time that has already passed would be refused: move it to later today.
+          if (next === "TODAY") setTime((t) => timeForToday(t, new Date(), timezone));
+          setChoice(next);
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-3">
         {choice === "PICK" && (
           <div className="grid gap-2">

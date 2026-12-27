@@ -8,7 +8,7 @@ import { Screen } from "@/components/screen";
 import { Card, ChipGroup, EmptyState, FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { useCallReturn, useFollowUps, type DoneLead, type FollowUpLead } from "@/lib/follow-up-queries";
+import { useCallReturn, useFollowUps, type CallLead, type DoneLead } from "@/lib/follow-up-queries";
 
 const SCOPES = [
   { value: "mine", label: "Mine" },
@@ -16,7 +16,7 @@ const SCOPES = [
 ] as const;
 const EMPTY_TEXT: Record<FollowUpDay, string> = { overdue: "No overdue follow-ups.", today: "No follow-ups due today.", tomorrow: "No follow-ups due tomorrow." };
 
-type Sheet = { lead: FollowUpLead; from: "call" | "done" };
+type Sheet = { lead: CallLead; from: "call" | "done" };
 
 /**
  * Leads to call: overdue, today or tomorrow, mine or everyone's. Call dials and, when the app
@@ -33,8 +33,9 @@ export default function FollowUpsTab() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
 
-  useCallReturn((leadId) => {
-    const lead = data?.leads.find((l) => l.id === leadId);
+  // The list's own copy when it has the lead; otherwise the one saved with the call.
+  useCallReturn((leadId, saved) => {
+    const lead = data?.leads.find((l) => l.id === leadId) ?? saved;
     if (lead) setSheet((open) => open ?? { lead, from: "call" });
   });
 

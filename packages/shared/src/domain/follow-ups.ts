@@ -85,6 +85,12 @@ export function laterToday(now: Date, tz: string): { date: DateString; time: str
   return { date: localDate(now, tz), time: hhmmOf(rounded) };
 }
 
+/** The web's "Today": a time that has already passed moves to later today; after the cut-off it stays (and the server says it has passed). */
+export function timeForToday(time: string, now: Date, tz: string): string {
+  if (time > localTime(now, tz)) return time;
+  return laterToday(now, tz)?.time ?? time;
+}
+
 export function defaultChoice(outcome: CallOutcome, laterTodayAvailable: boolean): NextChoice {
   if (outcome === "TALKED") return "IN_3_DAYS";
   if (outcome === "BUSY" && laterTodayAvailable) return "LATER_TODAY";
