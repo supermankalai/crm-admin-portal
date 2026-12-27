@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
 import { listClassSetup } from "@/server/services/classes/setup";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { ClassTypeDialog, RoomDialog } from "./setup-dialogs";
@@ -26,62 +26,50 @@ export default async function ClassSetupPage({ params }: { params: Promise<{ gym
       </Link>
       <PageHeader title="Class types & rooms" description="What you teach, and where." />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex items-center justify-between">
-            <CardTitle>Class types</CardTitle>
-            {writable && <ClassTypeDialog gymSlug={slug} />}
-          </CardHeader>
-          <CardContent>
-            {setup.classTypes.length === 0 ? (
-              <EmptyState title="No class types yet" />
-            ) : (
-              <ul className="divide-y">
-                {setup.classTypes.map((t) => (
-                  <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
-                    <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: t.color }} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{t.name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {t.durationMinutes} min · {t.defaultCapacity} spots
-                      </span>
+        <Panel title="Class types" description="Each type sets the length and size of a class." action={writable ? <ClassTypeDialog gymSlug={slug} /> : undefined}>
+          {setup.classTypes.length === 0 ? (
+            <EmptyState title="No class types yet" />
+          ) : (
+            <ul className="-mb-2 divide-y">
+              {setup.classTypes.map((t) => (
+                <li key={t.id} className="flex items-center gap-3 py-3 text-sm">
+                  <span className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: t.color }} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{t.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {t.durationMinutes} min, {t.defaultCapacity} spots
                     </span>
-                    {writable && (
-                      <ClassTypeDialog
-                        gymSlug={slug}
-                        value={{ classTypeId: t.id, name: t.name, description: t.description ?? "", color: t.color, durationMinutes: t.durationMinutes, defaultCapacity: t.defaultCapacity }}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex items-center justify-between">
-            <CardTitle>Rooms</CardTitle>
-            {writable && <RoomDialog gymSlug={slug} locations={setup.locations} />}
-          </CardHeader>
-          <CardContent>
-            {setup.rooms.length === 0 ? (
-              <EmptyState title="No rooms yet" />
-            ) : (
-              <ul className="divide-y">
-                {setup.rooms.map((r) => (
-                  <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{r.name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {r.location.name} · holds {r.capacity}
-                      </span>
+                  </span>
+                  {writable && (
+                    <ClassTypeDialog
+                      gymSlug={slug}
+                      value={{ classTypeId: t.id, name: t.name, description: t.description ?? "", color: t.color, durationMinutes: t.durationMinutes, defaultCapacity: t.defaultCapacity }}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Rooms" description="Where classes happen, and how many people fit." action={writable ? <RoomDialog gymSlug={slug} locations={setup.locations} /> : undefined}>
+          {setup.rooms.length === 0 ? (
+            <EmptyState title="No rooms yet" />
+          ) : (
+            <ul className="-mb-2 divide-y">
+              {setup.rooms.map((r) => (
+                <li key={r.id} className="flex items-center gap-3 py-3 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{r.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {r.location.name}, holds {r.capacity}
                     </span>
-                    {writable && <RoomDialog gymSlug={slug} locations={setup.locations} value={{ roomId: r.id, locationId: r.locationId, name: r.name, capacity: r.capacity }} />}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                  </span>
+                  {writable && <RoomDialog gymSlug={slug} locations={setup.locations} value={{ roomId: r.id, locationId: r.locationId, name: r.name, capacity: r.capacity }} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </div>
     </>
   );

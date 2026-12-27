@@ -5,7 +5,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Panel } from "@/components/panel";
 import { listClassSetup } from "@/server/services/classes/setup";
 import { liveSessionsAvailable } from "@/server/services/live/join";
 import { todayFor } from "@/server/services/members/shared";
@@ -28,7 +28,7 @@ export default async function NewSessionPage({ params }: { params: Promise<{ gym
       {ready ? (
         <SessionForm gymSlug={ctx.gym.slug} setup={setup} today={todayFor(ctx)} canScheduleOnline={canScheduleOnline} />
       ) : (
-        <Card>
+        <Panel>
           <EmptyState
             title="Set up class types and rooms first"
             description="You need at least one class type, one room and one trainer."
@@ -38,7 +38,7 @@ export default async function NewSessionPage({ params }: { params: Promise<{ gym
               </Button>
             }
           />
-        </Card>
+        </Panel>
       )}
     </div>
   );
