@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biometricHeader, ptHeader, type HeaderDevice, type HeaderPackage } from "@/domain/member-header";
+import { biometricHeader, liveEnrollment, ptHeader, type HeaderDevice, type HeaderPackage } from "@/domain/member-header";
 
 const device = (over: Partial<HeaderDevice> = {}): HeaderDevice => ({ deviceId: "d1", name: "Front door", ready: true, user: null, enrollment: null, ...over });
 const user = (access: NonNullable<HeaderDevice["user"]>["access"], needsEnroll = false, fingers = 1) => ({ access, needsEnroll, fingers });
@@ -81,5 +81,30 @@ describe("ptHeader", () => {
     expect(ptHeader([], true, 1)).toEqual({ kind: "sell" });
     expect(ptHeader(ended, false, 2)).toBeNull();
     expect(ptHeader(ended, true, 0)).toBeNull();
+  });
+});
+
+describe("liveEnrollment", () => {
+  const e = (commandId: string, state: "sending" | "waiting" | "done" | "not_finished" | "failed", base?: string | null) => ({ commandId, state, ...(base !== undefined ? { base } : {}) });
+
+  it("uses whichever exists", () => {
+    expect(liveEnrollment(undefined, null)).toBeNull();
+    expect(liveEnrollment(undefined, e("s", "waiting"))).toEqual(e("s", "waiting"));
+    expect(liveEnrollment(e("m", "sending", null), null)).toEqual(e("m", "sending", null));
+  });
+
+  it("keeps the live view of the same command, unless the page already knows it finished", () => {
+    expect(liveEnrollment(e("c", "waiting"), e("c", "sending"))).toEqual(e("c", "waiting"));
+    expect(liveEnrollment(e("c", "done"), e("c", "waiting"))).toEqual(e("c", "done"));
+    expect(liveEnrollment(e("c", "waiting"), e("c", "done"))).toEqual(e("c", "done"));
+  });
+
+  it("keeps a command started here over the page's older one, and takes a newer one from the page", () => {
+    // Started here while the page still showed command "old".
+    expect(liveEnrollment(e("new", "sending", "old"), e("old", "not_finished"))).toEqual(e("new", "sending", "old"));
+    // The page has since shown someone else's newer command.
+    expect(liveEnrollment(e("new", "done", "old"), e("other", "waiting"))).toEqual(e("other", "waiting"));
+    // A command watched from the page is replaced by the page's next one.
+    expect(liveEnrollment(e("c1", "done"), e("c2", "waiting"))).toEqual(e("c2", "waiting"));
   });
 });

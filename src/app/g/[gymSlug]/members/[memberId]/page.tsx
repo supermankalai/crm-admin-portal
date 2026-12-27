@@ -35,6 +35,7 @@ import { memberWhatsApp } from "@/server/services/whatsapp/history";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { SellPackageDialog } from "../../pt/package-forms";
 import { MemberPackagesList } from "../../pt/pt-shared";
+import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
 import { MemberActions } from "./member-actions";
 import { MemberAppCard } from "./member-app-card";
@@ -201,7 +202,10 @@ export default async function MemberProfilePage({
     </>
   );
 
+  const canEnroll = writable && hasPermission(ctx, "checkin.perform");
+
   return (
+    <EnrollmentWatch gymSlug={gymSlug} memberId={member.id} firstName={member.firstName} canPoll={canEnroll} devices={deviceAccess?.devices ?? []}>
     <div className="grid grid-cols-1 gap-6">
       <section aria-labelledby="member-name" className="rounded-[22px] border bg-card shadow-card">
         <header className="flex flex-wrap items-start gap-4 px-5 pt-5 sm:px-7 sm:pt-7">
@@ -356,7 +360,7 @@ export default async function MemberProfilePage({
                     access={deviceAccess}
                     timeZone={tz}
                     membershipText={status.text}
-                    canEnroll={writable && hasPermission(ctx, "checkin.perform")}
+                    canEnroll={canEnroll}
                     canEditDoor={writable && hasPermission(ctx, "members.edit")}
                   />
                 </Block>
@@ -683,5 +687,6 @@ export default async function MemberProfilePage({
         />
       )}
     </div>
+    </EnrollmentWatch>
   );
 }

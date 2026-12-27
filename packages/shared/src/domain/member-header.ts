@@ -72,3 +72,18 @@ export function ptHeader<P extends HeaderPackage>(packages: P[] | null, canSell:
   if (running.length) return { kind: "active", running };
   return canSell && onSale > 0 ? { kind: "sell" } : null;
 }
+
+const settlingState = (s: EnrollState) => s === "sending" || s === "waiting";
+
+/**
+ * The enroll to show for one device, from the page's last render (`server`) and what this page
+ * started or watched since (`mine`; `base` is the page's command when it was started here).
+ * Same command: the live view, unless the page already knows it finished. Different commands:
+ * one started here beats the page's older one; otherwise the page's is newer.
+ */
+export function liveEnrollment<E extends { commandId: string; state: EnrollState }>(mine: (E & { base?: string | null }) | undefined, server: E | null): E | null {
+  if (!mine) return server;
+  if (!server) return mine;
+  if (mine.commandId === server.commandId) return settlingState(mine.state) && !settlingState(server.state) ? server : mine;
+  return mine.base !== undefined && mine.base === server.commandId ? mine : server;
+}
