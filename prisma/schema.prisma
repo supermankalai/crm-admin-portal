@@ -743,6 +743,10 @@ model Member {
   /// Set when the client replied STOP or staff switched them off; a bulk opt-in never overrides it.
   whatsappOptOutAt     DateTime?        @db.Timestamptz(3)
   whatsappOptOutSource WaConsentSource?
+  /// Owner override of the door on biometric devices (docs/BIOMETRIC_ATTENDANCE.md).
+  doorAccess           MemberDoorAccess @default(AUTO)
+  doorAccessNote       String?
+  doorAccessSetAt      DateTime?        @db.Timestamptz(3)
   deletedAt            DateTime?        @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
@@ -1731,6 +1735,12 @@ enum DeviceCommandKind {
   QUERY_USERS
   REMOVE_USER
   RESTORE_USER
+  /// Staff started an enrollment: the user is written to the device first.
+  ADD_USER
+  /// Opens the device's enroll screen (ENROLL_FP); never resent.
+  ENROLL_FINGER
+  BLOCK_USER
+  UNBLOCK_USER
 }
 
 enum DeviceCommandStatus {
@@ -1749,6 +1759,20 @@ enum DeviceUserAccess {
   REMOVED
   /// Being added back after renewal; they enroll their finger or face again.
   RESTORING
+  /// Being moved to the device's blocked group.
+  BLOCKING
+  /// In the blocked group: kept out, fingerprint kept.
+  BLOCKED
+  /// Being moved back to the normal group.
+  UNBLOCKING
+}
+
+/// An owner's override of the door for one member, on every device.
+enum MemberDoorAccess {
+  /// Follows the membership.
+  AUTO
+  ALWAYS_ALLOW
+  BLOCKED
 }
 
 /// An eSSL terminal at one location. It identifies itself by serial number only.
@@ -1763,6 +1787,11 @@ model AccessDevice {
   /// Remove members from the device when their membership has expired.
   removeExpired     Boolean   @default(true)
   removeGraceDays   Int       @default(0)
+  /// Members kept out are moved to this device group (one with no time period), keeping their
+  /// fingerprint. Null: the device removes them instead (deletes their fingerprint).
+  blockGroup        Int?
+  /// The group members who may train are put back in (the device default is 1).
+  allowGroup        Int       @default(1)
   /// More removals were due than bulkRemovalLimit() allows: waiting for an owner to confirm.
   removalHeldAt     DateTime? @db.Timestamptz(3)
   removalHeldCount  Int?
@@ -1806,6 +1835,14 @@ model DeviceUser {
   /// The device refused our last command for this user; left alone for a day.
   syncFailedAt DateTime?        @db.Timestamptz(3)
   lastPunchAt  DateTime?        @db.Timestamptz(3)
+  /// Finger slots (0–9) the device holds for them: from FP lines (PIN and FID only) or our enrollments.
+  fingerIds    Int[]            @default([])
+  /// The device group they were last listed in.
+  grp          Int?
+  /// A device administrator (Pri ≠ 0): the app never changes them.
+  isAdmin      Boolean          @default(false)
+  /// When the device last listed them (user list or user change).
+  seenAt       DateTime?        @db.Timestamptz(3)
   createdAt    DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
 
@@ -1867,6 +1904,10 @@ model DeviceCommand {
   kind       DeviceCommandKind
   pin        String?
   name       String?
+  /// The group written by ADD/RESTORE/BLOCK/UNBLOCK, fixed when queued.
+  grp        Int?
+  /// The finger slot of an ENROLL_FINGER.
+  fid        Int?
   status     DeviceCommandStatus @default(QUEUED)
   attempts   Int                 @default(0)
   returnCode Int?
