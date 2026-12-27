@@ -96,7 +96,7 @@ export function GymProfileForm({
               .filter((c) => !currencyLocked || c.code === defaults.currency)
               .map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} — {c.label}
+                  {c.code}, {c.label}
                 </option>
               ))}
           </NativeSelect>

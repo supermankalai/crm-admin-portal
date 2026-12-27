@@ -4,9 +4,9 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
-import { LinkTabs } from "@/components/link-tabs";
+import { Panel } from "@/components/panel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Segmented } from "@/components/ui/segmented";
 import { CURRENCIES, formatTaxPercent, minutesToHHMM, timeZones } from "@/lib/validation/settings";
 import { planLimitsOf } from "@/server/plan/limits";
 import { biometricAvailable, listDevices } from "@/server/services/biometric/devices";
@@ -57,16 +57,11 @@ export default async function SettingsPage({ params, searchParams }: { params: P
           )
         }
       />
-      <LinkTabs label="Settings sections" active={tab} tabs={tabs.map((t) => ({ key: t.key, label: t.label, href: `${base}?tab=${t.key}` }))} />
-      <div className="mt-4 grid max-w-4xl gap-4">
+      <Segmented label="Settings sections" active={tab} items={tabs.map((t) => ({ key: t.key, label: t.label, href: `${base}?tab=${t.key}` }))} />
+      <div className="mt-5 grid max-w-4xl grid-cols-1 gap-4">
         {tab === "general" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Gym profile</CardTitle>
-              <CardDescription>Shown on invoices and to your staff. The time zone decides what &ldquo;today&rdquo; means for check-ins, classes and reports.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <GymProfileForm
+          <Panel title="Gym profile" description={<>Shown on invoices and to your staff. The time zone decides what &ldquo;today&rdquo; means for check-ins, classes and reports.</>} className="animate-rise-in">
+            <GymProfileForm
                 gymSlug={ctx.gym.slug}
                 readOnly={readOnly}
                 currencyLocked={settings.currencyLocked}
@@ -82,8 +77,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
                   taxRate: formatTaxPercent(settings.gym.taxRateBps),
                 }}
               />
-            </CardContent>
-          </Card>
+          </Panel>
         )}
 
         {tab === "hours" && (
@@ -95,15 +89,13 @@ export default async function SettingsPage({ params, searchParams }: { params: P
               {!readOnly && <LocationDialog gymSlug={ctx.gym.slug} atLimit={activeLocations >= plan.maxLocations} />}
             </div>
             {settings.locations.map((loc) => (
-              <Card key={loc.id}>
-                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <CardTitle>{loc.name}</CardTitle>
-                    <CardDescription>{loc.address ?? "No address"}</CardDescription>
-                  </div>
-                  {!readOnly && <LocationDialog gymSlug={ctx.gym.slug} location={{ id: loc.id, name: loc.name, address: loc.address ?? "" }} />}
-                </CardHeader>
-                <CardContent>
+              <Panel
+                key={loc.id}
+                title={loc.name}
+                description={loc.address ?? "No address"}
+                action={!readOnly && <LocationDialog gymSlug={ctx.gym.slug} location={{ id: loc.id, name: loc.name, address: loc.address ?? "" }} />}
+                className="animate-rise-in"
+              >
                   <OpeningHoursForm
                     gymSlug={ctx.gym.slug}
                     locationId={loc.id}
@@ -114,28 +106,19 @@ export default async function SettingsPage({ params, searchParams }: { params: P
                       return { dayOfWeek: d, isClosed: h?.isClosed ?? false, open: minutesToHHMM(h?.openMinute ?? 360), close: minutesToHHMM(h?.closeMinute ?? 1320) };
                     })}
                   />
-                </CardContent>
-              </Card>
+              </Panel>
             ))}
           </>
         )}
 
         {tab === "member-app" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Member app</CardTitle>
-              <CardDescription>
-                Rules for members booking classes in the app. {plan.features.memberApp ? "" : "Your plan doesn't include the member app yet."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <Panel title="Member app" description={`Rules for members booking classes in the app.${plan.features.memberApp ? "" : " Your plan doesn't include the member app yet."}`} className="animate-rise-in">
               <MemberAppSettingsForm
                 gymSlug={ctx.gym.slug}
                 readOnly={readOnly}
                 defaults={{ memberBookingDaysAhead: settings.gym.memberBookingDaysAhead, memberCancelHours: settings.gym.memberCancelHours }}
               />
-            </CardContent>
-          </Card>
+          </Panel>
         )}
 
         {tab === "online-payments" && (
@@ -146,24 +129,12 @@ export default async function SettingsPage({ params, searchParams }: { params: P
 
         {tab === "branding" && (
           <>
-            <Card>
-              <CardHeader>
-                <CardTitle>Logo</CardTitle>
-                <CardDescription>JPEG, PNG or WebP, up to 2 MB. Square images look best.</CardDescription>
-              </CardHeader>
-              <CardContent>
+            <Panel title="Logo" description="JPEG, PNG or WebP, up to 2 MB. Square images look best." className="animate-rise-in">
                 <LogoControl gymSlug={ctx.gym.slug} readOnly={readOnly} logoUrl={settings.gym.logoFileId ? `/api/g/${ctx.gym.slug}/files/${settings.gym.logoFileId}` : null} />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand colour</CardTitle>
-                <CardDescription>Used for your gym&apos;s mark in the sidebar and gym switcher.</CardDescription>
-              </CardHeader>
-              <CardContent>
+            </Panel>
+            <Panel title="Brand colour" description="Used for your gym's mark in the top bar and the gym switcher." className="animate-rise-in">
                 <BrandingForm gymSlug={ctx.gym.slug} readOnly={readOnly} brandColor={settings.gym.brandColor} />
-              </CardContent>
-            </Card>
+            </Panel>
           </>
         )}
       </div>

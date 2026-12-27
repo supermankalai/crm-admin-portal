@@ -116,11 +116,12 @@ export function OnlinePaySwitch({ gymSlug, enabled, problem, readOnly }: { gymSl
   const blocked = !enabled && !!problem;
   return (
     <div className="grid gap-1">
-      <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-sm font-medium">
+        <span className="relative inline-flex">
         <input
           type="checkbox"
           role="switch"
-          className="size-5"
+          className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           checked={enabled}
           disabled={readOnly || pending || blocked}
           aria-describedby={problem ? "online-pay-problem" : undefined}
@@ -133,6 +134,11 @@ export function OnlinePaySwitch({ gymSlug, enabled, problem, readOnly }: { gymSl
             })
           }
         />
+        <span
+          aria-hidden
+          className="h-6 w-11 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-good peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+        />
+        </span>
         Members can pay online
       </label>
       {problem && !enabled && (
