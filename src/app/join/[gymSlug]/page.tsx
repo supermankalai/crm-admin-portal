@@ -24,21 +24,21 @@ export default async function JoinPage({ params, searchParams }: Props) {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-6 px-4 py-8">
       <header className="flex items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg font-bold text-white" style={{ backgroundColor: color ?? "#2563eb" }} aria-hidden>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-lg font-bold text-white" style={{ backgroundColor: color ?? "var(--brand)" }} aria-hidden>
           {gym.name.slice(0, 1).toUpperCase()}
         </span>
         <p className="text-lg font-semibold">{gym.name}</p>
       </header>
       {gym.open ? (
         <>
-          <div>
+          <div className="animate-rise-in">
             <h1 className="type-title">Book your free trial</h1>
             <p className="mt-1 text-muted-foreground">Leave your details and we&apos;ll message you to fix a time.</p>
           </div>
           <JoinForm slug={gymSlug} src={one(q.src).slice(0, 40)} campaign={one(q.c).slice(0, 120)} color={color} />
         </>
       ) : (
-        <div className="rounded-xl border bg-card p-6">
+        <div className="rounded-[22px] border bg-card p-6 shadow-card">
           <h1 className="type-title">Online sign-up isn&apos;t open right now.</h1>
           <p className="mt-2 text-muted-foreground">Please call or visit the gym.</p>
         </div>

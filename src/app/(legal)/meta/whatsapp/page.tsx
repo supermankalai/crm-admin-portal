@@ -25,7 +25,7 @@ export default async function ConnectWhatsAppPage({ searchParams }: { searchPara
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-10">
-      <p className="text-sm font-semibold text-primary">GymPilot · {ctx.gym.name}</p>
+      <p className="text-sm font-semibold">GymPilot for {ctx.gym.name}</p>
       <h1 className="mt-2 text-2xl font-bold">Connect your WhatsApp Business number</h1>
       {cfg ? (
         <ConnectClient gymSlug={slug} appId={cfg.appId} configId={cfg.configId} graphVersion={cfg.graphVersion} nonce={nonce} />

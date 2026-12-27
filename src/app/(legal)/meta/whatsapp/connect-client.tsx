@@ -144,7 +144,7 @@ export function ConnectClient({ gymSlug, appId, configId, graphVersion, nonce }:
         <li>Add the gym&apos;s phone number and enter the code WhatsApp sends to it.</li>
         <li>Meta bills your business directly for messages. Add a payment method in WhatsApp Manager afterwards.</li>
       </ul>
-      {error && <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>}
+      {error && <p className="rounded-[14px] border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm">{error}</p>}
       <Button onClick={connect} disabled={!ready || busy}>
         {busy ? <Loader2 className="animate-spin" aria-hidden /> : <MessageCircle aria-hidden />} {busy ? "Connecting…" : "Connect WhatsApp"}
       </Button>

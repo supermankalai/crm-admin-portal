@@ -50,8 +50,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
             <h1 className="type-title">{page.planName}</h1>
             <p className="text-muted-foreground">Starts {page.startDay}</p>
           </header>
-          <p className="text-4xl font-bold tabular-nums">{formatMoney(page.amountMinor, page.currency)}</p>
-          {page.testMode && <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">Test mode: no real money is taken</p>}
+          <p className="type-fig text-[3rem] tabular-nums">{formatMoney(page.amountMinor, page.currency)}</p>
+          {page.testMode && <p className="rounded-[14px] border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-sm text-warn-text">Test mode: no real money is taken</p>}
           <Checkout
             purchaseId={page.purchaseId}
             link={{ g: qs.get("g") ?? "", m: qs.get("m") ?? "", e: qs.get("e") ?? "", s: qs.get("s") ?? "" }}

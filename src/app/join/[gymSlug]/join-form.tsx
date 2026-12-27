@@ -27,7 +27,7 @@ export function JoinForm({ slug, src, campaign, color }: { slug: string; src: st
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border bg-card p-8 text-center" role="status">
+      <div className="flex animate-rise-in flex-col items-center gap-3 rounded-[22px] border bg-card p-8 text-center shadow-card" role="status">
         <CheckCircle2 className="size-10 text-green-600" aria-hidden />
         <p className="text-lg font-semibold">Thanks! We&apos;ll message you soon.</p>
       </div>

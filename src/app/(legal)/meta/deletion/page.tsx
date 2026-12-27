@@ -17,11 +17,11 @@ export default async function MetaDeletionPage({ searchParams }: { searchParams:
     <LegalPage title="Facebook data deletion">
       {code &&
         (at ? (
-          <p className="rounded-lg border bg-muted/40 px-3 py-2">
+          <p className="rounded-[14px] border bg-muted/40 px-3.5 py-2.5">
             Request <strong className="font-mono">{code}</strong> received on {formatDate(at, "Asia/Kolkata", "long")}. It is complete: there was nothing to delete.
           </p>
         ) : (
-          <p className="rounded-lg border bg-muted/40 px-3 py-2">We couldn&apos;t find a request with the code {code}.</p>
+          <p className="rounded-[14px] border bg-muted/40 px-3.5 py-2.5">We couldn&apos;t find a request with the code {code}.</p>
         ))}
       <p>
         {LEGAL.productName} doesn&apos;t keep your Facebook profile data. When a gym connects its Facebook Page, we receive only the answers people type into that
