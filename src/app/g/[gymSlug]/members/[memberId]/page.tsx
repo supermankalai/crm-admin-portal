@@ -20,7 +20,7 @@ import { monthName, whenFrom } from "@/domain/desk";
 import { memberRowStatus, usualVisitTime, visitCalendar, type RowTone } from "@/domain/member-list";
 import { formatMemberNumber } from "@/domain/member-search";
 import { daysRemaining, type MembershipState } from "@/domain/membership";
-import { formatMoneyFigure } from "@/domain/money";
+import { formatMoney, formatMoneyFigure } from "@/domain/money";
 import { ROLE_LABELS } from "@/domain/permissions";
 import { ALL_PAYMENT_METHOD_LABELS } from "@/lib/validation/payments";
 import { NotFoundError } from "@/server/errors";
@@ -408,7 +408,7 @@ export default async function MemberProfilePage({
                         <TableCell>
                           <StatusDot tone={s.tone}>{s.text}</StatusDot>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{money(m.priceMinor)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatMoney(m.priceMinor, currency)}</TableCell>
                         <TableCell className="text-xs">
                           {m.freeze.allowed ? `${m.freeze.usedDays} of ${m.freeze.maxDays} days used` : "Not allowed"}
                           {m.freezes.map((f) => (
@@ -485,8 +485,8 @@ export default async function MemberProfilePage({
                             {p.reference && <span className="block text-muted-foreground">{p.reference}</span>}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
-                            {formatMoneyFigure(p.amountMinor, p.currency)}
-                            {p.refundedMinor > 0 && <span className="block text-xs text-muted-foreground">{formatMoneyFigure(p.refundedMinor, p.currency)} refunded</span>}
+                            {formatMoney(p.amountMinor, p.currency)}
+                            {p.refundedMinor > 0 && <span className="block text-xs text-muted-foreground">{formatMoney(p.refundedMinor, p.currency)} refunded</span>}
                           </TableCell>
                           <TableCell>
                             <StatusDot tone={s.tone}>{s.text}</StatusDot>
