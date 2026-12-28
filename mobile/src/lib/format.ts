@@ -34,3 +34,8 @@ export function localDay(iso: string, timeZone: string) {
 export function wholeMoney(minor: number, currency: string) {
   return formatMoney(minor, currency).replace(/\.00$/, "");
 }
+
+/** How soon something ends, for chips: "Today", "Tomorrow", "In 3 days". */
+export function endsIn(days: number) {
+  return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+}

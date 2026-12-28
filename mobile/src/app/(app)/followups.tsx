@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { CALL_OUTCOME_LABELS, nextStepText, type FollowUpDay, type FollowUpScope, type NextStep } from "@fitcrm/shared/domain/follow-ups";
+import { BandChoice } from "@/components/band-header";
 import { LeadCard } from "@/components/follow-ups/lead-card";
 import { Notice } from "@/components/follow-ups/notice";
 import { OutcomeSheet } from "@/components/follow-ups/outcome-sheet";
 import { Screen } from "@/components/screen";
-import { Card, ChipGroup, EmptyState, FormError, Skeleton } from "@/components/ui";
+import { Card, EmptyState, FormError, LIFT, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useCallReturn, useFollowUps, type CallLead, type DoneLead } from "@/lib/follow-up-queries";
+import { TOPICS } from "@/lib/palette";
 
 const SCOPES = [
   { value: "mine", label: "Mine" },
@@ -39,35 +41,42 @@ export default function FollowUpsTab() {
     if (lead) setSheet((open) => open ?? { lead, from: "call" });
   });
 
+  const shownScope = scope ?? data?.scope;
+  const scopeChoice = data ? (
+    <BandChoice<FollowUpScope>
+      label="Whose leads"
+      variant="segments"
+      options={SCOPES}
+      value={scope ?? data.scope}
+      onChange={(v) => {
+        setScope(v);
+        setDay((d) => d ?? data.day);
+      }}
+    />
+  ) : undefined;
+  const dayChoice = data ? (
+    <BandChoice<FollowUpDay>
+      label="Which day"
+      options={[
+        { value: "overdue", label: `Overdue ${data.counts.overdue}` },
+        { value: "today", label: `Today ${data.counts.today}` },
+        { value: "tomorrow", label: `Tomorrow ${data.counts.tomorrow}` },
+      ]}
+      value={day ?? data.day}
+      onChange={(v) => {
+        setDay(v);
+        setScope((s) => s ?? data.scope);
+      }}
+    />
+  ) : undefined;
+
   const content = () => {
-    if (q.isPending) return [0, 1, 2].map((i) => <Skeleton key={i} className="h-44 w-full" />);
+    if (q.isPending) return [0, 1, 2].map((i) => <Skeleton key={i} className="h-44 w-full rounded-[18px]" />);
     if (!data) return <FormError message={errorMessage(q.error)} />;
     const now = new Date(q.dataUpdatedAt);
-    const { counts, progress } = data;
-    const shownScope = scope ?? data.scope;
-    const dayOptions = [
-      { value: "overdue", label: `Overdue ${counts.overdue}` },
-      { value: "today", label: `Today ${counts.today}` },
-      { value: "tomorrow", label: `Tomorrow ${counts.tomorrow}` },
-    ] as const;
+    const { progress } = data;
     return (
       <>
-        <ChipGroup<FollowUpScope>
-          options={SCOPES}
-          value={shownScope}
-          onChange={(v) => {
-            setScope(v);
-            setDay((d) => d ?? data.day);
-          }}
-        />
-        <ChipGroup<FollowUpDay>
-          options={dayOptions}
-          value={day ?? data.day}
-          onChange={(v) => {
-            setDay(v);
-            setScope((s) => s ?? data.scope);
-          }}
-        />
         {progress.total > 0 ? <Progress done={progress.done} total={progress.total} /> : null}
         {data.leads.length === 0 ? (
           <EmptyState icon="call-outline" title="Nobody to call" description={data.day === "today" && progress.done > 0 ? "All done for today." : EMPTY_TEXT[data.day]} />
@@ -81,7 +90,7 @@ export default function FollowUpsTab() {
 
   return (
     <View className="flex-1">
-      <Screen title="Follow-ups" onRefresh={() => q.refetch()}>
+      <Screen title="Follow-ups" onRefresh={() => q.refetch()} overlap right={scopeChoice} hero={dayChoice}>
         {content()}
       </Screen>
       {sheet ? (
@@ -100,13 +109,13 @@ export default function FollowUpsTab() {
 
 function Progress({ done, total }: { done: number; total: number }) {
   return (
-    <View className="gap-1.5">
-      <View className="flex-row justify-between">
-        <Text className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{`${done} of ${total} done today`}</Text>
-        <Text className="text-sm text-zinc-600 dark:text-zinc-400">{`${total - done} left`}</Text>
+    <View style={LIFT} className="gap-2 rounded-[18px] bg-white px-4 py-3.5">
+      <View className="flex-row items-baseline justify-between">
+        <Text className="text-[15px] font-bold text-zinc-900">{`${done} of ${total} done today`}</Text>
+        <Text style={{ color: "#5B21B6" }} className="text-[13px] font-medium">{`${total - done} left`}</Text>
       </View>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-        <View className="h-full rounded-full bg-green-700" style={{ width: `${Math.round((done / total) * 100)}%` }} />
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ backgroundColor: TOPICS.followUps.tint }} className="h-2 overflow-hidden rounded-full">
+        <View className="h-full rounded-full" style={{ width: `${Math.round((done / total) * 100)}%`, backgroundColor: TOPICS.followUps.solid }} />
       </View>
     </View>
   );
@@ -117,14 +126,14 @@ const nextStepOf = (n: DoneLead["next"]): NextStep | null => (n?.kind === "follo
 function DoneToday({ rows, now, tz }: { rows: DoneLead[]; now: Date; tz: string }) {
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-bold text-zinc-600 dark:text-zinc-400">
+      <Text accessibilityRole="header" className="text-[17px] font-bold text-zinc-900">
         Done today
       </Text>
       <Card className="gap-2 p-3.5">
         {rows.map((d) => {
           const next = nextStepText(nextStepOf(d.next), now, tz);
           return (
-            <Text key={d.id} className="text-sm text-zinc-700 dark:text-zinc-300">
+            <Text key={d.id} className="text-sm text-zinc-700">
               {[d.name, CALL_OUTCOME_LABELS[d.outcome], next].filter(Boolean).join(" · ")}
             </Text>
           );

@@ -136,27 +136,6 @@ describe("follow-ups screen", () => {
     expect(screen.queryByText("How did the call go?")).toBeNull();
   });
 
-  it("Call on the dashboard card opens the sheet on return even when the list shows another day", async () => {
-    // The card's next lead is overdue; the list opens on Today, which doesn't have them.
-    routes["GET /staff/dashboard"] = { today: "2026-12-27", checkInsToday: 0, activeMembers: 0, newThisMonth: 0, currency: "INR", revenue: null, expiring: [], overdue: null, todaysClasses: [], followUps: { scope: "mine", toCall: 3, overdue: 1, done: 1, total: 4, next: { id: "l9", name: "Ravi Overdue", firstName: "Ravi", stage: "CONTACTED", dated: true, phone: "+919811122233", dueAt: "2026-12-26T04:30:00.000Z" } } };
-    routes["POST /staff/leads/l9/outcome"] = { outcome: "BUSY", nextFollowUpAt: "2026-12-27T07:30:00.000Z", trialStartDate: null, lost: false };
-    await show(
-      <>
-        <DashboardTab />
-        <FollowUpsScreen />
-      </>
-    );
-    await screen.findByText("Arun Kumar");
-    await fireEvent.press(await screen.findByLabelText("Call Ravi Overdue"));
-    expect(openURL).toHaveBeenCalledWith("tel:+919811122233");
-    await act(async () => appStateListener("active"));
-    expect(await screen.findByText("How did the call go?")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Busy, call back"));
-    await fireEvent.press(screen.getByText("Save"));
-    await waitFor(() => expect(calls.find((c) => c.path === "/staff/leads/l9/outcome")?.body).toMatchObject({ outcome: "BUSY", fromCall: true }));
-    expect(await screen.findByText(/^Saved\. Next call with Ravi:/)).toBeTruthy();
-  });
-
   it("coming back without a pending call opens nothing", async () => {
     await show(<FollowUpsScreen />);
     await screen.findByText("Arun Kumar");
@@ -232,7 +211,7 @@ describe("follow-ups card on the dashboard", () => {
     routes = {};
     failures = {};
     __resetSessionForTests();
-    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Owner" }, gym: { ...deskGym, role: "OWNER", permissions: ["leads.manage", "reports.view"] } });
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Arun Owner" }, gym: { ...deskGym, role: "OWNER", permissions: ["leads.manage", "reports.view"] } });
     mockApi();
     openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
   });
@@ -242,45 +221,102 @@ describe("follow-ups card on the dashboard", () => {
     takeReturnedCall();
   });
 
-  it("the dashboard shows the follow-ups card and opens the list", async () => {
+  it("shows counts only, and the whole card opens the list", async () => {
     routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: SUMMARY };
     await show(<DashboardTab />);
     expect(await screen.findByText("4 to call")).toBeTruthy();
+    expect(screen.getByText("Follow-ups today")).toBeTruthy();
     expect(screen.getByText("1 overdue")).toBeTruthy();
     expect(screen.getByText("2 of 6 done")).toBeTruthy();
-    expect(screen.getByText("Arun Kumar")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Open follow-ups"));
+    // No lead names or Call buttons on the dashboard: calling happens in Follow-ups.
+    expect(screen.queryByText("Arun Kumar")).toBeNull();
+    expect(screen.queryByLabelText("Call Arun Kumar")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Follow-ups today: 4 to call, 1 overdue, 2 of 6 done. Open follow-ups" }));
     expect(mockPush).toHaveBeenCalledWith("/followups");
+    expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("Call on the card dials the next lead and opens the list, where the sheet will ask", async () => {
-    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: SUMMARY };
+  it("the front desk's card is about their own follow-ups", async () => {
+    __setSessionForTests({ gym: deskGym });
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: null, overdue: null, followUps: { ...SUMMARY, scope: "mine" } };
     await show(<DashboardTab />);
-    await fireEvent.press(await screen.findByLabelText("Call Arun Kumar"));
-    expect(mockPush).toHaveBeenCalledWith("/followups");
-    expect(openURL).toHaveBeenCalledWith("tel:+919876543210");
-    expect(takeReturnedCall()).toBe("l1");
+    expect(await screen.findByText("My follow-ups today")).toBeTruthy();
   });
 
-  it("says nobody to call when the day is clear", async () => {
+  it("says nobody to call when the day is clear, and still opens the list", async () => {
     routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: { ...SUMMARY, toCall: 0, overdue: 0, done: 0, total: 0, next: null } };
     await show(<DashboardTab />);
     expect(await screen.findByText("Nobody to call today")).toBeTruthy();
     expect(screen.queryByText("0 overdue")).toBeNull();
-    expect(screen.getByText("Open follow-ups")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Follow-ups today: nobody to call. Open follow-ups" }));
+    expect(mockPush).toHaveBeenCalledWith("/followups");
   });
 
   it("no card when the server sends no follow-ups", async () => {
     routes["GET /staff/dashboard"] = DASHBOARD; // older server: no followUps key
     await show(<DashboardTab />);
     expect(await screen.findByText("Check-ins today")).toBeTruthy();
-    expect(screen.queryByText("Open follow-ups")).toBeNull();
+    expect(screen.queryByText("Follow-ups today")).toBeNull();
   });
 
   it("no card when follow-ups are not available (null)", async () => {
     routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: null };
     await show(<DashboardTab />);
     expect(await screen.findByText("Check-ins today")).toBeTruthy();
-    expect(screen.queryByText("Open follow-ups")).toBeNull();
+    expect(screen.queryByText("Follow-ups today")).toBeNull();
+  });
+});
+
+describe("dashboard", () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ["nextTick", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "queueMicrotask", "hrtime", "performance", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback"] });
+    mockPush.mockClear();
+    calls = [];
+    routes = {};
+    failures = {};
+    __resetSessionForTests();
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Arun Owner" }, gym: { ...deskGym, role: "OWNER", permissions: ["leads.manage", "reports.view"] } });
+    mockApi();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("greets the owner and leads with money collected; dues open Alerts", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 1240000, monthMinor: 32450000 }, overdue: { count: 6, totalMinor: 1800000 } };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Collected today")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Good morning, Arun" })).toBeTruthy();
+    expect(screen.getByText("₹12,400")).toBeTruthy();
+    expect(screen.getByText("This month ₹3,24,500")).toBeTruthy();
+    expect(screen.getByText("Check-ins today")).toBeTruthy();
+    expect(screen.getByText("+6 this month")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "6 Dues pending, ₹18,000 due" }));
+    expect(mockPush).toHaveBeenCalledWith("/alerts");
+  });
+
+  it("the front desk leads with check-ins and sees no money", async () => {
+    __setSessionForTests({ user: { id: "u", name: "Nisha" }, gym: deskGym });
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: null, overdue: null };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Check-ins today")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Good morning, Nisha" })).toBeTruthy();
+    expect(screen.getByText("140 active members")).toBeTruthy();
+    expect(screen.getByText("New this month")).toBeTruthy();
+    expect(screen.queryByText("Collected today")).toBeNull();
+    expect(screen.queryByText("Dues pending")).toBeNull();
+    // No Alerts tab for the front desk: the tile is just a number.
+    expect(screen.getByText("Expiring in 7 days")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "0 Expiring in 7 days" })).toBeNull();
+  });
+
+  it("lists who is expiring soon with how many days are left", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, expiring: [{ memberId: "m1", name: "Meena Sundar", plan: "Quarterly", endDate: "2026-12-29" }] };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Meena Sundar")).toBeTruthy();
+    expect(screen.getByText("In 2 days")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Meena Sundar, Quarterly, ends in 2 days" }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/members/[memberId]", params: { memberId: "m1" } });
   });
 });

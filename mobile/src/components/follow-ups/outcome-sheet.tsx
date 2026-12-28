@@ -15,12 +15,16 @@ import {
   type CallOutcome,
   type NextChoice,
 } from "@fitcrm/shared/domain/follow-ups";
+import { StatusChip } from "@/components/status-chip";
 import { Button, ChipGroup, FormError, TextField } from "@/components/ui";
+import type { Tone } from "@/lib/palette";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useRecordOutcome, type CallLead } from "@/lib/follow-up-queries";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Outcome chips are coloured by what they mean. */
+const OUTCOME_TONE: Record<CallOutcome, Tone> = { TALKED: "green", NO_ANSWER: "zinc", BUSY: "amber", TRIAL: "sky", NOT_INTERESTED: "red" };
 const FOLLOW_UP_OUTCOMES: readonly CallOutcome[] = ["TALKED", "NO_ANSWER", "BUSY"];
 /** A trial is for a day, from tomorrow: one booked for today would be due again at once (its reminder is 10:00 that day). */
 const TRIAL_CHOICES: readonly NextChoice[] = ["TOMORROW", "IN_3_DAYS", "NEXT_WEEK", "PICK"];
@@ -86,16 +90,20 @@ export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: CallLead;
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
-        <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-black/40" />
-        <View className="max-h-[90%] rounded-t-3xl bg-white dark:bg-zinc-900">
-          <ScrollView contentContainerClassName="gap-4 p-5 pb-10" keyboardShouldPersistTaps="handled">
+        <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-zinc-900/55" />
+        <View className="max-h-[90%] rounded-t-[28px] bg-white">
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="mt-2.5 h-1 w-10 self-center rounded-full bg-zinc-300" />
+          <ScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-3" keyboardShouldPersistTaps="handled">
             <View className="gap-1">
-              <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+              <Text accessibilityRole="header" className="text-[21px] font-bold text-zinc-900">
                 {from === "call" ? "How did the call go?" : "What happened?"}
               </Text>
-              <Text className="text-base text-zinc-600 dark:text-zinc-400">{lead.name}</Text>
+              <View className="flex-row items-center gap-1.5">
+                <Text className="text-[15px] text-zinc-700">{lead.name}</Text>
+                {lead.stage === "NEW" ? <StatusChip label="New" tone="violet" /> : null}
+              </View>
             </View>
-            <ChipGroup<CallOutcome | undefined> label="Outcome" options={outcomesFor(lead.stage).map((o) => ({ value: o, label: CALL_OUTCOME_LABELS[o] }))} value={outcome} onChange={(o) => o && pickOutcome(o)} />
+            <ChipGroup<CallOutcome | undefined> label="Outcome" options={outcomesFor(lead.stage).map((o) => ({ value: o, label: CALL_OUTCOME_LABELS[o], tone: OUTCOME_TONE[o] }))} value={outcome} onChange={(o) => o && pickOutcome(o)} />
             {needsFollowUp || trial ? (
               <>
                 <ChipGroup<NextChoice> label={trial ? "Trial day" : "Next follow-up"} options={choices.map((c) => ({ value: c, label: NEXT_CHOICE_LABELS[c] }))} value={choice} onChange={choose} />
@@ -111,10 +119,14 @@ export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: CallLead;
                     </View>
                   ) : null}
                 </View>
-                {summary ? <Text className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{summary}</Text> : null}
+                {summary ? (
+                  <View className="min-h-12 justify-center rounded-xl bg-violet-100 px-3 py-2">
+                    <Text className="text-sm font-medium text-violet-900">{summary}</Text>
+                  </View>
+                ) : null}
               </>
             ) : null}
-            {outcome === "NOT_INTERESTED" ? <Text className="text-base text-zinc-700 dark:text-zinc-300">The lead moves to Lost. You can reopen it on the web.</Text> : null}
+            {outcome === "NOT_INTERESTED" ? <Text className="text-base text-zinc-700">The lead moves to Lost. You can reopen it on the web.</Text> : null}
             <TextField label="Note (optional)" value={note} onChangeText={setNote} placeholder="What they said" multiline maxLength={500} />
             <FormError message={problem ?? (save.error ? errorMessage(save.error) : null)} />
             <Button label="Save" disabled={!outcome} loading={save.isPending} onPress={() => void submit()} />

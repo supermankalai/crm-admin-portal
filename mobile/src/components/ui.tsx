@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Pressable, Switch, Text, TextInput, View, type SwitchProps, type TextInputProps } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBrand } from "@/hooks/use-brand";
-import { TOPICS, withAlpha, type Topic } from "@/lib/palette";
+import { TONES, TOPICS, withAlpha, type Tone, type Topic } from "@/lib/palette";
 
 /**
  * Small, accessible building blocks. Touch targets are at least 48pt, every control has a
@@ -12,20 +12,25 @@ import { TOPICS, withAlpha, type Topic } from "@/lib/palette";
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "soft" | "ghost" | "danger";
   loading?: boolean;
   disabled?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
   accessibilityHint?: string;
   testID?: string;
+  /** What a screen reader says, when the visible label is short ("Mark ready" → "Mark ready: order #1001"). */
+  a11yLabel?: string;
+  /** A smaller button for inside cards. */
+  compact?: boolean;
 };
 
-export function Button({ label, onPress, variant = "primary", loading, disabled, icon, accessibilityHint, testID }: ButtonProps) {
+export function Button({ label, onPress, variant = "primary", loading, disabled, icon, accessibilityHint, testID, a11yLabel, compact = false }: ButtonProps) {
   const { brand, onBrand } = useBrand();
   const isDisabled = disabled || loading;
   const styles = {
     primary: { container: "", text: "", bg: brand, fg: onBrand },
     secondary: { container: "border border-zinc-200 bg-white", text: "text-zinc-900", bg: undefined, fg: undefined },
+    soft: { container: "bg-zinc-100", text: "text-zinc-900", bg: undefined, fg: undefined },
     ghost: { container: "bg-transparent", text: "text-zinc-700", bg: undefined, fg: undefined },
     danger: { container: "bg-red-100", text: "text-red-700", bg: undefined, fg: undefined },
   }[variant];
@@ -33,16 +38,16 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
       onPress={onPress}
-      className={`min-h-[50px] flex-row items-center justify-center gap-2 rounded-[14px] px-4 ${styles.container} ${isDisabled ? "opacity-50" : "active:opacity-80"}`}
+      className={`flex-row items-center justify-center gap-2 ${compact ? "min-h-11 rounded-xl px-3.5" : "min-h-[50px] rounded-[14px] px-4"} ${styles.container} ${isDisabled ? "opacity-50" : "active:opacity-80"}`}
       style={styles.bg ? { backgroundColor: styles.bg } : undefined}
     >
       {loading ? <ActivityIndicator color={styles.fg ?? undefined} /> : icon ? <Ionicons name={icon} size={20} color={styles.fg ?? (variant === "danger" ? "#b91c1c" : "#52525b")} /> : null}
-      <Text className={`text-base font-semibold ${styles.text}`} style={styles.fg ? { color: styles.fg } : undefined}>
+      <Text className={`${compact ? "text-sm" : "text-base"} font-bold ${styles.text}`} style={styles.fg ? { color: styles.fg } : undefined}>
         {label}
       </Text>
     </Pressable>
@@ -72,9 +77,9 @@ export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ 
           </Pressable>
         )}
       </View>
-      {hint && !error ? <Text className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</Text> : null}
+      {hint && !error ? <Text className="text-xs text-zinc-500">{hint}</Text> : null}
       {error ? (
-        <Text accessibilityRole="alert" className="text-sm text-red-600 dark:text-red-400">
+        <Text accessibilityRole="alert" className="text-sm text-red-600">
           {error}
         </Text>
       ) : null}
@@ -85,23 +90,23 @@ export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ 
 export function FormError({ message }: { message: string | null | undefined }) {
   if (!message) return null;
   return (
-    <View accessibilityRole="alert" className="rounded-xl bg-red-50 p-3 dark:bg-red-950">
-      <Text className="text-sm text-red-700 dark:text-red-300">{message}</Text>
+    <View accessibilityRole="alert" className="rounded-xl bg-red-50 p-3">
+      <Text className="text-sm text-red-700">{message}</Text>
     </View>
   );
 }
 
 export function Banner({ tone, icon, children }: { tone: "info" | "warning" | "danger"; icon: keyof typeof Ionicons.glyphMap; children: ReactNode }) {
   const style = {
-    info: "bg-sky-50 dark:bg-sky-950 border-sky-200 dark:border-sky-800",
-    warning: "bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800",
-    danger: "bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800",
+    info: "bg-sky-50 border-sky-200",
+    warning: "bg-amber-50 border-amber-200",
+    danger: "bg-red-50 border-red-200",
   }[tone];
   const color = { info: "#0369a1", warning: "#b45309", danger: "#b91c1c" }[tone];
   return (
     <View accessibilityRole="alert" className={`flex-row items-start gap-2 border-b px-4 py-2.5 ${style}`}>
       <Ionicons name={icon} size={18} color={color} />
-      <Text className="flex-1 text-sm text-zinc-800 dark:text-zinc-100">{children}</Text>
+      <Text className="flex-1 text-sm text-zinc-800">{children}</Text>
     </View>
   );
 }
@@ -113,10 +118,10 @@ export function EmptyState({ icon, title, description, action }: { icon: keyof t
       <View style={{ backgroundColor: withAlpha(brand, 0.12) }} className="rounded-full p-5">
         <Ionicons name={icon} size={30} color={brand} />
       </View>
-      <Text accessibilityRole="header" className="text-center text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+      <Text accessibilityRole="header" className="text-center text-lg font-semibold text-zinc-900">
         {title}
       </Text>
-      {description ? <Text className="text-center text-base text-zinc-600 dark:text-zinc-400">{description}</Text> : null}
+      {description ? <Text className="text-center text-base text-zinc-600">{description}</Text> : null}
       {action}
     </View>
   );
@@ -135,7 +140,7 @@ export function Skeleton({ className = "h-5 w-full" }: { className?: string }) {
     loop.start();
     return () => loop.stop();
   }, [opacity]);
-  return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-zinc-200 dark:bg-zinc-800 ${className}`} />;
+  return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-zinc-200 ${className}`} />;
 }
 
 /** Lifted cards cast a soft shadow: the first card over the band, sheets. */
@@ -174,8 +179,11 @@ export function ListRow({ title, subtitle, icon, topic = "neutral", onPress, rig
   );
 }
 
-/** A single-choice row of chips (filters, payment method, location). */
-export function ChipGroup<T extends string | undefined>({ label, options, value, onChange }: { label?: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+/**
+ * A single-choice row of chips (filters, payment method, location). The chosen chip is in the gym
+ * colour; an option with a tone (an outcome, a status) shows that tone instead.
+ */
+export function ChipGroup<T extends string | undefined>({ label, options, value, onChange }: { label?: string; options: readonly { value: T; label: string; tone?: Tone }[]; value: T; onChange: (v: T) => void }) {
   const { brand, onBrand } = useBrand();
   return (
     <View className="gap-1.5">
@@ -183,6 +191,8 @@ export function ChipGroup<T extends string | undefined>({ label, options, value,
       <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row flex-wrap gap-2">
         {options.map((o) => {
           const on = o.value === value;
+          const tone = o.tone ? TONES[o.tone] : null;
+          const colours = tone ? (on ? { bg: tone.solid, fg: "#ffffff" } : { bg: tone.bg, fg: tone.fg }) : on ? { bg: brand, fg: onBrand } : null;
           return (
             <Pressable
               key={o.label}
@@ -190,10 +200,10 @@ export function ChipGroup<T extends string | undefined>({ label, options, value,
               accessibilityLabel={o.label}
               accessibilityState={{ selected: on, checked: on }}
               onPress={() => onChange(o.value)}
-              className={`min-h-11 justify-center rounded-full border px-4 ${on ? "" : "border-zinc-200 bg-white"}`}
-              style={on ? { backgroundColor: brand, borderColor: brand } : undefined}
+              className={`min-h-11 justify-center rounded-full border px-4 ${colours ? "" : "border-zinc-200 bg-white"}`}
+              style={colours ? { backgroundColor: colours.bg, borderColor: colours.bg } : undefined}
             >
-              <Text className={on ? "font-semibold" : "font-medium text-zinc-800"} style={on ? { color: onBrand } : undefined}>
+              <Text className={on ? "font-bold" : "font-medium text-zinc-800"} style={colours ? { color: colours.fg } : undefined}>
                 {o.label}
               </Text>
             </Pressable>

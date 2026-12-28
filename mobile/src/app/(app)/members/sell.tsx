@@ -7,11 +7,13 @@ import type { z } from "zod";
 import { priceMembershipSale, renewalStartDate } from "@fitcrm/shared/domain/billing";
 import { isDateString } from "@fitcrm/shared/domain/dates";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, sellMembershipSchema } from "@fitcrm/shared/validation/payments";
-import { Button, Card, ChipGroup, EmptyState, FormError, Skeleton, TextField } from "@/components/ui";
+import { BandTail, BandText } from "@/components/band-header";
+import { ChoiceCards, FormCard } from "@/components/blocks";
+import { Button, ChipGroup, EmptyState, FormError, Skeleton, TextField } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage, fieldErrorsOf } from "@/lib/errors";
-import { date, localDay, money } from "@/lib/format";
+import { date, localDay, money, wholeMoney } from "@/lib/format";
 import { useSellMembership, useStaffMember, useStaffPlans, type StaffMemberProfile } from "@/lib/staff-queries";
 
 type Values = z.input<typeof sellMembershipSchema>;
@@ -33,9 +35,12 @@ export default function SellMembership() {
   // current membership ends (a renewal never overlaps).
   if (plans.isPending || member.isPending) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-50 p-4 dark:bg-zinc-950">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-40 w-full" />
+      <View className="flex-1 bg-zinc-100">
+        <BandTail />
+        <View className="gap-3 p-4">
+          <Skeleton className="h-56 w-full rounded-[18px]" />
+          <Skeleton className="h-24 w-full rounded-[18px]" />
+        </View>
       </View>
     );
   }
@@ -72,63 +77,76 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
 
   if (done) {
     return (
-      <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4">
-        <View accessibilityRole="alert" className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950">
-          <Text className="text-base text-emerald-900 dark:text-emerald-200">{done}</Text>
+      <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="gap-4 pb-10">
+        <BandTail />
+        <View accessibilityRole="alert" className="mx-4 flex-row gap-3 rounded-[18px] bg-green-100 p-4">
+          <Text className="flex-1 text-base text-green-900">{done}</Text>
         </View>
-        <Button label="Back to member" onPress={() => router.dismissTo({ pathname: "/members/[memberId]", params: { memberId } })} />
+        <View className="px-4">
+          <Button label="Back to member" onPress={() => router.dismissTo({ pathname: "/members/[memberId]", params: { memberId } })} />
+        </View>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10" keyboardShouldPersistTaps="handled">
-      <Text className="text-base text-zinc-600 dark:text-zinc-400">For {profile.member.name}</Text>
-      <Controller
-        control={form.control}
-        name="planId"
-        render={({ field: f }) => <ChipGroup label="Plan" options={plans.plans.map((p) => ({ value: p.id, label: `${p.name} · ${money(p.priceMinor, plans.currency)}` }))} value={f.value} onChange={f.onChange} />}
-      />
-      <Controller
-        control={form.control}
-        name="startDate"
-        render={({ field: f, fieldState }) => <TextField label="Start date" value={f.value} onChangeText={f.onChange} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={fieldState.error?.message} />}
-      />
-      {price ? (
-        <Card className="gap-1">
-          <Text className="text-base text-zinc-700 dark:text-zinc-300">
-            {date(price.startDate)} – {date(price.endDate)}
-            {price.classCredits !== null ? ` · ${price.classCredits} classes` : ""}
-          </Text>
-          <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-            {money(price.subtotalMinor, plans.currency)} + tax {money(price.taxMinor, plans.currency)}
-          </Text>
-          <Text className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">{money(price.totalMinor, plans.currency)}</Text>
-        </Card>
-      ) : null}
-      <Controller control={form.control} name="payNow" render={({ field: f }) => <ChipGroup label="Payment" options={PAY_NOW} value={f.value} onChange={f.onChange} />} />
-      {payNow === "partial" ? (
-        <Controller
-          control={form.control}
-          name="amount"
-          render={({ field: f, fieldState }) => <TextField label={`Amount received (${plans.currency})`} value={f.value} onChangeText={f.onChange} keyboardType="decimal-pad" error={fieldState.error?.message} />}
-        />
-      ) : null}
-      {payNow !== "none" ? (
-        <>
-          <Controller control={form.control} name="method" render={({ field: f }) => <ChipGroup label="Method" options={METHODS} value={f.value} onChange={f.onChange} />} />
+    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
+        <BandText faint className="text-sm">
+          For {profile.member.name}
+        </BandText>
+      </BandTail>
+      <View className="gap-3.5 p-4">
+        <FormCard icon="card" topic="members" title="Plan">
           <Controller
             control={form.control}
-            name="reference"
-            render={({ field: f, fieldState }) => (
-              <TextField label={method === "TRANSFER" ? "Transfer / UPI reference" : "Reference (optional)"} value={f.value} onChangeText={f.onChange} autoCapitalize="characters" error={fieldState.error?.message} />
-            )}
+            name="planId"
+            render={({ field: f }) => <ChoiceCards label="Plan" options={plans.plans.map((p) => ({ value: p.id, title: p.name, right: wholeMoney(p.priceMinor, plans.currency) }))} value={f.value} onChange={f.onChange} />}
           />
-        </>
-      ) : null}
-      <FormError message={error} />
-      {!online ? <FormError message="You're offline. Selling needs a connection." /> : null}
-      <Button label={price ? `Sell for ${money(price.totalMinor, plans.currency)}` : "Sell membership"} icon="card-outline" onPress={submit} loading={sell.isPending} disabled={!online} />
+          <Controller
+            control={form.control}
+            name="startDate"
+            render={({ field: f, fieldState }) => <TextField label="Start date" value={f.value} onChangeText={f.onChange} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={fieldState.error?.message} />}
+          />
+        </FormCard>
+        {price ? (
+          <View accessible className="gap-1.5 rounded-[18px] bg-emerald-100 p-4">
+            <Text className="text-sm font-medium text-emerald-800">
+              {date(price.startDate)} – {date(price.endDate)}
+              {price.classCredits !== null ? ` · ${price.classCredits} classes` : ""}
+            </Text>
+            <Text className="text-sm text-emerald-900">
+              {money(price.subtotalMinor, plans.currency)} + tax {money(price.taxMinor, plans.currency)}
+            </Text>
+            <Text className="text-[30px] font-bold leading-9 text-zinc-900">{money(price.totalMinor, plans.currency)}</Text>
+          </View>
+        ) : null}
+        <FormCard icon="cash" topic="money" title="Payment">
+          <Controller control={form.control} name="payNow" render={({ field: f }) => <ChipGroup options={PAY_NOW} value={f.value} onChange={f.onChange} />} />
+          {payNow === "partial" ? (
+            <Controller
+              control={form.control}
+              name="amount"
+              render={({ field: f, fieldState }) => <TextField label={`Amount received (${plans.currency})`} value={f.value} onChangeText={f.onChange} keyboardType="decimal-pad" error={fieldState.error?.message} />}
+            />
+          ) : null}
+          {payNow !== "none" ? (
+            <>
+              <Controller control={form.control} name="method" render={({ field: f }) => <ChipGroup label="Method" options={METHODS} value={f.value} onChange={f.onChange} />} />
+              <Controller
+                control={form.control}
+                name="reference"
+                render={({ field: f, fieldState }) => (
+                  <TextField label={method === "TRANSFER" ? "Transfer / UPI reference" : "Reference (optional)"} value={f.value} onChangeText={f.onChange} autoCapitalize="characters" error={fieldState.error?.message} />
+                )}
+              />
+            </>
+          ) : null}
+        </FormCard>
+        <FormError message={error} />
+        {!online ? <FormError message="You're offline. Selling needs a connection." /> : null}
+        <Button label={price ? `Sell for ${money(price.totalMinor, plans.currency)}` : "Sell membership"} icon="card-outline" onPress={submit} loading={sell.isPending} disabled={!online} />
+      </View>
     </ScrollView>
   );
 }

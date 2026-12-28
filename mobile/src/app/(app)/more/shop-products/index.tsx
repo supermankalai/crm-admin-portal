@@ -1,10 +1,12 @@
-import { FlatList, Pressable, RefreshControl, Switch, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { ProductPhoto } from "@/components/shop/shop-ui";
-import { Button, EmptyState, FormError, Skeleton } from "@/components/ui";
+import { BandAction, BandTail } from "@/components/band-header";
+import { BrandSwitch, EmptyState, FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { money } from "@/lib/format";
+import { wholeMoney } from "@/lib/format";
 import { useProductFlags, useStaffShopProducts } from "@/lib/staff-queries";
 
 /** Owner / manager: the gym's products, with quick In stock and Visible switches. */
@@ -16,49 +18,64 @@ export default function ShopProductsScreen() {
 
   if (q.isPending) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-50 p-4 dark:bg-zinc-950">
-        <Skeleton className="h-20 w-full rounded-2xl" />
-        <Skeleton className="h-20 w-full rounded-2xl" />
+      <View className="flex-1 bg-zinc-100">
+        <BandTail />
+        <View className="gap-3 p-4">
+          <Skeleton className="h-32 w-full rounded-[18px]" />
+          <Skeleton className="h-32 w-full rounded-[18px]" />
+        </View>
       </View>
     );
   }
   if (q.error) {
     return (
-      <View className="flex-1 bg-zinc-50 p-4 dark:bg-zinc-950">
-        <FormError message={errorMessage(q.error)} />
+      <View className="flex-1 bg-zinc-100">
+        <BandTail />
+        <View className="p-4">
+          <FormError message={errorMessage(q.error)} />
+        </View>
       </View>
     );
   }
   return (
     <FlatList
-      className="flex-1 bg-zinc-50 dark:bg-zinc-950"
-      contentContainerClassName="gap-3 p-4 pb-10"
+      className="flex-1 bg-zinc-100"
+      contentContainerClassName="gap-3 pb-10"
       data={q.data.products}
       keyExtractor={(p) => p.id}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
       ListHeaderComponent={
-        <View className="gap-3">
-          <Button label="Add product" icon="add" onPress={() => router.push("/more/shop-products/edit")} disabled={!writable} />
-          {flags.error ? <FormError message={errorMessage(flags.error)} /> : null}
+        <View className="gap-3 pb-1">
+          <BandTail>
+            <BandAction label="Add product" icon="add" onPress={() => router.push("/more/shop-products/edit")} disabled={!writable} />
+          </BandTail>
+          {flags.error ? (
+            <View className="px-4">
+              <FormError message={errorMessage(flags.error)} />
+            </View>
+          ) : null}
         </View>
       }
       ListEmptyComponent={<EmptyState icon="bag-handle-outline" title="No products yet" description="Add what you sell at the desk: supplements, drinks, apparel." />}
       renderItem={({ item: p }) => (
-        <View className="gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <View className="mx-4 gap-3 rounded-[18px] bg-white p-3.5">
           <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${p.name}`} onPress={() => router.push({ pathname: "/more/shop-products/edit", params: { productId: p.id } })} className="flex-row items-center gap-3">
             <ProductPhoto product={p} size="small" />
             <View className="flex-1">
-              <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{p.name}</Text>
-              <Text className="text-sm text-zinc-500 dark:text-zinc-400">{`${money(p.priceMinor, p.currency)}${p.options.length ? ` · ${p.options.length} options` : ""}`}</Text>
+              <Text className="text-base font-bold text-zinc-900">{p.name}</Text>
+              <Text className="text-[13px] text-zinc-600">{`${wholeMoney(p.priceMinor, p.currency)}${p.options.length ? ` · ${p.options.length} options` : ""}`}</Text>
             </View>
+            <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
           </Pressable>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-base text-zinc-700 dark:text-zinc-300">In stock</Text>
-            <Switch accessibilityLabel={`In stock: ${p.name}`} value={p.inStock} disabled={!writable} onValueChange={(v) => flags.mutate({ productId: p.id, inStock: v })} />
-          </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-base text-zinc-700 dark:text-zinc-300">Visible to members</Text>
-            <Switch accessibilityLabel={`Visible: ${p.name}`} value={p.isVisible} disabled={!writable} onValueChange={(v) => flags.mutate({ productId: p.id, isVisible: v })} />
+          <View className="gap-1.5">
+            <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 py-1 pl-3 pr-1.5">
+              <Text className="text-sm font-medium text-zinc-800">In stock</Text>
+              <BrandSwitch accessibilityLabel={`In stock: ${p.name}`} value={p.inStock} disabled={!writable} onValueChange={(v) => flags.mutate({ productId: p.id, inStock: v })} />
+            </View>
+            <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 py-1 pl-3 pr-1.5">
+              <Text className="text-sm font-medium text-zinc-800">Visible to members</Text>
+              <BrandSwitch accessibilityLabel={`Visible: ${p.name}`} value={p.isVisible} disabled={!writable} onValueChange={(v) => flags.mutate({ productId: p.id, isVisible: v })} />
+            </View>
           </View>
         </View>
       )}
