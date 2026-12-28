@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { IconSquare } from "@/components/blocks";
 import { Card, Skeleton } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dayLabel, time } from "@/lib/format";
 import { useHomeSummary, useMembership } from "@/lib/member-queries";
+import { TOPICS, withAlpha, type Topic } from "@/lib/palette";
 import { Avatar } from "./avatar";
 import { ProfileSheet } from "./profile-sheet";
 
@@ -16,7 +18,7 @@ import { ProfileSheet } from "./profile-sheet";
  */
 export function MemberCard({ onRenew }: { onRenew: () => void }) {
   const { gym } = useSession();
-  const { brand, onBrand } = useBrand();
+  const { brand, onBrand, brandText } = useBrand();
   const tz = gym?.timezone ?? "UTC";
   const summary = useHomeSummary();
   // Name, number, photo and gender from the membership query: cached for offline, no 30-second polling (that's for the live card).
@@ -26,7 +28,7 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
   const [editing, setEditing] = useState(false);
 
   return (
-    <Card className="gap-4">
+    <Card lifted className="gap-4 rounded-[20px]">
       <View className="flex-row items-center gap-4">
         <Pressable
           accessibilityRole="button"
@@ -48,8 +50,8 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
           </Text>
           {me ? <Text className="text-sm text-zinc-500">{me.memberNumber}</Text> : null}
           {s?.planName ? (
-            <View style={{ backgroundColor: `${brand}1a` }} className="mt-1 self-start rounded-full px-2.5 py-0.5">
-              <Text style={{ color: brand }} className="text-xs font-semibold">
+            <View style={{ backgroundColor: withAlpha(brand, 0.12) }} className="mt-1 self-start rounded-full px-2.5 py-0.5">
+              <Text style={{ color: brandText }} className="text-xs font-bold">
                 {s.planName}
               </Text>
             </View>
@@ -69,29 +71,29 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
       ) : (
         <View className="gap-3">
           <View className="flex-row gap-3">
-            <View className="flex-1 rounded-xl bg-zinc-50 p-3">
-              <Text className="text-2xl font-bold text-zinc-900">
+            <View style={{ backgroundColor: TOPICS[planTopic(s.state, s.daysLeft)].tint }} className="flex-1 gap-1 rounded-2xl p-3">
+              <Text className="text-[22px] font-bold leading-7 text-zinc-900">
                 {s.state === "frozen" ? "Frozen" : s.state === "none" ? "No active plan" : `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left`}
               </Text>
-              <Text className="text-sm text-zinc-500">Your plan</Text>
+              <Text className="text-[13px] font-medium text-zinc-700">Your plan</Text>
             </View>
-            <View className="flex-1 rounded-xl bg-zinc-50 p-3">
-              <Text className="text-base font-semibold text-zinc-900">{`${s.visitsThisMonth} ${s.visitsThisMonth === 1 ? "visit" : "visits"} this month`}</Text>
-              <Text className="text-sm text-zinc-500">Check-ins</Text>
+            <View style={{ backgroundColor: TOPICS.visits.tint }} className="flex-1 gap-1 rounded-2xl p-3">
+              <Text className="text-base font-bold text-zinc-900">{`${s.visitsThisMonth} ${s.visitsThisMonth === 1 ? "visit" : "visits"} this month`}</Text>
+              <Text className="text-[13px] font-medium text-zinc-700">Check-ins</Text>
             </View>
           </View>
           {s.nextClass ? (
-            <View className="flex-row items-center gap-2">
-              <Ionicons name="calendar-outline" size={16} color="#71717a" />
-              <Text className="flex-1 text-sm text-zinc-600">{`Next class: ${s.nextClass.name}, ${dayLabel(s.nextClass.startsAt, tz)} at ${time(s.nextClass.startsAt, tz)}`}</Text>
+            <View className="flex-row items-center gap-2.5">
+              <IconSquare icon="calendar" topic="members" size={28} />
+              <Text className="flex-1 text-sm text-zinc-700">{`Next class: ${s.nextClass.name}, ${dayLabel(s.nextClass.startsAt, tz)} at ${time(s.nextClass.startsAt, tz)}`}</Text>
             </View>
           ) : null}
         </View>
       )}
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Renew plan" onPress={onRenew} style={{ backgroundColor: brand }} className="min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-4">
+      <Pressable accessibilityRole="button" accessibilityLabel="Renew plan" onPress={onRenew} style={{ backgroundColor: brand }} className="min-h-[50px] flex-row items-center justify-center gap-2 rounded-[14px] px-4 active:opacity-80">
         <Ionicons name="refresh-outline" size={18} color={onBrand} />
-        <Text style={{ color: onBrand }} className="text-base font-semibold">
+        <Text style={{ color: onBrand }} className="text-base font-bold">
           Renew plan
         </Text>
       </Pressable>
@@ -99,4 +101,11 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
       <ProfileSheet open={editing} gender={me?.gender ?? null} onClose={() => setEditing(false)} />
     </Card>
   );
+}
+
+/** Plan tile colour: amber when a week or less is left, sky when frozen, grey with no plan. */
+function planTopic(state: string, daysLeft: number | null): Topic {
+  if (state === "none") return "neutral";
+  if (state === "frozen") return "checkins";
+  return daysLeft !== null && daysLeft <= 7 ? "expiring" : "members";
 }

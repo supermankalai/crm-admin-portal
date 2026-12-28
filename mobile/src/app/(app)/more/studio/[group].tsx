@@ -1,6 +1,7 @@
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { STUDIO_GROUP_LABELS, STUDIO_GROUPS, STUDIO_SET_LABELS, type StudioGroup, type StudioSet } from "@fitcrm/shared/domain/studio";
+import { BandTail } from "@/components/band-header";
 import { useClipActions } from "@/components/studio/clip-actions";
 import { ClipTile } from "@/components/studio/clip-tile";
 import { useSession } from "@/hooks/use-session";
@@ -17,8 +18,9 @@ export default function StudioGroupScreen() {
   const clips = (studio.data?.clips ?? []).filter((c) => c.set === set && c.group === group);
 
   return (
-    <View className="flex-1 bg-zinc-50">
+    <View className="flex-1 bg-zinc-100">
       <Stack.Screen options={{ title: `${STUDIO_GROUP_LABELS[group]} · ${STUDIO_SET_LABELS[set]}` }} />
+      <BandTail />
       {studio.isPending ? (
         <ActivityIndicator accessibilityLabel="Loading" color="#d97706" className="py-10" />
       ) : (

@@ -92,6 +92,8 @@ describe("member home", () => {
     expect(screen.getByText(/Morning Yoga/)).toBeTruthy();
     expect(screen.getByText("Quarterly")).toBeTruthy();
     expect(await screen.findByLabelText("Notifications, 2 unread")).toBeTruthy();
+    // The gym-coloured band greets the member by first name.
+    expect(screen.getByRole("header", { name: "Hi, Priya" })).toBeTruthy();
     // The check-in card isn't needed on Home any more (the owner's call).
     expect(screen.queryByLabelText("Check-in card")).toBeNull();
   });

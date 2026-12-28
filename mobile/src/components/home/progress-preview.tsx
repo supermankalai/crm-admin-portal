@@ -38,8 +38,8 @@ export function ProgressPreview() {
   const failed = !shown.data && shown.isError;
 
   return (
-    <View className="gap-2">
-      <SectionHeader title="Your progress" action="Track" actionLabel="Track progress" onAction={() => router.push("/progress")} />
+    <View className="gap-2.5">
+      <SectionHeader icon="trending-up" topic="visits" title="Your progress" action="Track" actionLabel="Track progress" onAction={() => router.push("/progress")} />
       <Card>
         <View accessibilityRole="radiogroup" className="mb-3 flex-row gap-2">
           {(["weight", "visits"] as const).map((m) => {
@@ -52,9 +52,9 @@ export function ProgressPreview() {
                 accessibilityState={{ selected: on }}
                 onPress={() => setMetric(m)}
                 style={on ? { backgroundColor: brand } : undefined}
-                className={`min-h-11 justify-center rounded-full px-4 ${on ? "" : "border border-zinc-300 dark:border-zinc-700"}`}
+                className={`min-h-11 justify-center rounded-full px-4 ${on ? "" : "border border-zinc-200 bg-white"}`}
               >
-                <Text style={on ? { color: onBrand } : undefined} className={`text-base font-medium ${on ? "" : "text-zinc-800 dark:text-zinc-200"}`}>
+                <Text style={on ? { color: onBrand } : undefined} className={`text-[15px] ${on ? "font-bold" : "font-medium text-zinc-800"}`}>
                   {m === "weight" ? "Weight" : "Visits"}
                 </Text>
               </Pressable>
@@ -62,18 +62,18 @@ export function ProgressPreview() {
           })}
         </View>
         {loading ? (
-          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-40 w-full rounded-xl" />
         ) : failed ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Couldn't load your progress. Try again" onPress={() => shown.refetch()} className="min-h-11 justify-center">
-            <Text className="text-base text-red-700 dark:text-red-400">{errorMessage(shown.error)} Tap to try again.</Text>
+            <Text className="text-base text-red-700">{errorMessage(shown.error)} Tap to try again.</Text>
           </Pressable>
         ) : metric === "weight" ? (
           weights.length ? (
             <ProgressChart points={weights} unit="kg" label="Weight" />
           ) : (
             <View className="items-start gap-3">
-              <Text className="text-base text-zinc-600 dark:text-zinc-400">Log your weight every week or two to see it here.</Text>
-              <Button label="Log your weight" variant="secondary" icon="add" onPress={() => router.push("/progress/log")} />
+              <Text className="text-base text-zinc-600">Log your weight every week or two to see it here.</Text>
+              <Button label="Log your weight" variant="soft" icon="add" onPress={() => router.push("/progress/log")} />
             </View>
           )
         ) : (

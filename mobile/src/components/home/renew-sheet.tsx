@@ -4,9 +4,11 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as WebBrowser from "expo-web-browser";
 import { formatStartDay } from "@fitcrm/shared/domain/online-pay";
 import { Button, FormError } from "@/components/ui";
+import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { wholeMoney } from "@/lib/format";
+import { withAlpha } from "@/lib/palette";
 import { fetchPurchase, useOnlinePlans, useRefreshAfterPurchase, useStartPurchase } from "@/lib/member-queries";
 
 /** Where the payment page sends the browser back to (the app's scheme). */
@@ -33,9 +35,10 @@ export function RenewSheet({ open, hasPlan, onClose }: { open: boolean; hasPlan:
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
-      <Pressable accessibilityLabel="Close" onPress={close} className="flex-1 bg-black/40" />
-      <View className="gap-3 rounded-t-3xl bg-white p-5 pb-10 dark:bg-zinc-900">
-        <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+      <Pressable accessibilityLabel="Close" onPress={close} className="flex-1 bg-zinc-900/55" />
+      <View className="gap-3 rounded-t-[28px] bg-white p-5 pb-10">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="-mt-2 mb-1 h-1 w-10 self-center rounded-full bg-zinc-300" />
+        <Text accessibilityRole="header" className="text-[21px] font-bold text-zinc-900">
           {hasPlan ? "Renew your plan" : "Join a plan"}
         </Text>
         {online.isPending && open ? (
@@ -54,17 +57,17 @@ export function RenewSheet({ open, hasPlan, onClose }: { open: boolean; hasPlan:
 function DeskView({ hasPlan, gymName, phone, address }: { hasPlan: boolean; gymName: string; phone: string | null; address: string | null }) {
   return (
     <>
-      <Text className="text-base text-zinc-600 dark:text-zinc-400">{hasPlan ? `Renew at the front desk of ${gymName} to keep training.` : `Ask at the front desk of ${gymName} to choose a plan.`}</Text>
+      <Text className="text-base text-zinc-600">{hasPlan ? `Renew at the front desk of ${gymName} to keep training.` : `Ask at the front desk of ${gymName} to choose a plan.`}</Text>
       {phone ? (
         <Pressable accessibilityRole="link" accessibilityHint="Calls the gym" onPress={() => void Linking.openURL(`tel:${phone.replace(/[^\d+]/g, "")}`)} className="min-h-11 flex-row items-center gap-3">
           <Ionicons name="call-outline" size={20} color="#71717a" />
-          <Text className="text-base font-medium text-zinc-900 dark:text-zinc-50">{phone}</Text>
+          <Text className="text-base font-medium text-zinc-900">{phone}</Text>
         </Pressable>
       ) : null}
       {address ? (
         <View className="flex-row items-start gap-3">
           <Ionicons name="location-outline" size={20} color="#71717a" />
-          <Text className="flex-1 text-base text-zinc-700 dark:text-zinc-300">{address}</Text>
+          <Text className="flex-1 text-base text-zinc-700">{address}</Text>
         </View>
       ) : null}
     </>
@@ -86,6 +89,7 @@ function OnlinePay({ data, onDesk, onClose }: { data: OnlinePlans; onDesk: () =>
     };
   }, []);
   const plan = data.plans.find((p) => p.id === planId) ?? data.plans[0];
+  const { brand, brandText } = useBrand();
 
   const pay = async () => {
     if (!plan) return;
@@ -120,7 +124,7 @@ function OnlinePay({ data, onDesk, onClose }: { data: OnlinePlans; onDesk: () =>
     return (
       <View className="items-center gap-3 py-6" accessibilityLiveRegion="polite">
         <ActivityIndicator />
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">Checking your payment…</Text>
+        <Text className="text-base text-zinc-700">Checking your payment…</Text>
       </View>
     );
   }
@@ -129,7 +133,7 @@ function OnlinePay({ data, onDesk, onClose }: { data: OnlinePlans; onDesk: () =>
       <View className="gap-3 py-2" accessibilityLiveRegion="polite">
         <View className="flex-row items-start gap-3">
           <Ionicons name={state.kind === "paid" ? "checkmark-circle" : "time-outline"} size={24} color={state.kind === "paid" ? "#16a34a" : "#71717a"} />
-          <Text className="flex-1 text-base font-medium text-zinc-900 dark:text-zinc-50">{state.kind === "paid" ? state.message : "We'll let you know when it's confirmed"}</Text>
+          <Text className="flex-1 text-base font-medium text-zinc-900">{state.kind === "paid" ? state.message : "We'll let you know when it's confirmed"}</Text>
         </View>
         <Button label="Done" onPress={onClose} />
       </View>
@@ -151,25 +155,26 @@ function OnlinePay({ data, onDesk, onClose }: { data: OnlinePlans; onDesk: () =>
               accessibilityLabel={label}
               accessibilityState={{ checked }}
               onPress={() => setPlanId(p.id)}
-              className={`min-h-12 flex-row items-center gap-3 rounded-xl border px-3 py-2 ${checked ? "border-zinc-900 dark:border-zinc-100" : "border-zinc-200 dark:border-zinc-700"}`}
+              style={checked ? { borderColor: brand, backgroundColor: withAlpha(brand, 0.08) } : undefined}
+              className={`min-h-14 flex-row items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${checked ? "" : "border-zinc-200 bg-white"}`}
             >
-              <Ionicons name={checked ? "radio-button-on" : "radio-button-off"} size={20} color={checked ? "#18181b" : "#a1a1aa"} />
               <View className="flex-1">
-                <Text className="text-base font-medium text-zinc-900 dark:text-zinc-50">
+                <Text className="text-base font-bold text-zinc-900">
                   {p.name}
                   {p.current ? <Text className="text-sm font-normal text-zinc-500"> · your plan</Text> : null}
                 </Text>
-                <Text className="text-sm text-zinc-600 dark:text-zinc-400">
+                <Text className="text-sm text-zinc-600">
                   {wholeMoney(p.totalMinor, p.currency)} · starts {formatStartDay(p.startDate)}
                 </Text>
               </View>
+              <Ionicons name={checked ? "checkmark-circle" : "ellipse-outline"} size={24} color={checked ? brandText : "#d4d4d8"} />
             </Pressable>
           );
         })}
       </View>
-      {data.testMode ? <Text className="text-sm text-amber-700 dark:text-amber-400">Test mode: no real money is taken</Text> : null}
+      {data.testMode ? <Text className="text-sm text-amber-700">Test mode: no real money is taken</Text> : null}
       {plan ? <Button label={state.kind === "unfinished" ? "Try again" : `Pay ${wholeMoney(plan.totalMinor, plan.currency)}`} loading={start.isPending} onPress={() => void pay()} /> : null}
-      <Text className="text-xs text-zinc-500 dark:text-zinc-400">UPI, cards and netbanking, paid to your gym through Razorpay.</Text>
+      <Text className="text-xs text-zinc-500">UPI, cards and netbanking, paid to your gym through Razorpay.</Text>
       <Button label="Pay at the desk instead" variant="ghost" onPress={onDesk} />
     </>
   );

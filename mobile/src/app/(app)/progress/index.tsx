@@ -5,9 +5,11 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import { MEASUREMENTS, progressSummary, seriesFor, type MeasurementKey } from "@fitcrm/shared/domain/progress";
+import { BandAction } from "@/components/band-header";
+import { SectionHeading } from "@/components/blocks";
 import { ProgressChart } from "@/components/progress-chart";
 import { Screen } from "@/components/screen";
-import { Button, Card, ChipGroup, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
+import { Card, ChipGroup, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { absoluteUrl } from "@/lib/config";
@@ -15,6 +17,10 @@ import { errorMessage } from "@/lib/errors";
 import { changeText, formatValue } from "@/lib/fitness";
 import { useMemberProgress, useUploadPhoto } from "@/lib/fitness-queries";
 import { date, localDay } from "@/lib/format";
+import { TOPICS, type Topic } from "@/lib/palette";
+
+/** Each measurement tile gets its own colour, in a fixed order. */
+const TILE_TOPICS: readonly Topic[] = ["visits", "members", "checkins", "expiring", "followUps", "shop", "money", "dues"];
 
 /**
  * Measurements over time (chart + list) and progress photos. Photos are private: only the member
@@ -57,13 +63,18 @@ export default function ProgressTab() {
     ]);
 
   return (
-    <Screen title="Progress" onRefresh={() => q.refetch()}>
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Button label="Log measurements" icon="add-circle-outline" onPress={() => router.push("/progress/log")} disabled={!online || !writable} />
+    <Screen
+      title="Progress"
+      onRefresh={() => q.refetch()}
+      hero={
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <BandAction label="Log measurements" icon="add-circle-outline" onPress={() => router.push("/progress/log")} disabled={!online || !writable} />
+          </View>
+          <BandAction label={upload.isPending ? "Uploading…" : "Photo"} icon="camera-outline" onPress={choosePhoto} disabled={!online || !writable || upload.isPending} />
         </View>
-        <Button label="Photo" variant="secondary" icon="camera-outline" onPress={choosePhoto} loading={upload.isPending} disabled={!online || !writable} />
-      </View>
+      }
+    >
       <FormError message={upload.error ? errorMessage(upload.error) : null} />
 
       {q.isPending ? (
@@ -75,31 +86,34 @@ export default function ProgressTab() {
       ) : (
         <>
           <View className="flex-row flex-wrap gap-3">
-            {summary.map((s) => (
-              <View key={s.key} accessible className="w-[47%] grow rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                <Text className="text-sm text-zinc-500 dark:text-zinc-400">{s.label}</Text>
-                <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-50">{formatValue(s.key, s.latest)}</Text>
-                {s.change !== null ? <Text className="text-xs text-zinc-500 dark:text-zinc-400">{`${changeText(s.key, s.change)} since ${date(s.since)}`}</Text> : null}
-              </View>
-            ))}
+            {summary.map((s, i) => {
+              const topic = TOPICS[TILE_TOPICS[i % TILE_TOPICS.length]!];
+              return (
+                <View key={s.key} accessible style={{ backgroundColor: topic.tint }} className="w-[47%] grow gap-0.5 rounded-[18px] p-3.5">
+                  <Text style={{ color: topic.solid }} className="text-[13px] font-bold">
+                    {s.label}
+                  </Text>
+                  <Text className="text-[22px] font-bold text-zinc-900">{formatValue(s.key, s.latest)}</Text>
+                  {s.change !== null ? <Text className="text-xs text-zinc-700">{`${changeText(s.key, s.change)} since ${date(s.since)}`}</Text> : null}
+                </View>
+              );
+            })}
           </View>
 
           <Card className="gap-3">
+            <SectionHeading icon="analytics" topic="visits" title={`${meta.label} (${meta.unit})`} />
             {tracked.length > 1 ? <ChipGroup options={tracked.map((m) => ({ value: m.key, label: m.label }))} value={shownMetric} onChange={setMetric} /> : null}
-            <Text accessibilityRole="header" className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
-              {meta.label} ({meta.unit})
-            </Text>
             <ProgressChart points={seriesFor(entries, shownMetric)} unit={meta.unit} label={meta.label} />
           </Card>
 
-          <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            Entries
-          </Text>
-          <View className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <SectionHeading icon="list" topic="members" title="Entries" />
+          <View className="overflow-hidden rounded-2xl bg-white">
             {[...entries].reverse().slice(0, 30).map((e) => (
               <ListRow
                 key={e.id}
                 title={date(e.recordedOn)}
+                icon="calendar-outline"
+                topic="members"
                 subtitle={MEASUREMENTS.filter((m) => e.values[m.key] !== undefined).map((m) => `${m.label} ${formatValue(m.key, e.values[m.key]!)}`).join(" · ")}
                 onPress={() => router.push({ pathname: "/progress/log", params: { recordedOn: e.recordedOn, entryId: e.id } })}
                 accessibilityHint="Edit or delete this entry"
@@ -111,9 +125,7 @@ export default function ProgressTab() {
 
       {q.data?.photos.length ? (
         <>
-          <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            Photos
-          </Text>
+          <SectionHeading icon="images" topic="shop" title="Photos" />
           <View className="flex-row flex-wrap gap-2">
             {q.data.photos.map((p) => (
               <Pressable
@@ -121,10 +133,10 @@ export default function ProgressTab() {
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Progress photo from ${date(p.takenOn)}`}
                 onPress={() => router.push({ pathname: "/progress/photo", params: { id: p.id, takenOn: p.takenOn } })}
-                className="w-[31%] overflow-hidden rounded-xl bg-zinc-200 dark:bg-zinc-800"
+                className="w-[31%] overflow-hidden rounded-2xl bg-white"
               >
                 <Image source={{ uri: absoluteUrl(p.url)! }} style={{ width: "100%", aspectRatio: 3 / 4 }} contentFit="cover" cachePolicy="memory" accessibilityIgnoresInvertColors />
-                <Text className="px-1.5 py-1 text-xs text-zinc-600 dark:text-zinc-300">{date(p.takenOn)}</Text>
+                <Text className="px-2 py-1.5 text-xs font-medium text-zinc-700">{date(p.takenOn)}</Text>
               </Pressable>
             ))}
           </View>

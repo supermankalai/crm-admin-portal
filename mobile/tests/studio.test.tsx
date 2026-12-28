@@ -184,7 +184,7 @@ describe("Home Studio row", () => {
     const card = await screen.findByTestId("studio-card");
     // NativeWind doesn't compile classes under jest, so check the classes themselves.
     const classes = String(card.props.className ?? "");
-    expect(classes).toMatch(/\bbg-amber-50\b/);
+    expect(classes).toMatch(/\bbg-amber-100\b/);
     expect(classes).not.toMatch(/bg-zinc-9\d\d|bg-black/);
   });
 

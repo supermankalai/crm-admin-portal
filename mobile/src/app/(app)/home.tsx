@@ -9,7 +9,7 @@ import { ProgressPreview } from "@/components/home/progress-preview";
 import { RenewSheet } from "@/components/home/renew-sheet";
 import { ShopStrip } from "@/components/home/shop-strip";
 import { StudioRow } from "@/components/home/studio-row";
-import { HomeTopBar } from "@/components/home/top-bar";
+import { HomeActions, useHomeTitle } from "@/components/home/top-bar";
 import { Screen } from "@/components/screen";
 import { OptionSheet, type ShopProduct } from "@/components/shop/shop-ui";
 import { Skeleton } from "@/components/ui";
@@ -32,6 +32,7 @@ export default function HomeScreen() {
   const summary = useHomeSummary();
   const [choosing, setChoosing] = useState<ShopProduct | null>(null);
   const [renewing, setRenewing] = useState(false);
+  const title = useHomeTitle();
   const shopPath = gym?.shop ? "/shop" : "/more/shop";
   const openShop = () => (shopPath === "/shop" ? router.push(shopPath) : openInMore(router, shopPath));
 
@@ -53,7 +54,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen title="Home" header={<HomeTopBar />} onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
+    <Screen title={title} right={<HomeActions />} overlap onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
       <MemberCard onRenew={() => setRenewing(true)} />
 
       {banners.isPending ? (
@@ -62,7 +63,7 @@ export default function HomeScreen() {
         <BannerCarousel banners={banners.data.banners} onOpen={open} onAction={act} />
       ) : (
         <Pressable accessibilityRole="button" onPress={() => banners.refetch()} className="min-h-11 justify-center">
-          <Text className="text-base text-zinc-500 dark:text-zinc-400">Offers couldn&apos;t load. Tap to try again.</Text>
+          <Text className="text-base text-zinc-600">Offers couldn&apos;t load. Tap to try again.</Text>
         </Pressable>
       )}
 
