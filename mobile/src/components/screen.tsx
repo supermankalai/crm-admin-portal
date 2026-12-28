@@ -41,8 +41,6 @@ export function Screen({
   kicker?: string;
   /** Replaces the gym monogram in the header (the member's own picture on Home). */
   avatar?: ReactNode;
-  /** @deprecated The first card no longer overlaps the header. */
-  overlap?: boolean;
 }) {
   const online = useOnline();
   const { gym, offline } = useSession();

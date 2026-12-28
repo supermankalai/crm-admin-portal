@@ -34,8 +34,6 @@ describe("theme colours only", () => {
       fs.readFileSync(path.join(ROOT, file), "utf8")
         .split(/\r?\n/)
         .forEach((line, i) => {
-          // Old helpers kept until the old colour system is removed.
-          if (line.includes("// @deprecated")) return;
           for (const rule of RULES) {
             const m = rule.re.exec(line);
             if (m) hits.push(`${file}:${i + 1} ${rule.name}: ${m[0]}`);

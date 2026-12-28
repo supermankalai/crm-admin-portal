@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
-import { initials, type Topic } from "@/lib/palette";
+import { initials } from "@/lib/palette";
 import { useTheme } from "@/lib/theme";
 import { toneColours, type Tone } from "@/lib/tones";
 import { CountUp, PressScale } from "./motion";
@@ -12,7 +12,7 @@ import { useCardStyle } from "./ui";
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /** A neutral rounded square with an icon; a tone (good, attention, problem) tints it softly. */
-export function IconSquare({ icon, tone, color, size = 36 }: { icon: IconName; tone?: Tone; /** Icon colour, when it carries meaning. */ color?: string; size?: number; /** @deprecated Icons are neutral now. */ topic?: Topic; /** @deprecated Icons are neutral now. */ background?: string }) {
+export function IconSquare({ icon, tone, color, size = 36 }: { icon: IconName; tone?: Tone; /** Icon colour, when it carries meaning. */ color?: string; size?: number }) {
   const t = useTheme();
   const toned = tone ? toneColours(tone, t) : null;
   return (
@@ -28,7 +28,7 @@ export function IconSquare({ icon, tone, color, size = 36 }: { icon: IconName; t
 }
 
 /** A section title (18, extra bold) with an optional link in the gym colour on the right. */
-export function SectionHeading({ title, action, right }: { title: string; action?: { label: string; onPress: () => void }; right?: ReactNode; /** @deprecated Headings have no icon now. */ icon?: IconName; /** @deprecated */ topic?: Topic; /** @deprecated */ color?: string }) {
+export function SectionHeading({ title, action, right }: { title: string; action?: { label: string; onPress: () => void }; right?: ReactNode }) {
   const { accent } = useBrand();
   return (
     <View className="flex-row items-center gap-2.5">
@@ -48,7 +48,7 @@ export function SectionHeading({ title, action, right }: { title: string; action
 }
 
 /** A titled group: the heading, then its rows on one card with hairlines between them. */
-export function Section({ title, action, right, children }: { title: string; action?: { label: string; onPress: () => void }; right?: ReactNode; children: ReactNode; /** @deprecated */ icon?: IconName; /** @deprecated */ topic?: Topic }) {
+export function Section({ title, action, right, children }: { title: string; action?: { label: string; onPress: () => void }; right?: ReactNode; children: ReactNode }) {
   const rows = Children.toArray(children);
   const card = useCardStyle();
   return (
@@ -66,7 +66,7 @@ export function Section({ title, action, right, children }: { title: string; act
 }
 
 /** A card of form fields under a heading. */
-export function FormCard({ title, children }: { title: string; children: ReactNode; /** @deprecated */ icon?: IconName; /** @deprecated */ topic?: Topic; /** @deprecated */ lifted?: boolean }) {
+export function FormCard({ title, children }: { title: string; children: ReactNode }) {
   const card = useCardStyle();
   return (
     <View className="gap-3.5 rounded-[22px] bg-card p-4" style={card}>
@@ -192,20 +192,6 @@ export function StatGrid({ cells }: { cells: StatCell[] }) {
       ))}
     </View>
   );
-}
-
-/** @deprecated Use StatGrid. One number in its own card. */
-export function StatTile({ icon, value, label, sub, onPress, accessibilityHint }: { icon: IconName; topic: Topic; value: string; label: string; sub?: string; onPress?: () => void; accessibilityHint?: string }) {
-  return (
-    <View className="flex-1">
-      <StatGrid cells={[{ icon, value, label, sub, onPress, accessibilityHint }]} />
-    </View>
-  );
-}
-
-/** @deprecated Use StatGrid. Two tiles side by side. */
-export function TileRow({ children }: { children: ReactNode }) {
-  return <View className="flex-row gap-3">{children}</View>;
 }
 
 /** A sideways-scrolling row of single-choice filter chips; a dot can say what each status looks like. */

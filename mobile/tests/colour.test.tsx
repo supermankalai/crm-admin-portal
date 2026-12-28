@@ -1,11 +1,11 @@
 import { Text } from "react-native";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import { BandHeader, BandText } from "@/components/band-header";
-import { SectionHeading, Stat, StatStrip, StatTile } from "@/components/blocks";
+import { SectionHeading, Stat, StatGrid, StatStrip } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
 import { ChipGroup } from "@/components/ui";
 import { useStackHeader } from "@/hooks/use-stack-header";
-import { avatarColors, AVATAR_COLORS, initials, statusBarStyle, withAlpha } from "@/lib/palette";
+import { initials, withAlpha } from "@/lib/palette";
 import { __resetSessionForTests, __setSessionForTests, session } from "@/lib/session";
 import { applyTheme } from "@/lib/theme";
 import { TOKENS } from "@/lib/tokens";
@@ -31,18 +31,9 @@ describe("palette", () => {
     expect(initials("   ")).toBe("?");
   });
 
-  it("gives a name the same avatar colours every time, from the fixed set", () => {
-    expect(avatarColors("Arun Kumar")).toEqual(avatarColors("Arun Kumar"));
-    expect(AVATAR_COLORS).toContainEqual(avatarColors("Meena R"));
-    const names = ["Arun Kumar", "Meena R", "Priya S", "Rakesh", "Divya", "Karthik", "Lakshmi", "Suresh"];
-    expect(new Set(names.map((n) => avatarColors(n).bg)).size).toBeGreaterThanOrEqual(3);
-  });
-
-  it("adds transparency to a colour, and picks the status bar text for the gym colour", () => {
+  it("adds transparency to a colour", () => {
     expect(withAlpha("#ffffff", 0.16)).toBe("rgba(255,255,255,0.16)");
     expect(withAlpha("#4338CA", 0.5)).toBe("rgba(67,56,202,0.5)");
-    expect(statusBarStyle("#ffffff")).toBe("light");
-    expect(statusBarStyle("#111111")).toBe("dark");
   });
 });
 
@@ -58,9 +49,9 @@ describe("shared pieces", () => {
     expect(screen.getByText("New")).toBeTruthy();
   });
 
-  it("a stat tile with an action is one button that says its number", async () => {
+  it("a stat cell with an action is one button that says its number", async () => {
     const onPress = jest.fn();
-    await render(<StatTile icon="people" topic="members" value="128" label="Active members" sub="+6 this month" onPress={onPress} />);
+    await render(<StatGrid cells={[{ icon: "people", value: "128", label: "Active members", sub: "+6 this month", onPress }]} />);
     await fireEvent.press(screen.getByRole("button", { name: "128 Active members, +6 this month" }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -91,15 +82,15 @@ describe("shared pieces", () => {
     expect(screen.getByLabelText("Payment").props.accessibilityRole).toBe("radiogroup");
   });
 
-  it("a stat tile without an action is not a button", async () => {
-    await render(<StatTile icon="log-in" topic="checkins" value="42" label="Check-ins" />);
+  it("a stat cell without an action is not a button", async () => {
+    await render(<StatGrid cells={[{ icon: "log-in", value: "42", label: "Check-ins" }]} />);
     expect(screen.getByText("42")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("a section heading is a header and its link is a button", async () => {
     const onPress = jest.fn();
-    await render(<SectionHeading icon="time" topic="expiring" title="Expiring soon" action={{ label: "See all", onPress }} />);
+    await render(<SectionHeading title="Expiring soon" action={{ label: "See all", onPress }} />);
     expect(screen.getByRole("header", { name: "Expiring soon" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "See all" }));
     expect(onPress).toHaveBeenCalledTimes(1);

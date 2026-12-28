@@ -4,7 +4,6 @@ import { StyleSheet } from "react-native";
 import MembershipScreen from "@/app/(app)/card/membership";
 import ProgressScreen from "@/app/(app)/progress/index";
 import { contrastRatio } from "@/lib/colors";
-import { TOPICS } from "@/lib/palette";
 import { TOKENS } from "@/lib/tokens";
 import { toneColours } from "@/lib/tones";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
@@ -46,10 +45,10 @@ function over(rgba: string, base: string): string {
   return `#${[mix(r, 16), mix(g, 8), mix(b, 0)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The colour a text element is drawn in; zinc-700 when it only has the default class colour. */
-type Host = { props: { style?: unknown }; parent: Host | null };
-const colourOf = (el: Host) => (StyleSheet.flatten(el.props.style as never) as { color?: string } | undefined)?.color ?? "#3f3f46";
-const backgroundOf = (el: Host) => (StyleSheet.flatten(el.parent?.props.style as never) as { backgroundColor?: string } | undefined)?.backgroundColor ?? "#ffffff";
+/** A text element's own inline colour, and its parent's inline background (undefined when only classes colour them). */
+type Host = { props: { style?: unknown; className?: string }; parent: Host | null };
+const colourOf = (el: Host) => (StyleSheet.flatten(el.props.style as never) as { color?: string } | undefined)?.color;
+const backgroundOf = (el: Host) => (StyleSheet.flatten(el.parent?.props.style as never) as { backgroundColor?: string } | undefined)?.backgroundColor;
 
 describe("words on coloured backgrounds stay dark enough to read", () => {
   beforeEach(() => {
@@ -83,12 +82,16 @@ describe("words on coloured backgrounds stay dark enough to read", () => {
       rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 },
     };
     await show(<MembershipScreen />);
+    // Days left is a status chip: its soft (rgba) background sits on the card.
     const days = (await screen.findByText("5 days left")) as unknown as Host;
-    expect(contrastRatio(colourOf(days), backgroundOf(days))).toBeGreaterThanOrEqual(4.5);
-    const classes = screen.getByText("Classes left: 3") as unknown as Host;
-    expect(contrastRatio(colourOf(classes), "#ffffff")).toBeGreaterThanOrEqual(4.5);
-    const freeze = screen.getByText(/^Frozen: /) as unknown as Host;
-    expect(contrastRatio(colourOf(freeze), TOPICS.checkins.tint)).toBeGreaterThanOrEqual(4.5);
+    const chip = backgroundOf(days)!;
+    expect(contrastRatio(colourOf(days)!, chip.startsWith("rgba") ? over(chip, TOKENS.dark.card) : chip)).toBeGreaterThanOrEqual(4.5);
+    // Classes and the freeze line use the theme's ink (NativeWind classes aren't compiled under jest, so check the class), on the card or the subtle freeze box.
+    for (const el of [screen.getByText("Classes left: 3"), screen.getByText(/^Frozen: /)] as unknown as Host[]) {
+      expect(colourOf(el)).toBeUndefined();
+      expect(String(el.props.className)).toMatch(/\btext-ink\b/);
+    }
+    for (const t of [TOKENS.dark, TOKENS.light]) for (const bg of [t.card, t.subtle]) expect(contrastRatio(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("progress numbers: measurement names use the theme's text colours, not coloured tiles", async () => {

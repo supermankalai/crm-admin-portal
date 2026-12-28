@@ -2,7 +2,10 @@ import fs from "fs";
 import path from "path";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colorScheme } from "nativewind";
+import { renderHook } from "@testing-library/react-native";
+import { useBrand } from "@/hooks/use-brand";
 import { contrastRatio, deriveBrand } from "@/lib/colors";
+import * as palette from "@/lib/palette";
 import { withAlpha } from "@/lib/palette";
 import { CSS_VARS, TOKENS, type ThemeName, type Tokens } from "@/lib/tokens";
 import { loadTheme, navigationThemeFor, setTheme, THEME_KEY } from "@/lib/theme";
@@ -128,5 +131,13 @@ describe("theme choice", () => {
     const dark = navigationThemeFor("dark");
     expect([dark.dark, dark.colors.background, dark.colors.card, dark.colors.text]).toEqual([true, TOKENS.dark.page, TOKENS.dark.card, TOKENS.dark.ink]);
     expect(navigationThemeFor("light").colors.background).toBe(TOKENS.light.page);
+  });
+});
+
+describe("the old colour system", () => {
+  it("the old colour system is gone", async () => {
+    for (const name of ["TOPICS", "TONES", "AVATAR_COLORS", "avatarColors", "statusBarStyle", "PAGE_BG"]) expect([name, name in palette]).toEqual([name, false]);
+    const { result } = await renderHook(() => useBrand());
+    expect(Object.keys(result.current).sort()).toEqual(["accent", "base", "fill", "mark", "onFill"]);
   });
 });

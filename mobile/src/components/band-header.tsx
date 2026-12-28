@@ -17,15 +17,12 @@ import { Button } from "./ui";
  * (Band…) are from the old gym-coloured band; screens keep calling them.
  */
 
-/** @deprecated The first card no longer overlaps the header. */
-export const OVERLAP = 0;
-
 /**
  * A tab screen's header: the gym monogram (or `avatar`, the member's own picture) with the gym and
  * role (tap to switch gym when there is more than one), round buttons on the right, then an optional
  * line above the title (the date), the title itself, and optional controls or numbers under it (`hero`).
  */
-export function BandHeader({ title, right, hero, kicker, avatar }: { title: string; right?: ReactNode; hero?: ReactNode; kicker?: string; avatar?: ReactNode; /** @deprecated */ overlap?: boolean }) {
+export function BandHeader({ title, right, hero, kicker, avatar }: { title: string; right?: ReactNode; hero?: ReactNode; kicker?: string; avatar?: ReactNode }) {
   const { gym, gyms } = useSession();
   const t = useTheme();
   const router = useRouter();
@@ -98,7 +95,7 @@ export function BandButton({ icon, label, onPress, accessibilityHint, count = 0 
  * Content at the top of a stack screen, under its (page-coloured) header: a summary or a search
  * field.
  */
-export function BandTail({ children }: { children?: ReactNode; /** @deprecated */ overlap?: boolean }) {
+export function BandTail({ children }: { children?: ReactNode }) {
   if (!children) return null;
   return <View className="px-4 pb-1 pt-1">{children}</View>;
 }

@@ -1,4 +1,4 @@
-import { contrastRatio, deriveBrand, onColor, safeBrand } from "@/lib/colors";
+import { deriveBrand, safeBrand } from "@/lib/colors";
 import { useTheme } from "@/lib/theme";
 import { useSession } from "./use-session";
 
@@ -12,14 +12,5 @@ export function useBrand(override?: string | null) {
   const { name } = useTheme();
   const base = safeBrand(override ?? gym?.brandColor);
   const derived = deriveBrand(base, name);
-  return {
-    base,
-    ...derived,
-    /** @deprecated Use `fill` (backgrounds) or `base` (plan card). */
-    brand: base,
-    /** @deprecated Use `onFill`. */
-    onBrand: onColor(base),
-    /** @deprecated Use `accent`. */
-    brandText: contrastRatio(base, "#ffffff") >= 3 ? base : "#18181b",
-  };
+  return { base, ...derived };
 }

@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { APP_FONT, Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
 import { onColor } from "@/lib/colors";
-import { withAlpha, type Topic } from "@/lib/palette";
+import { withAlpha } from "@/lib/palette";
 import { useTheme } from "@/lib/theme";
 import { toneColours, type Tone } from "@/lib/tones";
 import { PressScale } from "./motion";
@@ -159,9 +159,7 @@ export function useCardStyle(): ViewStyle {
   return t.name === "dark" ? { borderWidth: 1, borderColor: t.line } : { boxShadow: "0 1px 2px rgba(23,23,26,0.04), 0 8px 24px rgba(23,23,26,0.06)" };
 }
 
-export const LIFT = { shadowColor: "#18181b", shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 4 } as const; // @deprecated: use useCardStyle()
-
-export function Card({ children, className = "", testID }: { children: ReactNode; className?: string; testID?: string; /** @deprecated Every card sits the same way now. */ lifted?: boolean }) {
+export function Card({ children, className = "", testID }: { children: ReactNode; className?: string; testID?: string }) {
   const card = useCardStyle();
   return (
     <View testID={testID} className={`rounded-[22px] bg-card p-4 ${className}`} style={card}>
@@ -170,7 +168,7 @@ export function Card({ children, className = "", testID }: { children: ReactNode
   );
 }
 
-export function ListRow({ title, subtitle, icon, onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; /** @deprecated Icons are neutral now. */ topic?: Topic; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
+export function ListRow({ title, subtitle, icon, onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
   const t = useTheme();
   const content = (
     <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">

@@ -18,7 +18,7 @@ import {
 } from "@fitcrm/shared/domain/follow-ups";
 import { StatusChip } from "@/components/status-chip";
 import { Button, ChipGroup, FormError, TextField } from "@/components/ui";
-import type { Tone } from "@/lib/palette";
+import type { Tone } from "@/lib/tones";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useRecordOutcome, type CallLead } from "@/lib/follow-up-queries";
