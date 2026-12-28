@@ -76,11 +76,13 @@ describe("the gym colour", () => {
         const d = deriveBrand(brand, theme);
         const got = {
           accent: contrastRatio(d.accent, card) >= 4.5,
+          // Links also sit straight on the page (a section's "See all").
+          accentOnPage: contrastRatio(d.accent, TOKENS[theme].page) >= 4.5,
           mark: contrastRatio(d.mark, card) >= 3,
           onFill: contrastRatio(d.onFill, d.fill) >= 4.3,
           fill: theme === "dark" || contrastRatio(brand, card) < 1.5 ? contrastRatio(d.fill, card) >= 3 : d.fill === brand,
         };
-        expect([theme, brand, got]).toEqual([theme, brand, { accent: true, mark: true, onFill: true, fill: true }]);
+        expect([theme, brand, got]).toEqual([theme, brand, { accent: true, accentOnPage: true, mark: true, onFill: true, fill: true }]);
       }
     }
   });
@@ -96,7 +98,8 @@ describe("the gym colour", () => {
     const green = deriveBrand("#0A3D12", "dark");
     expect([green.accent.toLowerCase(), green.fill.toLowerCase()]).toEqual(["#19992d", "#157f25"]);
     expect(deriveBrand("#4338CA", "dark").fill.toLowerCase()).toBe("#5a50d0");
-    expect(deriveBrand("#EA580C", "light").accent.toLowerCase()).toBe("#cd4d0b");
+    // One step darker than the plan's #cd4d0b: Light links are measured against the page (darker than cards).
+    expect(deriveBrand("#EA580C", "light").accent.toLowerCase()).toBe("#be480a");
   });
 });
 

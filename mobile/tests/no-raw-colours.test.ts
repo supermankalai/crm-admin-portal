@@ -9,7 +9,7 @@ import path from "path";
  */
 const ROOT = path.join(__dirname, "..");
 
-const ALLOW = ["src/app/live/[kind]/[sessionId].tsx", "src/components/live-join.tsx", "src/components/studio/clip-player.tsx", "src/app/(app)/progress/photo.tsx", "src/components/home/avatar.tsx"];
+const ALLOW = ["src/app/live/[kind]/[sessionId].tsx", "src/components/studio/clip-player.tsx", "src/app/(app)/progress/photo.tsx", "src/components/home/avatar.tsx"];
 
 const RULES: { name: string; re: RegExp }[] = [
   { name: "fixed colour class", re: /(?<![\w-])(?:active:)?(?:bg|text|border|divide)-(?:white|black|zinc|gray|neutral|slate|stone|red|amber|yellow|orange|green|emerald|lime|teal|cyan|sky|blue|indigo|violet|purple|pink|rose)(?:-\d{2,3})?(?![\w-])/ },

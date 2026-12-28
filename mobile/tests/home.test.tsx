@@ -7,9 +7,10 @@ import AnnouncementsScreen from "@/app/(app)/more/announcements";
 import MoreScreen from "@/app/(app)/more/index";
 import { planCardColours } from "@/components/home/member-card";
 import { __resetMotionForTests } from "@/components/motion";
-import { contrastRatio } from "@/lib/colors";
+import { contrastRatio, hslToHex, overColour } from "@/lib/colors";
 import { __resetCartForTests } from "@/lib/cart";
 import { weeklyVisits } from "@/lib/home";
+import { withAlpha } from "@/lib/palette";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 
 const mockPush = jest.fn();
@@ -175,6 +176,19 @@ describe("member home", () => {
 });
 
 describe("plan card", () => {
+  it("plan card: the corner highlight and the darker end never lower the text's contrast, across a grid of gym colours", () => {
+    const white = hslToHex(0, 0, 1);
+    const grid = ["#DC2626", "#2563EB", "#7C3AED", "#6978a5", "#1e78e1", "#4b873c", "#787887", "#E0CE3A", "#0A3D12", "#EA580C", "#4338CA"];
+    for (let h = 0; h < 12; h++) for (const s of [0.5, 0.75, 1]) for (const l of [0.3, 0.45, 0.6, 0.75]) grid.push(hslToHex(h / 12, s, l));
+    for (const base of grid) {
+      const c = planCardColours(base);
+      // White or near-black text can't always reach 4.5 on a mid colour; it must never get worse than that.
+      const floor = Math.min(4.5, contrastRatio(c.text, base)) - 1e-6;
+      const glowed = overColour(withAlpha(white, c.glow), base);
+      expect([base, contrastRatio(c.text, glowed) >= floor, contrastRatio(c.text, c.end) >= floor]).toEqual([base, true, true]);
+    }
+  });
+
   it("plan card: days left counts up once and is labelled", async () => {
     const first = await show();
     // Screen readers hear the whole line while the number counts up to the real value.

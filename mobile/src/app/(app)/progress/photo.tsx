@@ -1,13 +1,20 @@
-import { Alert, View } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventScreenCapture } from "expo-screen-capture";
-import { Button, EmptyState, FormError } from "@/components/ui";
+import { PressScale } from "@/components/motion";
+import { Text } from "@/components/text";
+import { EmptyState } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { absoluteUrl } from "@/lib/config";
 import { errorMessage } from "@/lib/errors";
 import { useDeletePhoto, useMemberProgress } from "@/lib/fitness-queries";
 import { date } from "@/lib/format";
+import { TOKENS } from "@/lib/tokens";
+
+/** The viewer is always black, so its controls use the Dark colours whichever theme is chosen. */
+const DARK = TOKENS.dark;
 
 /** One progress photo, full size. Screenshots are blocked; the image is kept in memory only. */
 export default function PhotoViewer() {
@@ -36,8 +43,27 @@ export default function PhotoViewer() {
         accessibilityLabel={`Progress photo from ${date(takenOn)}`}
         accessibilityIgnoresInvertColors
       />
-      <FormError message={remove.error ? errorMessage(remove.error) : null} />
-      <Button label="Delete photo" variant="danger" icon="trash-outline" onPress={confirmDelete} loading={remove.isPending} disabled={!online} />
+      {remove.error ? (
+        <View accessibilityRole="alert" style={{ backgroundColor: DARK.badSoft }} className="rounded-2xl p-3.5">
+          <Text style={{ color: DARK.bad }} className="text-sm">
+            {errorMessage(remove.error)}
+          </Text>
+        </View>
+      ) : null}
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel="Delete photo"
+        accessibilityState={{ disabled: !online || remove.isPending, busy: remove.isPending }}
+        disabled={!online || remove.isPending}
+        onPress={confirmDelete}
+        style={{ backgroundColor: DARK.badSoft }}
+        className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-full px-5 ${!online || remove.isPending ? "opacity-50" : ""}`}
+      >
+        {remove.isPending ? <ActivityIndicator color={DARK.bad} /> : <Ionicons name="trash-outline" size={20} color={DARK.bad} />}
+        <Text className="text-base font-bold" style={{ color: DARK.bad }}>
+          Delete photo
+        </Text>
+      </PressScale>
     </View>
   );
 }

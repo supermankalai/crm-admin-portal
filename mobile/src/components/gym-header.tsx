@@ -17,11 +17,12 @@ export function GymLogo({ name, logoUrl, brandColor, size = 40, round = false }:
   const uri = absoluteUrl(logoUrl);
   const radius = round ? size / 2 : 10;
   if (uri && !failed) {
-    const image = <Image source={{ uri }} style={{ width: round ? size * 0.68 : size, height: round ? size * 0.68 : size, borderRadius: round ? 0 : 10 }} contentFit="contain" accessibilityIgnoresInvertColors onError={() => setFailed(true)} cachePolicy="memory" />;
-    if (!round) return image;
+    // Logos are drawn for light backgrounds (the web shows them on white), so they always sit on
+    // white: a dark logo would vanish on Dark.
+    const inner = round ? size * 0.68 : size * 0.8;
     return (
-      <View style={{ width: size, height: size, borderRadius: radius }} className="items-center justify-center overflow-hidden border border-line bg-card">
-        {image}
+      <View testID="gym-logo" style={{ width: size, height: size, borderRadius: radius, backgroundColor: "white" }} className="items-center justify-center overflow-hidden border border-line">
+        <Image source={{ uri }} style={{ width: inner, height: inner }} contentFit="contain" accessibilityIgnoresInvertColors onError={() => setFailed(true)} cachePolicy="memory" />
       </View>
     );
   }

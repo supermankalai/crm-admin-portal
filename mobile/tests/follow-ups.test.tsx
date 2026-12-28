@@ -299,6 +299,13 @@ describe("dashboard", () => {
     expect(screen.getByText("₹12,400")).toBeTruthy();
   });
 
+  it("Collected today ends on the exact amount, paise included", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 786950, monthMinor: 32450000 } };
+    await show(<DashboardTab />);
+    expect(await screen.findByLabelText("Collected today, ₹7,869.50")).toBeTruthy();
+    expect(await screen.findByText("₹7,869.50")).toBeTruthy();
+  });
+
   it("greets the owner and leads with money collected; dues open Alerts", async () => {
     routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 1240000, monthMinor: 32450000 }, overdue: { count: 6, totalMinor: 1800000 } };
     await show(<DashboardTab />);

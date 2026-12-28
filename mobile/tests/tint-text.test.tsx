@@ -1,16 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import MembershipScreen from "@/app/(app)/card/membership";
 import ProgressScreen from "@/app/(app)/progress/index";
+import PhotoViewer from "@/app/(app)/progress/photo";
 import { contrastRatio } from "@/lib/colors";
+import { applyTheme } from "@/lib/theme";
 import { TOKENS } from "@/lib/tokens";
 import { toneColours } from "@/lib/tones";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 
+let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (fn: () => void) => fn(),
 }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -92,6 +95,24 @@ describe("words on coloured backgrounds stay dark enough to read", () => {
       expect(String(el.props.className)).toMatch(/\btext-ink\b/);
     }
     for (const t of [TOKENS.dark, TOKENS.light]) for (const bg of [t.card, t.subtle]) expect(contrastRatio(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("photo viewer: Delete photo reads on the black viewer in Light too", async () => {
+    mockParams = { id: "p1", takenOn: "2026-12-01" };
+    routes["GET /member/progress"] = { entries: [], photos: [{ id: "p1", url: "/p1.jpg", takenOn: "2026-12-01" }] };
+    await act(async () => applyTheme("light"));
+    try {
+      await show(<PhotoViewer />);
+      const label = (await screen.findByText("Delete photo")) as unknown as Host;
+      const button = screen.getByRole("button", { name: "Delete photo" }) as unknown as Host;
+      // What the button draws: its inline colour, or the soft red its class names, over the black viewer.
+      const own = (StyleSheet.flatten(button.props.style as never) as { backgroundColor?: string } | undefined)?.backgroundColor;
+      const back = own ?? (/\bbg-bad-soft\b/.test(String(button.props.className)) ? TOKENS.light.badSoft : "rgba(0,0,0,0)");
+      expect(contrastRatio(colourOf(label)!, back.startsWith("rgba") ? over(back, "#000000") : back)).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      await act(async () => applyTheme("dark"));
+      mockParams = {};
+    }
   });
 
   it("progress numbers: measurement names use the theme's text colours, not coloured tiles", async () => {

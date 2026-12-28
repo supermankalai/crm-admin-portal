@@ -1,7 +1,8 @@
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import { BandHeader, BandText } from "@/components/band-header";
 import { SectionHeading, Stat, StatGrid, StatStrip } from "@/components/blocks";
+import { GymLogo } from "@/components/gym-header";
 import { StatusChip } from "@/components/status-chip";
 import { ChipGroup } from "@/components/ui";
 import { useStackHeader } from "@/hooks/use-stack-header";
@@ -54,6 +55,15 @@ describe("shared pieces", () => {
     await render(<StatGrid cells={[{ icon: "people", value: "128", label: "Active members", sub: "+6 this month", onPress }]} />);
     await fireEvent.press(screen.getByRole("button", { name: "128 Active members, +6 this month" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("an uploaded gym logo sits on a white backing in both shapes, so a dark logo shows on Dark", async () => {
+    for (const round of [true, false]) {
+      const view = await render(<GymLogo name="Iron Temple" logoUrl="/uploads/logo.png" size={44} round={round} />);
+      const backing = StyleSheet.flatten(screen.getByTestId("gym-logo").props.style) as { backgroundColor?: string };
+      expect([round, backing.backgroundColor]).toEqual([round, "white"]);
+      await view.unmount();
+    }
   });
 
   it("each number in a stat strip reads as one item with its label", async () => {

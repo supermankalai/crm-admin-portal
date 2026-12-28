@@ -6,7 +6,7 @@ import { CountUp, PressScale } from "@/components/motion";
 import { Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
-import { contrastRatio, deriveBrand, hexToHsl, hslToHex, luminance, onColor } from "@/lib/colors";
+import { contrastRatio, deriveBrand, hexToHsl, hslToHex, luminance, onColor, overColour } from "@/lib/colors";
 import { errorMessage } from "@/lib/errors";
 import { dayLabel, time } from "@/lib/format";
 import { useHomeSummary, useMembership } from "@/lib/member-queries";
@@ -14,14 +14,19 @@ import { withAlpha } from "@/lib/palette";
 
 /** How far the gradient darkens the gym colour (HSL lightness), at most. */
 const DARKEN = 0.18;
+/** The soft white highlight in the top-right corner, at its strongest. */
+const GLOW = 0.18;
+const WHITE = hslToHex(0, 0, 1);
 
 /**
  * The plan card's colours for a gym colour: the text (white or near-black, whichever reads
  * better), the darker end of the gradient (darkened in 0.03 steps up to 0.18, but never so far that
  * the text drops under 4.5:1), and the Renew pill (the text colour) with its label in the gym
- * colour, or a readable shade of it when the gym colour itself is too close to the pill.
+ * colour, or a readable shade of it when the gym colour itself is too close to the pill. The
+ * corner highlight (`glow`, its white opacity) is softened in 0.02 steps until it no longer lowers
+ * the text's contrast below 4.5:1 (or below what the gym colour itself gives, when that is less).
  */
-export function planCardColours(base: string): { text: string; end: string; pill: string; pillText: string } {
+export function planCardColours(base: string): { text: string; end: string; pill: string; pillText: string; glow: number } {
   const text = onColor(base);
   const [h, s, l] = hexToHsl(base);
   let end = base;
@@ -32,7 +37,10 @@ export function planCardColours(base: string): { text: string; end: string; pill
   }
   const pill = text;
   const pillText = contrastRatio(base, pill) >= 4.5 ? base : deriveBrand(base, luminance(pill) > 0.5 ? "light" : "dark").accent;
-  return { text, end, pill, pillText };
+  const floor = Math.min(4.5, contrastRatio(text, base));
+  let glow = GLOW;
+  while (glow > 0 && contrastRatio(text, overColour(withAlpha(WHITE, glow), base)) < floor) glow = Math.max(0, Math.round((glow - 0.02) * 100) / 100);
+  return { text, end, pill, pillText, glow };
 }
 
 /**
@@ -64,7 +72,7 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
             <Stop offset="1" stopColor={c.end} />
           </LinearGradient>
           <RadialGradient id="plan-glow" cx="100%" cy="0%" r="65%" fx="100%" fy="0%">
-            <Stop offset="0" stopColor="white" stopOpacity={0.18} />
+            <Stop offset="0" stopColor="white" stopOpacity={c.glow} />
             <Stop offset="1" stopColor="white" stopOpacity={0} />
           </RadialGradient>
         </Defs>

@@ -127,7 +127,8 @@ function Hero({ d }: { d: Dashboard }) {
         {d.revenue ? (
           <CountUp
             value={d.revenue.todayMinor}
-            format={(n) => wholeMoney(Math.round(n / 100) * 100, d.currency)}
+            // Whole rupees while counting; the exact amount (paise too) once it lands.
+            format={(n) => wholeMoney(n === d.revenue?.todayMinor ? n : Math.round(n / 100) * 100, d.currency)}
             playKey="dash-collected"
             className="text-[48px] font-extrabold leading-[52px] tracking-[-0.96px] tabular-nums text-ink"
           />

@@ -61,7 +61,7 @@ export function hslToHex(h: number, s: number, l: number): string {
  * - `fill` for buttons, the tab pill, selected chips and switches (Dark: at least 3:1 on a card;
  *   Light: the gym colour itself, unless it is nearly white);
  * - `mark` for progress bars and charts (at least 3:1);
- * - `accent` for coloured words and links (at least 4.5:1);
+ * - `accent` for coloured words and links (at least 4.5:1 on cards and on the page);
  * - `onFill`, white or near-black, for text on `fill`.
  * The lightness steps by 0.03 (up on Dark, down on Light) within 0.04–0.96. Greys keep their
  * own saturation so they don't turn red.
@@ -71,7 +71,10 @@ export function deriveBrand(brand: string, theme: ThemeName): { fill: string; ma
   const card = TOKENS[theme].card;
   const toward = (min: number) => stepToward(brand, card, min, dark);
   const fill = dark || contrastRatio(brand, card) < 1.5 ? toward(3) : brand;
-  return { fill, mark: toward(3), accent: toward(4.5), onFill: onColor(fill) };
+  // Links sit on cards and straight on the page: measure against the one they read worse on
+  // (Dark: the lighter card; Light: the darker page).
+  const accent = stepToward(brand, dark ? card : TOKENS.light.page, 4.5, dark);
+  return { fill, mark: toward(3), accent, onFill: onColor(fill) };
 }
 
 /**
