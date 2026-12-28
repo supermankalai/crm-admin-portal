@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
+import { ActivityIndicator, Animated, Pressable, Switch, Text, TextInput, View, type SwitchProps, type TextInputProps } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBrand } from "@/hooks/use-brand";
+import { TOPICS, withAlpha, type Topic } from "@/lib/palette";
 
 /**
  * Small, accessible building blocks. Touch targets are at least 48pt, every control has a
@@ -24,9 +25,9 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
   const isDisabled = disabled || loading;
   const styles = {
     primary: { container: "", text: "", bg: brand, fg: onBrand },
-    secondary: { container: "border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900", text: "text-zinc-900 dark:text-zinc-50", bg: undefined, fg: undefined },
-    ghost: { container: "bg-transparent", text: "text-zinc-700 dark:text-zinc-200", bg: undefined, fg: undefined },
-    danger: { container: "bg-red-600", text: "text-white", bg: undefined, fg: undefined },
+    secondary: { container: "border border-zinc-200 bg-white", text: "text-zinc-900", bg: undefined, fg: undefined },
+    ghost: { container: "bg-transparent", text: "text-zinc-700", bg: undefined, fg: undefined },
+    danger: { container: "bg-red-100", text: "text-red-700", bg: undefined, fg: undefined },
   }[variant];
   return (
     <Pressable
@@ -37,10 +38,10 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
       onPress={onPress}
-      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-4 ${styles.container} ${isDisabled ? "opacity-50" : "active:opacity-80"}`}
+      className={`min-h-[50px] flex-row items-center justify-center gap-2 rounded-[14px] px-4 ${styles.container} ${isDisabled ? "opacity-50" : "active:opacity-80"}`}
       style={styles.bg ? { backgroundColor: styles.bg } : undefined}
     >
-      {loading ? <ActivityIndicator color={styles.fg ?? undefined} /> : icon ? <Ionicons name={icon} size={20} color={styles.fg ?? (variant === "danger" ? "#fff" : "#71717a")} /> : null}
+      {loading ? <ActivityIndicator color={styles.fg ?? undefined} /> : icon ? <Ionicons name={icon} size={20} color={styles.fg ?? (variant === "danger" ? "#b91c1c" : "#52525b")} /> : null}
       <Text className={`text-base font-semibold ${styles.text}`} style={styles.fg ? { color: styles.fg } : undefined}>
         {label}
       </Text>
@@ -54,14 +55,14 @@ export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ 
   const [hidden, setHidden] = useState(!!secureTextEntry);
   return (
     <View className="gap-1.5">
-      <Text className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{label}</Text>
-      <View className={`min-h-12 flex-row items-center rounded-xl border bg-white px-3 dark:bg-zinc-900 ${error ? "border-red-500" : "border-zinc-300 dark:border-zinc-700"}`}>
+      <Text className="text-[13px] font-medium text-zinc-700">{label}</Text>
+      <View className={`min-h-12 flex-row items-center rounded-xl border bg-zinc-100 px-3 ${error ? "border-red-500" : "border-zinc-200"}`}>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
           accessibilityHint={hint}
           placeholderTextColor="#a1a1aa"
-          className="flex-1 py-3 text-base text-zinc-900 dark:text-zinc-50"
+          className="flex-1 py-3 text-base text-zinc-900"
           secureTextEntry={hidden}
           {...props}
         />
@@ -106,10 +107,11 @@ export function Banner({ tone, icon, children }: { tone: "info" | "warning" | "d
 }
 
 export function EmptyState({ icon, title, description, action }: { icon: keyof typeof Ionicons.glyphMap; title: string; description?: string; action?: ReactNode }) {
+  const { brand } = useBrand();
   return (
     <View className="items-center gap-3 px-6 py-12">
-      <View className="rounded-full bg-zinc-100 p-4 dark:bg-zinc-800">
-        <Ionicons name={icon} size={28} color="#71717a" />
+      <View style={{ backgroundColor: withAlpha(brand, 0.12) }} className="rounded-full p-5">
+        <Ionicons name={icon} size={30} color={brand} />
       </View>
       <Text accessibilityRole="header" className="text-center text-lg font-semibold text-zinc-900 dark:text-zinc-50">
         {title}
@@ -136,23 +138,35 @@ export function Skeleton({ className = "h-5 w-full" }: { className?: string }) {
   return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-zinc-200 dark:bg-zinc-800 ${className}`} />;
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <View className={`rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>{children}</View>;
+/** Lifted cards cast a soft shadow: the first card over the band, sheets. */
+export const LIFT = { shadowColor: "#18181b", shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 4 } as const;
+
+export function Card({ children, className = "", lifted = false }: { children: ReactNode; className?: string; lifted?: boolean }) {
+  return (
+    <View className={`rounded-2xl bg-white p-4 ${className}`} style={lifted ? LIFT : undefined}>
+      {children}
+    </View>
+  );
 }
 
-export function ListRow({ title, subtitle, icon, onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
+export function ListRow({ title, subtitle, icon, topic = "neutral", onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; topic?: Topic; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
+  const colours = destructive ? { solid: "#dc2626", tint: "#fee2e2" } : TOPICS[topic];
   const content = (
     <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
-      {icon ? <Ionicons name={icon} size={22} color={destructive ? "#dc2626" : "#71717a"} /> : null}
+      {icon ? (
+        <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: colours.tint }} className="items-center justify-center">
+          <Ionicons name={icon} size={19} color={colours.solid} />
+        </View>
+      ) : null}
       <View className="flex-1">
-        <Text className={`text-base ${destructive ? "text-red-600" : "text-zinc-900 dark:text-zinc-50"}`}>{title}</Text>
-        {subtitle ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</Text> : null}
+        <Text className={`text-base font-medium ${destructive ? "text-red-600" : "text-zinc-900"}`}>{title}</Text>
+        {subtitle ? <Text className="text-sm text-zinc-500">{subtitle}</Text> : null}
       </View>
       {right ?? (onPress ? <Ionicons name="chevron-forward" size={18} color="#a1a1aa" /> : null)}
     </View>
   );
   return onPress ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityHint={accessibilityHint} onPress={onPress} className="active:bg-zinc-100 dark:active:bg-zinc-800">
+    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityHint={accessibilityHint} onPress={onPress} className="active:bg-zinc-100">
       {content}
     </Pressable>
   ) : (
@@ -162,9 +176,10 @@ export function ListRow({ title, subtitle, icon, onPress, right, accessibilityHi
 
 /** A single-choice row of chips (filters, payment method, location). */
 export function ChipGroup<T extends string | undefined>({ label, options, value, onChange }: { label?: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const { brand, onBrand } = useBrand();
   return (
     <View className="gap-1.5">
-      {label ? <Text className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{label}</Text> : null}
+      {label ? <Text className="text-[13px] font-medium text-zinc-700">{label}</Text> : null}
       <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row flex-wrap gap-2">
         {options.map((o) => {
           const on = o.value === value;
@@ -175,13 +190,22 @@ export function ChipGroup<T extends string | undefined>({ label, options, value,
               accessibilityLabel={o.label}
               accessibilityState={{ selected: on, checked: on }}
               onPress={() => onChange(o.value)}
-              className={`min-h-11 justify-center rounded-full border px-4 ${on ? "border-zinc-900 bg-zinc-900 dark:border-zinc-50 dark:bg-zinc-50" : "border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"}`}
+              className={`min-h-11 justify-center rounded-full border px-4 ${on ? "" : "border-zinc-200 bg-white"}`}
+              style={on ? { backgroundColor: brand, borderColor: brand } : undefined}
             >
-              <Text className={on ? "font-semibold text-white dark:text-zinc-900" : "text-zinc-800 dark:text-zinc-200"}>{o.label}</Text>
+              <Text className={on ? "font-semibold" : "font-medium text-zinc-800"} style={on ? { color: onBrand } : undefined}>
+                {o.label}
+              </Text>
             </Pressable>
           );
         })}
       </View>
     </View>
   );
+}
+
+/** An on/off switch in the gym colour. */
+export function BrandSwitch(props: SwitchProps) {
+  const { brand } = useBrand();
+  return <Switch trackColor={{ false: "#d4d4d8", true: brand }} thumbColor="#ffffff" ios_backgroundColor="#d4d4d8" {...props} />;
 }

@@ -1,13 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBrand } from "@/hooks/use-brand";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { Banner } from "./ui";
-import { GymHeader } from "./gym-header";
+import { BandHeader, OVERLAP } from "./band-header";
 
 /**
- * Standard tab screen: gym header, offline / read-only banners, then scrollable content with
- * pull-to-refresh. Offline, the last known data stays on screen with a clear banner.
+ * Standard tab screen: the gym-coloured band (gym, title, optional controls), offline / read-only
+ * banners, then the content with pull-to-refresh. The band scrolls away with the content; the
+ * status bar area stays in the gym colour. Offline, the last known data stays on screen with a
+ * clear banner.
  */
 export function Screen({
   title,
@@ -16,25 +20,37 @@ export function Screen({
   scroll = true,
   header,
   padded = true,
+  right,
+  hero,
+  overlap = false,
 }: {
   title: string;
   children: ReactNode;
   onRefresh?: () => Promise<unknown>;
   scroll?: boolean;
-  /** Replaces the standard gym header (the member Home has its own top bar). */
+  /** Replaces the standard band (the member Home has its own top bar). */
   header?: ReactNode;
   /** Without scrolling: false when the content brings its own padding. */
   padded?: boolean;
+  /** A button on the band, right of the gym name. */
+  right?: ReactNode;
+  /** Controls or numbers on the band, under the title. */
+  hero?: ReactNode;
+  /** The first card pulls up over the bottom of the band. */
+  overlap?: boolean;
 }) {
   const online = useOnline();
   const { gym, offline } = useSession();
+  const { brand } = useBrand();
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const isMember = gym?.role === "MEMBER";
   const readOnly = gym && !gym.access.writable;
+  const band = header ? null : <BandHeader title={title} right={right} hero={hero} overlap={overlap} />;
 
   const body = scroll ? (
     <ScrollView
-      contentContainerClassName="gap-4 p-4 pb-10"
+      contentContainerClassName="pb-10"
       refreshControl={
         onRefresh ? (
           <RefreshControl
@@ -51,15 +67,21 @@ export function Screen({
         ) : undefined
       }
     >
-      {children}
+      {band}
+      <View className={`gap-4 px-4 ${overlap ? "" : "pt-4"}`} style={overlap ? { marginTop: -OVERLAP } : undefined}>
+        {children}
+      </View>
     </ScrollView>
   ) : (
-    <View className={padded ? "flex-1 p-4" : "flex-1"}>{children}</View>
+    <>
+      {band}
+      <View className={padded ? "flex-1 p-4" : "flex-1"}>{children}</View>
+    </>
   );
 
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
-      {header ?? <GymHeader title={title} />}
+    <View className="flex-1 bg-zinc-100">
+      {header ?? <View style={{ height: insets.top, backgroundColor: brand }} />}
       {!online || offline ? (
         <Banner tone="warning" icon="cloud-offline-outline">
           You&apos;re offline. Showing the last saved data — bookings and payments need a connection.

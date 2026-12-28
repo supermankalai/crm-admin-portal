@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Application from "expo-application";
 import { LockScreen } from "@/components/lock-screen";
 import { useAppLock } from "@/hooks/use-app-lock";
+import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { apiConfig } from "@/lib/config";
 import { clearAllCaches, connectQueryToDevice, forgetGym, persister, queryClient, shouldPersist } from "@/lib/query";
@@ -16,6 +17,7 @@ import { secure } from "@/lib/secure";
 import { configurePushHandling, dismissDeliveredAlerts } from "@/lib/push";
 import { bootstrap, session } from "@/lib/session";
 import { forceLightTheme, navigationTheme } from "@/lib/theme";
+import { statusBarStyle } from "@/lib/palette";
 
 forceLightTheme();
 void SplashScreen.preventAutoHideAsync();
@@ -30,6 +32,7 @@ session.onLeaveGym(forgetGym);
 export default function RootLayout() {
   const s = useSession();
   const covered = useAppLock();
+  const { onBrand } = useBrand();
 
   useEffect(() => connectQueryToDevice(), []);
   useEffect(() => {
@@ -65,7 +68,8 @@ export default function RootLayout() {
         }}
       >
         <ThemeProvider value={navigationTheme}>
-          <StatusBar style="dark" />
+          {/* Inside a gym the top of every screen is the gym colour. */}
+          <StatusBar style={s.gym && !s.locked ? statusBarStyle(onBrand) : "dark"} />
           {s.phase === "booting" ? (
             <View className="flex-1 bg-white dark:bg-zinc-950" />
           ) : s.locked ? (
