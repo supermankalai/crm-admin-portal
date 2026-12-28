@@ -1,11 +1,25 @@
-import { contrastRatio, onColor, safeBrand } from "@/lib/colors";
+import { contrastRatio, deriveBrand, onColor, safeBrand } from "@/lib/colors";
+import { useTheme } from "@/lib/theme";
 import { useSession } from "./use-session";
 
-/** The selected gym's brand colour and a readable text colour to put on it. */
+/**
+ * The selected gym's colour, made readable in the current theme (see deriveBrand):
+ * `fill`/`onFill` for buttons, the tab pill and selected controls, `mark` for bars and charts,
+ * `accent` for coloured words and links. `base` is the gym's own colour, for the member plan card.
+ */
 export function useBrand(override?: string | null) {
   const { gym } = useSession();
-  const brand = safeBrand(override ?? gym?.brandColor);
-  // The gym colour as text on white, when it is dark enough to read; near-black otherwise.
-  const brandText = contrastRatio(brand, "#ffffff") >= 3 ? brand : "#18181b";
-  return { brand, onBrand: onColor(brand), brandText };
+  const { name } = useTheme();
+  const base = safeBrand(override ?? gym?.brandColor);
+  const derived = deriveBrand(base, name);
+  return {
+    base,
+    ...derived,
+    /** @deprecated Use `fill` (backgrounds) or `base` (plan card). */
+    brand: base,
+    /** @deprecated Use `onFill`. */
+    onBrand: onColor(base),
+    /** @deprecated Use `accent`. */
+    brandText: contrastRatio(base, "#ffffff") >= 3 ? base : "#18181b",
+  };
 }

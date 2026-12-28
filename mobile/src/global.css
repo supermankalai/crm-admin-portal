@@ -1,3 +1,44 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * The app's colours (src/lib/tokens.ts holds the same values for code; a test keeps them in step).
+ * Light is the :root block; Dark, the default, is the prefers-color-scheme block, which applies
+ * when the app calls colorScheme.set("dark").
+ */
+:root {
+  --page: #F5F5F2;
+  --card: #FFFFFF;
+  --subtle: #F0F0EC;
+  --line: #E8E8E3;
+  --ink: #17171A;
+  --muted: #6B6B70;
+  --tabbar: #FFFFFF;
+  --good: #15803D;
+  --warn: #B45309;
+  --bad: #B91C1C;
+  --badge: #E11D48;
+  --good-soft: rgba(21,128,61,0.12);
+  --warn-soft: rgba(180,83,9,0.12);
+  --bad-soft: rgba(185,28,28,0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0B0B0C;
+    --card: #161618;
+    --subtle: #222225;
+    --line: rgba(255,255,255,0.08);
+    --ink: #F4F4F5;
+    --muted: #A1A1AA;
+    --tabbar: #111113;
+    --good: #4ADE80;
+    --warn: #FBBF24;
+    --bad: #F87171;
+    --badge: #E11D48;
+    --good-soft: rgba(74,222,128,0.16);
+    --warn-soft: rgba(251,191,36,0.16);
+    --bad-soft: rgba(248,113,113,0.16);
+  }
+}
