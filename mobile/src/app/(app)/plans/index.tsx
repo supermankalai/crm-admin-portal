@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { BandAction } from "@/components/band-header";
 import { SectionHeading } from "@/components/blocks";

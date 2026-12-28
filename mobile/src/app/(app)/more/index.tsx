@@ -1,4 +1,5 @@
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { InitialsAvatar } from "@/components/blocks";

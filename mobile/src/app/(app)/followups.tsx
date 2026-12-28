@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { CALL_OUTCOME_LABELS, nextStepText, type FollowUpDay, type FollowUpScope, type NextStep } from "@fitcrm/shared/domain/follow-ups";
 import { BandChoice } from "@/components/band-header";
 import { LeadCard } from "@/components/follow-ups/lead-card";

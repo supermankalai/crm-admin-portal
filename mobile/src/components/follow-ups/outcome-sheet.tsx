@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { addDays, isDateString, localDate } from "@fitcrm/shared/domain/dates";
 import {
   CALL_OUTCOME_LABELS,

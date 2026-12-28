@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventScreenCapture } from "expo-screen-capture";

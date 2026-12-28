@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { FlatList, Modal, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, RefreshControl, View } from "react-native";
+import { Text } from "@/components/text";
 import { BandSearch, BandTail } from "@/components/band-header";
 import { IconSquare } from "@/components/blocks";
 import { OrderStatusChip } from "@/components/shop/shop-ui";

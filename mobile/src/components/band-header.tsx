@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
+import { APP_FONT, Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useBrand } from "@/hooks/use-brand";
@@ -140,6 +141,7 @@ export function BandSearch({ label, value, onChangeText, placeholder }: { label:
         placeholderTextColor="#a1a1aa"
         autoCorrect={false}
         returnKeyType="search"
+        style={APP_FONT}
         className="flex-1 py-2 text-[15px] text-zinc-900"
       />
       {value ? (

@@ -1,4 +1,5 @@
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
+import { Text } from "@/components/text";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { STUDIO_GROUP_LABELS, STUDIO_GROUPS, STUDIO_SET_LABELS, type StudioGroup, type StudioSet } from "@fitcrm/shared/domain/studio";
 import { BandTail } from "@/components/band-header";

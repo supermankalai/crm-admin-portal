@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { diffDays } from "@fitcrm/shared/domain/dates";
 import { InitialsAvatar, SectionHeading } from "@/components/blocks";

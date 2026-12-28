@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnnouncementsPreview } from "@/components/home/announcements-preview";

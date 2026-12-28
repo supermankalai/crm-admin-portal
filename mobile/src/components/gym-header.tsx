@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { Image } from "expo-image";
 import { useBrand } from "@/hooks/use-brand";
 import { absoluteUrl } from "@/lib/config";

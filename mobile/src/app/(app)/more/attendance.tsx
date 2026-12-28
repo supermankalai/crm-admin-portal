@@ -1,4 +1,5 @@
-import { ActivityIndicator, FlatList, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, View } from "react-native";
+import { Text } from "@/components/text";
 import { BandTail } from "@/components/band-header";
 import { IconSquare } from "@/components/blocks";
 import { EmptyState, FormError, Skeleton } from "@/components/ui";

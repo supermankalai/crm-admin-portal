@@ -1,4 +1,5 @@
-import { Alert, ScrollView, Text, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BandTail } from "@/components/band-header";
 import { StatusChip } from "@/components/status-chip";

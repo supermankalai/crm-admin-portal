@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { STUDIO_GROUP_LABELS, STUDIO_GROUPS, STUDIO_SET_LABELS, STUDIO_SETS } from "@fitcrm/shared/domain/studio";

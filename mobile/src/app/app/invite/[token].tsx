@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { useSession } from "@/hooks/use-session";
 
 /** Invite links (https://…/app/invite/<token> or fitcrm://app/invite/<token>) open here. */

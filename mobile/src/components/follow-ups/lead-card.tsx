@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { localDate, localTime } from "@fitcrm/shared/domain/dates";
 import { clock, dueChip, lastContactText, whenText } from "@fitcrm/shared/domain/follow-ups";

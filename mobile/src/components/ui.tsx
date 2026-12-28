@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Pressable, Switch, Text, TextInput, View, type SwitchProps, type TextInputProps } from "react-native";
+import { ActivityIndicator, Animated, Pressable, Switch, TextInput, View, type SwitchProps, type TextInputProps } from "react-native";
+import { APP_FONT, Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBrand } from "@/hooks/use-brand";
 import { TONES, TOPICS, withAlpha, type Tone, type Topic } from "@/lib/palette";
@@ -70,6 +71,7 @@ export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ 
           className="flex-1 py-3 text-base text-zinc-900"
           secureTextEntry={hidden}
           {...props}
+          style={[APP_FONT, props.style]}
         />
         {secureToggle && (
           <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "Show password" : "Hide password"} onPress={() => setHidden((h) => !h)} hitSlop={12} className="p-1">

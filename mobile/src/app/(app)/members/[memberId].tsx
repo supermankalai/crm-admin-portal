@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { diffDays } from "@fitcrm/shared/domain/dates";
 import { BandPill, BandTail, BandText, OVERLAP } from "@/components/band-header";

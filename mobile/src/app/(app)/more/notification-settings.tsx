@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useFocusEffect } from "expo-router";
 import { PREFERENCE_LABELS, type PreferenceKey } from "@fitcrm/shared/domain/notifications";
 import { BandTail } from "@/components/band-header";

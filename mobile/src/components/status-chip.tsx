@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { TONES, type Tone } from "@/lib/palette";
 
 /** A small label. Colour is never the only signal: the text says the state. */

@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { diffDays, localTime } from "@fitcrm/shared/domain/dates";
 import { greetingFor } from "@fitcrm/shared/domain/desk";

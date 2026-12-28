@@ -1,4 +1,5 @@
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
 import { BandTail, BandText, OVERLAP } from "@/components/band-header";
 import { IconSquare, SectionHeading } from "@/components/blocks";

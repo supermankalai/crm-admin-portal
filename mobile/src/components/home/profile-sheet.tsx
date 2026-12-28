@@ -1,4 +1,5 @@
-import { Alert, Linking, Modal, Pressable, Text, View } from "react-native";
+import { Alert, Linking, Modal, Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import * as ImagePicker from "expo-image-picker";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { GENDER_LABELS, GENDERS, type Gender } from "@fitcrm/shared/domain/gender";

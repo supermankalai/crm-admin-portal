@@ -1,5 +1,6 @@
 import { Children, type ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBrand } from "@/hooks/use-brand";
 import { avatarColors, initials, TOPICS, withAlpha, type Topic } from "@/lib/palette";

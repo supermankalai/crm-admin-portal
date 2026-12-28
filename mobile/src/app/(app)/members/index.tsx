@@ -1,5 +1,6 @@
 import { useDeferredValue, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { BandPill, BandSearch } from "@/components/band-header";
 import { FilterChips, InitialsAvatar } from "@/components/blocks";

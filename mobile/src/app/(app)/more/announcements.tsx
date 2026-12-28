@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { FlatList, Text, View } from "react-native";
+import { FlatList, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
 import { BandTail } from "@/components/band-header";
 import { EmptyState, FormError, Skeleton } from "@/components/ui";

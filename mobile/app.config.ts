@@ -37,6 +37,17 @@ function googleServicesFor(pkg: string): string | null {
 const googleServicesFile = googleServicesFor(androidPackage);
 
 const CAMERA_TEXT = "Allow $(PRODUCT_NAME) to use the camera to scan check-in QR codes, take progress photos and show you in online training sessions.";
+// Plus Jakarta Sans, embedded at build time. On Android the five weights form one family, so
+// fontWeight picks the right file (src/components/text.tsx sets the family on every Text).
+const JAKARTA = "./node_modules/@expo-google-fonts/plus-jakarta-sans";
+const FONT_WEIGHTS = [
+  [400, "400Regular"],
+  [500, "500Medium"],
+  [600, "600SemiBold"],
+  [700, "700Bold"],
+  [800, "800ExtraBold"],
+] as const;
+const fontPath = (file: string) => `${JAKARTA}/${file}/PlusJakartaSans_${file}.ttf`;
 const MICROPHONE_TEXT = "Allow $(PRODUCT_NAME) to use the microphone in online training sessions and live classes.";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -49,8 +60,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "fitcrm",
-  // Light only (the dark look was poor); src/lib/theme.ts forces the same inside the app.
-  userInterfaceStyle: "light",
+  // Dark first (no white flash at launch); the app then applies the theme chosen under More →
+  // Appearance (src/lib/theme.ts).
+  userInterfaceStyle: "dark",
+  backgroundColor: "#0B0B0C",
   ios: {
     bundleIdentifier: `com.kangagympilot.member${suffix}`,
     supportsTablet: true,
@@ -77,7 +90,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { output: "static", favicon: "./assets/images/favicon.png" },
   plugins: [
     "expo-router",
-    ["expo-splash-screen", { backgroundColor: "#0b1220", image: "./assets/images/splash-icon.png", imageWidth: 200 }],
+    [
+      "expo-font",
+      {
+        android: { fonts: [{ fontFamily: "PlusJakartaSans", fontDefinitions: FONT_WEIGHTS.map(([weight, file]) => ({ path: fontPath(file), weight })) }] },
+        ios: { fonts: FONT_WEIGHTS.map(([, file]) => fontPath(file)) },
+      },
+    ],
+    ["expo-splash-screen", { backgroundColor: "#0B0B0C", image: "./assets/images/splash-icon.png", imageWidth: 200 }],
     ["expo-secure-store", { configureAndroidBackup: true, faceIDPermission: "Allow $(PRODUCT_NAME) to use Face ID to unlock the app." }],
     // Camera for scanning members' QR codes at the front desk, and camera and microphone for live
     // sessions (video calls, never recorded). Every plugin that touches these permissions gets the

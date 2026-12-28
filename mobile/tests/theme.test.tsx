@@ -1,24 +1,22 @@
-import { colorScheme } from "nativewind";
 import appConfig from "../app.config";
-import { forceLightTheme, navigationTheme } from "@/lib/theme";
 import { tabScreenExtras } from "@/nav/tabs";
 
 jest.mock("expo-router", () => ({ DefaultTheme: { dark: false, colors: { background: "rgb(242, 242, 242)" } }, DarkTheme: { dark: true, colors: {} } }));
 
 /**
- * The member app is light only (the owner's call: the dark look was poor), whatever the phone's
- * own setting, and the More tab always opens on its menu.
+ * The app opens in Dark (the owner's call, 2026-12-28); Light is a choice under More. The native
+ * window and splash are dark too, so nothing flashes white at launch.
  */
-describe("light theme", () => {
-  it("asks the phone for the light look", () => {
-    expect(appConfig({ config: {} } as never).userInterfaceStyle).toBe("light");
+describe("dark by default", () => {
+  it("asks the phone for the dark look first", () => {
+    expect(appConfig({ config: {} } as never).userInterfaceStyle).toBe("dark");
   });
 
-  it("forces light styling even when the phone is in dark mode", () => {
-    colorScheme.set("dark");
-    forceLightTheme();
-    expect(colorScheme.get()).toBe("light");
-    expect(navigationTheme.dark).toBe(false);
+  it("dark splash and window background", () => {
+    const config = appConfig({ config: {} } as never);
+    const splash = (config.plugins ?? []).find((p) => Array.isArray(p) && p[0] === "expo-splash-screen") as [string, { backgroundColor: string }];
+    expect(splash[1].backgroundColor).toBe("#0B0B0C");
+    expect(config.backgroundColor).toBe("#0B0B0C");
   });
 });
 

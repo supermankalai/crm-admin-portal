@@ -54,6 +54,7 @@ describe("colour tokens", () => {
   });
 
   it("tailwind colours point at the variables", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the Tailwind config is CommonJS
     const colors = require("../tailwind.config.js").theme.extend.colors as Record<string, string>;
     for (const key of Object.keys(CSS_VARS) as (keyof Tokens)[]) {
       const cls = CSS_VARS[key].slice(2);

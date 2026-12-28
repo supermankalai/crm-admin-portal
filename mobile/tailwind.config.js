@@ -22,7 +22,6 @@ module.exports = {
         "warn-soft": "var(--warn-soft)",
         "bad-soft": "var(--bad-soft)",
       },
-      fontFamily: { sans: ["PlusJakartaSans"] },
     },
   },
   plugins: [],

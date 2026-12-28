@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SectionHeading } from "@/components/blocks";
 import { ProductPhoto, type ShopProduct } from "@/components/shop/shop-ui";

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BandTail, OVERLAP } from "@/components/band-header";
 import { IconSquare, SectionHeading } from "@/components/blocks";

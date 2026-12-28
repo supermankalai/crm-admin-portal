@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Text, View, type GestureResponderEvent } from "react-native";
+import { View, type GestureResponderEvent } from "react-native";
+import { Text } from "@/components/text";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 import { chartScale } from "@/lib/fitness";
 import { date as formatDate } from "@/lib/format";
