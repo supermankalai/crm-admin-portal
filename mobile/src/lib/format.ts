@@ -23,6 +23,11 @@ export function date(dateOnly: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${dateOnly}T00:00:00Z`));
 }
 
+/** A "YYYY-MM-DD" calendar date as day and month name: "27 December". */
+export function dayMonth(dateOnly: string) {
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${dateOnly}T00:00:00Z`));
+}
+
 /** Gym-local calendar day of an instant, as "YYYY-MM-DD". */
 export function localDay(iso: string, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).formatToParts(new Date(iso));

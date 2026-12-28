@@ -3,16 +3,14 @@ import { Alert, Linking, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { diffDays } from "@fitcrm/shared/domain/dates";
-import { BandPill, BandTail, BandText, OVERLAP } from "@/components/band-header";
-import { Section, Stat, StatStrip } from "@/components/blocks";
+import { BandPill, BandTail, BandText } from "@/components/band-header";
+import { InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
 import { MEMBERSHIP_STATE, StatusChip } from "@/components/status-chip";
 import { Button, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { date, dateTime, localDay, money } from "@/lib/format";
-import { initials } from "@/lib/palette";
 import { MEMBER_STATUS } from "@/lib/staff";
 import { useInviteToApp, useStaffMember } from "@/lib/staff-queries";
 
@@ -26,17 +24,16 @@ export default function MemberProfile() {
   const q = useStaffMember(memberId);
   const invite = useInviteToApp(memberId);
   const [inviteResult, setInviteResult] = useState<string | null>(null);
-  const { brandText } = useBrand();
 
   if (q.isPending) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail>
           <View className="h-20" />
         </BandTail>
         <View className="gap-3 p-4">
-          <Skeleton className="h-20 w-full rounded-[20px]" />
-          <Skeleton className="h-40 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-[22px]" />
+          <Skeleton className="h-40 w-full rounded-[22px]" />
         </View>
       </View>
     );
@@ -70,16 +67,12 @@ export default function MemberProfile() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
-      <BandTail overlap>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
+      <BandTail>
         <View className="flex-row items-center gap-3.5">
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-[68px] w-[68px] items-center justify-center rounded-full bg-white">
-            <Text style={{ color: brandText }} className="text-2xl font-bold">
-              {initials(p.member.name)}
-            </Text>
-          </View>
+          <InitialsAvatar name={p.member.name} size={68} />
           <View className="min-w-0 flex-1 gap-1">
-            <BandText header className="text-2xl font-bold">
+            <BandText header className="text-2xl font-extrabold">
               {p.member.name}
             </BandText>
             <BandText faint className="text-sm">
@@ -93,7 +86,7 @@ export default function MemberProfile() {
         </View>
       </BandTail>
 
-      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
+      <View className="mt-3 gap-4 px-4">
         <StatStrip>
           <Stat value={String(p.visits.last30Days)} label="visits, 30 days" />
           <Stat value={String(p.visits.total)} label="visits in total" divider />
@@ -105,8 +98,8 @@ export default function MemberProfile() {
           {p.can.inviteToApp ? <Button label="Invite to the member app" variant="secondary" icon="phone-portrait-outline" onPress={chooseInvite} loading={invite.isPending} disabled={!online} /> : null}
           <FormError message={invite.error ? errorMessage(invite.error) : null} />
           {inviteResult ? (
-            <View accessibilityRole="alert" className="rounded-2xl bg-green-100 p-4">
-              <Text selectable className="text-base text-green-900">
+            <View accessibilityRole="alert" className="rounded-2xl bg-good-soft p-4">
+              <Text selectable className="text-base text-ink">
                 {inviteResult}
               </Text>
             </View>
@@ -114,7 +107,7 @@ export default function MemberProfile() {
         </View>
 
         {p.openInvoices && p.openInvoices.length ? (
-          <Section icon="document-text" topic="dues" title="Open invoices">
+          <Section title="Open invoices">
             {p.openInvoices.map((i) => (
               <ListRow
                 key={i.id}
@@ -128,9 +121,9 @@ export default function MemberProfile() {
           </Section>
         ) : null}
 
-        <Section icon="card" topic="members" title="Memberships">
+        <Section title="Memberships">
           {p.memberships.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">No memberships yet.</Text>
+            <Text className="p-4 text-base text-muted">No memberships yet.</Text>
           ) : (
             p.memberships.map((m) => {
               const st = MEMBERSHIP_STATE[m.state] ?? { label: m.state, tone: "zinc" as const };
@@ -146,26 +139,25 @@ export default function MemberProfile() {
           )}
         </Section>
 
-        <Section icon="call" topic="checkins" title="Contact">
-          {p.member.phone ? <ListRow icon="call-outline" topic="checkins" title={p.member.phone} onPress={() => Linking.openURL(`tel:${p.member.phone}`)} accessibilityHint="Calls the member" /> : null}
-          {p.member.email ? <ListRow icon="mail-outline" topic="checkins" title={p.member.email} onPress={() => Linking.openURL(`mailto:${p.member.email}`)} accessibilityHint="Writes an email" /> : null}
-          {p.member.address ? <ListRow icon="home-outline" topic="checkins" title={p.member.address} /> : null}
+        <Section title="Contact">
+          {p.member.phone ? <ListRow icon="call-outline" title={p.member.phone} onPress={() => Linking.openURL(`tel:${p.member.phone}`)} accessibilityHint="Calls the member" /> : null}
+          {p.member.email ? <ListRow icon="mail-outline" title={p.member.email} onPress={() => Linking.openURL(`mailto:${p.member.email}`)} accessibilityHint="Writes an email" /> : null}
+          {p.member.address ? <ListRow icon="home-outline" title={p.member.address} /> : null}
           {p.member.emergencyContact ? (
             <ListRow
               icon="medkit-outline"
-              topic="dues"
               title={`Emergency: ${p.member.emergencyContact.name}${p.member.emergencyContact.relation ? ` (${p.member.emergencyContact.relation})` : ""}`}
               subtitle={p.member.emergencyContact.phone ?? undefined}
               onPress={p.member.emergencyContact.phone ? () => Linking.openURL(`tel:${p.member.emergencyContact!.phone}`) : undefined}
             />
           ) : null}
-          {!p.member.phone && !p.member.email && !p.member.address && !p.member.emergencyContact ? <Text className="p-4 text-base text-zinc-500">No contact details.</Text> : null}
+          {!p.member.phone && !p.member.email && !p.member.address && !p.member.emergencyContact ? <Text className="p-4 text-base text-muted">No contact details.</Text> : null}
         </Section>
 
         {p.payments ? (
-          <Section icon="wallet" topic="money" title="Recent payments">
+          <Section title="Recent payments">
             {p.payments.length === 0 ? (
-              <Text className="p-4 text-base text-zinc-500">No payments yet.</Text>
+              <Text className="p-4 text-base text-muted">No payments yet.</Text>
             ) : (
               p.payments.map((x) => (
                 <ListRow
@@ -179,9 +171,9 @@ export default function MemberProfile() {
           </Section>
         ) : null}
 
-        <Section icon="footsteps" topic="visits" title="Recent visits">
+        <Section title="Recent visits">
           {p.recentCheckIns.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">No visits yet.</Text>
+            <Text className="p-4 text-base text-muted">No visits yet.</Text>
           ) : (
             p.recentCheckIns.map((c) => <ListRow key={c.id} title={dateTime(c.checkedInAt, tz)} subtitle={c.location} right={<StatusChip label={c.allowed ? "Allowed" : "Denied"} tone={c.allowed ? "green" : "red"} />} />)
           )}

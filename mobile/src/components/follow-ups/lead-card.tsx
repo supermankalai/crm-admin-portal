@@ -10,6 +10,8 @@ import { StatusChip } from "@/components/status-chip";
 import { Card, FormError } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { errorMessage } from "@/lib/errors";
+import { useTheme } from "@/lib/theme";
+import { toneColours } from "@/lib/tones";
 import { markCallStarted, takeReturnedCall, useLeadWhatsapp, type FollowUpLead } from "@/lib/follow-up-queries";
 
 const STAGE_TONE: Record<LeadStage, "violet" | "zinc" | "sky" | "green" | "red"> = { NEW: "violet", CONTACTED: "zinc", TRIAL_BOOKED: "sky", TRIAL_VISITED: "sky", JOINED: "green", LOST: "red" };
@@ -22,6 +24,7 @@ const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * Call remembers the lead so the screen can ask how it went when the app comes back.
  */
 export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: FollowUpLead; now: Date; tz: string; showUnassigned: boolean; onDone: (lead: FollowUpLead) => void }) {
+  const t = useTheme();
   const whatsapp = useLeadWhatsapp();
   const [openError, setOpenError] = useState<string | null>(null);
   const due = new Date(lead.dueAt);
@@ -51,28 +54,28 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
   };
 
   return (
-    <Card className="gap-2.5 rounded-[18px] p-3.5">
+    <Card className="gap-3">
       <View className="flex-row items-start gap-3">
         <InitialsAvatar name={lead.name} />
         <View className="min-w-0 flex-1 gap-1">
           <View className="flex-row flex-wrap items-center gap-2">
-            <Text className="text-base font-bold text-zinc-900">{lead.name}</Text>
+            <Text className="text-base font-bold text-ink">{lead.name}</Text>
             <StatusChip label={LEAD_STAGE_LABELS[lead.stage]} tone={STAGE_TONE[lead.stage]} />
             {showUnassigned && lead.unassigned ? <StatusChip label="Unassigned" tone="amber" /> : null}
           </View>
-          <Text className="text-[13px] text-zinc-600">
+          <Text className="text-[13px] text-muted">
             {lead.phone} · {lead.source}
           </Text>
         </View>
         <View className="items-end gap-1">
           {chip ? <StatusChip label={chip} tone={chip === "Overdue" ? "red" : "amber"} /> : null}
-          <Text className={`text-[13px] font-bold ${chip === "Overdue" ? "text-red-700" : "text-zinc-700"}`}>{when}</Text>
+          <Text className={`text-[13px] font-bold ${chip === "Overdue" ? "text-bad" : "text-muted"}`}>{when}</Text>
         </View>
       </View>
-      {lead.note ? <Text className="text-sm text-zinc-700">{lead.note}</Text> : null}
+      {lead.note ? <Text className="text-sm text-muted">{lead.note}</Text> : null}
       <View className="flex-row items-center gap-1.5">
-        <Ionicons name={last ? CONTACT_ICON[last.kind] : "time-outline"} size={15} color="#71717a" />
-        <Text className="flex-1 text-sm text-zinc-600">{lastContactText(last, now, tz)}</Text>
+        <Ionicons name={last ? CONTACT_ICON[last.kind] : "time-outline"} size={15} color={t.muted} />
+        <Text className="flex-1 text-sm text-muted">{lastContactText(last, now, tz)}</Text>
       </View>
       <FormError message={whatsapp.error ? errorMessage(whatsapp.error) : openError} />
       <View className="flex-row gap-2">
@@ -86,9 +89,11 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
 
 /** A compact button: three fit side by side on a small phone. */
 function CardButton({ label, a11yLabel, icon, tone, loading, onPress }: { label: string; a11yLabel: string; icon: "call-outline" | "logo-whatsapp" | "checkmark"; tone: "brand" | "whatsapp" | "plain"; loading?: boolean; onPress: () => void }) {
-  const { brand, onBrand } = useBrand();
-  const fg = tone === "brand" ? onBrand : tone === "whatsapp" ? "#166534" : "#18181b";
-  const bg = tone === "brand" ? brand : tone === "whatsapp" ? "#dcfce7" : "#f4f4f5";
+  const { fill, onFill } = useBrand();
+  const t = useTheme();
+  const green = toneColours("green", t);
+  const fg = tone === "brand" ? onFill : tone === "whatsapp" ? green.fg : t.ink;
+  const bg = tone === "brand" ? fill : tone === "whatsapp" ? green.bg : t.subtle;
   return (
     <Pressable
       accessibilityRole="button"
@@ -96,7 +101,7 @@ function CardButton({ label, a11yLabel, icon, tone, loading, onPress }: { label:
       accessibilityState={{ disabled: !!loading, busy: !!loading }}
       disabled={loading}
       onPress={onPress}
-      className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-1 active:opacity-80"
+      className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-full px-1 active:opacity-80"
       style={{ backgroundColor: bg }}
     >
       {loading ? <ActivityIndicator color={fg} /> : <Ionicons name={icon} size={18} color={fg} />}

@@ -3,13 +3,14 @@ import { Alert, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { BandTail, BandText, OVERLAP } from "@/components/band-header";
-import { IconSquare, SectionHeading } from "@/components/blocks";
+import { BandTail, BandText } from "@/components/band-header";
+import { IconSquare, Section } from "@/components/blocks";
 import { JoinLiveButton } from "@/components/live-join";
 import { StatusChip } from "@/components/status-chip";
 import { Banner, Button, Card, EmptyState, FormError, ListRow } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
+import { useTheme } from "@/lib/theme";
 import { errorMessage } from "@/lib/errors";
 import { dateTime, dayLabel, time } from "@/lib/format";
 import { useBookClass, useCancelBooking, useMemberClasses } from "@/lib/member-queries";
@@ -22,9 +23,9 @@ import { tabsFor } from "@/nav/tabs";
 /** The class's name and time on the band, over a stack screen. */
 function ClassBand({ name, when }: { name: string; when: string }) {
   return (
-    <BandTail overlap>
+    <BandTail>
       <View className="gap-1">
-        <BandText header className="text-2xl font-bold">
+        <BandText header className="text-2xl font-extrabold">
           {name}
         </BandText>
         <BandText faint className="text-[15px]">
@@ -36,10 +37,11 @@ function ClassBand({ name, when }: { name: string; when: string }) {
 }
 
 function Fact({ icon, children }: { icon: keyof typeof Ionicons.glyphMap; children: React.ReactNode }) {
+  const t = useTheme();
   return (
     <View className="flex-row items-center gap-2">
-      <Ionicons name={icon} size={16} color="#71717a" />
-      <Text className="flex-1 text-base text-zinc-700">{children}</Text>
+      <Ionicons name={icon} size={16} color={t.muted} />
+      <Text className="flex-1 text-base text-muted">{children}</Text>
     </View>
   );
 }
@@ -84,7 +86,6 @@ function StaffClassDetail() {
       <View key={b.bookingId}>
         <ListRow
           icon="person"
-          topic="members"
           title={b.name}
           subtitle={`#${b.memberNumber}`}
           right={chip}
@@ -105,30 +106,22 @@ function StaffClassDetail() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
       <ClassBand name={c.className} when={`${dayLabel(c.startsAt, tz)} · ${time(c.startsAt, tz)}–${time(c.endsAt, tz)}`} />
-      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
-        <Card lifted className="gap-2.5">
+      <View className="mt-3 gap-4 px-4">
+        <Card className="gap-2.5">
           <View className="flex-row items-center gap-3">
-            <IconSquare icon="people" background={c.classColor} size={40} />
-            <Text className="flex-1 text-base font-bold text-zinc-900">{bookingText(c)}</Text>
+            <IconSquare icon="people-outline" size={40} />
+            <Text className="flex-1 text-base font-bold text-ink">{bookingText(c)}</Text>
             {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : null}
           </View>
           <Fact icon="person-outline">{c.trainer}</Fact>
           <Fact icon="location-outline">{c.room === "Online" ? "Online" : `${c.room}, ${c.location}`}</Fact>
-          {c.canMarkAttendance ? <Text className="text-sm text-zinc-500">Mark who came — open from 30 minutes before the class until a day after.</Text> : null}
+          {c.canMarkAttendance ? <Text className="text-sm text-muted">Mark who came — open from 30 minutes before the class until a day after.</Text> : null}
         </Card>
         <FormError message={attendance.error ? errorMessage(attendance.error) : null} />
-        <SectionHeading icon="checkmark-circle" topic="checkins" title={`Booked (${booked.length})`} />
-        <View className="overflow-hidden rounded-2xl bg-white">
-          {booked.length ? booked.map((b, i) => row(b, `booking-status-${i}`)) : <Text className="p-4 text-base text-zinc-500">No bookings yet.</Text>}
-        </View>
-        {waiting.length ? (
-          <>
-            <SectionHeading icon="time" topic="expiring" title={`Waitlist (${waiting.length})`} />
-            <View className="overflow-hidden rounded-2xl bg-white">{waiting.map((b, i) => row(b, `waitlist-status-${i}`))}</View>
-          </>
-        ) : null}
+        <Section title={`Booked (${booked.length})`}>{booked.length ? booked.map((b, i) => row(b, `booking-status-${i}`)) : <Text className="p-4 text-base text-muted">No bookings yet.</Text>}</Section>
+        {waiting.length ? <Section title={`Waitlist (${waiting.length})`}>{waiting.map((b, i) => row(b, `waitlist-status-${i}`))}</Section> : null}
       </View>
     </ScrollView>
   );
@@ -176,13 +169,13 @@ function MemberClassDetail() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
       <ClassBand name={c.className} when={`${dayLabel(c.startsAt, tz)} · ${time(c.startsAt, tz)}–${time(c.endsAt, tz)}`} />
-      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
-        <Card lifted className="gap-2.5">
+      <View className="mt-3 gap-4 px-4">
+        <Card className="gap-2.5">
           <View className="flex-row items-center gap-3">
-            <IconSquare icon="people" background={c.classColor} size={40} />
-            <Text className="flex-1 text-base font-bold text-zinc-900">
+            <IconSquare icon="people-outline" size={40} />
+            <Text className="flex-1 text-base font-bold text-ink">
               {spotsText(c)}
               {c.waitlisted ? ` · ${c.waitlisted} on the waitlist` : ""}
             </Text>
@@ -192,19 +185,17 @@ function MemberClassDetail() {
           <Fact icon={c.deliveryMode === "ONLINE" ? "videocam-outline" : "location-outline"}>
             {c.deliveryMode === "ONLINE" ? "Online (live video in the app)" : c.deliveryMode === "HYBRID" ? `${c.room}, ${c.location} · or join online` : `${c.room}, ${c.location}`}
           </Fact>
-          {c.description ? <Text className="mt-1 text-base text-zinc-600">{c.description}</Text> : null}
+          {c.description ? <Text className="mt-1 text-base text-muted">{c.description}</Text> : null}
         </Card>
 
         {c.status === "CANCELLED" ? (
-          <View className="overflow-hidden rounded-2xl">
-            <Banner tone="info" icon="close-circle-outline">
-              This class was cancelled by the gym.
-            </Banner>
-          </View>
+          <Banner tone="info" icon="close-circle-outline" inline>
+            This class was cancelled by the gym.
+          </Banner>
         ) : null}
         {result ? (
-          <View accessibilityRole="alert" className="rounded-2xl bg-emerald-100 p-4">
-            <Text className="text-base font-medium text-emerald-900">{result}</Text>
+          <View accessibilityRole="alert" className="rounded-2xl bg-good-soft p-4">
+            <Text className="text-base font-medium text-ink">{result}</Text>
           </View>
         ) : null}
         <FormError message={error ? errorMessage(error) : null} />
@@ -216,7 +207,7 @@ function MemberClassDetail() {
         {c.canBook ? <Button label={full ? "Join the waitlist" : "Book this class"} icon={full ? "time-outline" : "checkmark-circle-outline"} onPress={doBook} loading={book.isPending} disabled={!online || busy} /> : null}
         {c.my && c.canCancel ? <Button label={c.my.status === "WAITLISTED" ? "Leave the waitlist" : "Cancel booking"} variant="danger" onPress={doCancel} loading={cancel.isPending} disabled={!online || busy} /> : null}
         {c.my?.status === "BOOKED" && !c.canCancel && new Date(c.startsAt).getTime() > openedAt ? (
-          <Text className="text-center text-sm text-zinc-500">Cancellation closed at {dateTime(c.cancelDeadline, tz)}. Please contact the gym if you can&apos;t make it.</Text>
+          <Text className="text-center text-sm text-muted">Cancellation closed at {dateTime(c.cancelDeadline, tz)}. Please contact the gym if you can&apos;t make it.</Text>
         ) : null}
       </View>
     </ScrollView>

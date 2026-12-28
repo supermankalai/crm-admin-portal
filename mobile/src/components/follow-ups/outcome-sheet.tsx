@@ -91,16 +91,16 @@ export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: CallLead;
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
-        <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-zinc-900/55" />
-        <View className="max-h-[90%] rounded-t-[28px] bg-white">
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="mt-2.5 h-1 w-10 self-center rounded-full bg-zinc-300" />
+        <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-scrim" />
+        <View className="max-h-[90%] rounded-t-[28px] bg-card">
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="mt-2.5 h-1 w-10 self-center rounded-full bg-subtle" />
           <ScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-3" keyboardShouldPersistTaps="handled">
             <View className="gap-1">
-              <Text accessibilityRole="header" className="text-[21px] font-bold text-zinc-900">
+              <Text accessibilityRole="header" className="text-[22px] font-extrabold text-ink">
                 {from === "call" ? "How did the call go?" : "What happened?"}
               </Text>
               <View className="flex-row items-center gap-1.5">
-                <Text className="text-[15px] text-zinc-700">{lead.name}</Text>
+                <Text className="text-[15px] text-muted">{lead.name}</Text>
                 {lead.stage === "NEW" ? <StatusChip label="New" tone="violet" /> : null}
               </View>
             </View>
@@ -121,13 +121,13 @@ export function OutcomeSheet({ lead, from, onClose, onSaved }: { lead: CallLead;
                   ) : null}
                 </View>
                 {summary ? (
-                  <View className="min-h-12 justify-center rounded-xl bg-violet-100 px-3 py-2">
-                    <Text className="text-sm font-medium text-violet-900">{summary}</Text>
+                  <View className="min-h-12 justify-center rounded-2xl bg-subtle px-3 py-2">
+                    <Text className="text-sm font-medium text-ink">{summary}</Text>
                   </View>
                 ) : null}
               </>
             ) : null}
-            {outcome === "NOT_INTERESTED" ? <Text className="text-base text-zinc-700">The lead moves to Lost. You can reopen it on the web.</Text> : null}
+            {outcome === "NOT_INTERESTED" ? <Text className="text-base text-muted">The lead moves to Lost. You can reopen it on the web.</Text> : null}
             <TextField label="Note (optional)" value={note} onChangeText={setNote} placeholder="What they said" multiline maxLength={500} />
             <FormError message={problem ?? (save.error ? errorMessage(save.error) : null)} />
             <Button label="Save" disabled={!outcome} loading={save.isPending} onPress={() => void submit()} />

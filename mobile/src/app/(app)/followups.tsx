@@ -7,11 +7,11 @@ import { LeadCard } from "@/components/follow-ups/lead-card";
 import { Notice } from "@/components/follow-ups/notice";
 import { OutcomeSheet } from "@/components/follow-ups/outcome-sheet";
 import { Screen } from "@/components/screen";
-import { Card, EmptyState, FormError, LIFT, Skeleton } from "@/components/ui";
+import { Card, EmptyState, FormError, Skeleton, useCardStyle } from "@/components/ui";
+import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useCallReturn, useFollowUps, type CallLead, type DoneLead } from "@/lib/follow-up-queries";
-import { TOPICS } from "@/lib/palette";
 
 const SCOPES = [
   { value: "mine", label: "Mine" },
@@ -91,7 +91,7 @@ export default function FollowUpsTab() {
 
   return (
     <View className="flex-1">
-      <Screen title="Follow-ups" onRefresh={() => q.refetch()} overlap right={scopeChoice} hero={dayChoice}>
+      <Screen title="Follow-ups" onRefresh={() => q.refetch()} right={scopeChoice} hero={dayChoice}>
         {content()}
       </Screen>
       {sheet ? (
@@ -109,14 +109,16 @@ export default function FollowUpsTab() {
 }
 
 function Progress({ done, total }: { done: number; total: number }) {
+  const card = useCardStyle();
+  const { mark } = useBrand();
   return (
-    <View style={LIFT} className="gap-2 rounded-[18px] bg-white px-4 py-3.5">
+    <View style={card} className="gap-2 rounded-[22px] bg-card px-4 py-3.5">
       <View className="flex-row items-baseline justify-between">
-        <Text className="text-[15px] font-bold text-zinc-900">{`${done} of ${total} done today`}</Text>
-        <Text style={{ color: "#5B21B6" }} className="text-[13px] font-medium">{`${total - done} left`}</Text>
+        <Text className="text-[15px] font-bold text-ink">{`${done} of ${total} done today`}</Text>
+        <Text className="text-[13px] font-medium tabular-nums text-muted">{`${total - done} left`}</Text>
       </View>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ backgroundColor: TOPICS.followUps.tint }} className="h-2 overflow-hidden rounded-full">
-        <View className="h-full rounded-full" style={{ width: `${Math.round((done / total) * 100)}%`, backgroundColor: TOPICS.followUps.solid }} />
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1.5 overflow-hidden rounded-full bg-subtle">
+        <View className="h-full rounded-full" style={{ width: `${Math.round((done / total) * 100)}%`, backgroundColor: mark }} />
       </View>
     </View>
   );
@@ -127,14 +129,14 @@ const nextStepOf = (n: DoneLead["next"]): NextStep | null => (n?.kind === "follo
 function DoneToday({ rows, now, tz }: { rows: DoneLead[]; now: Date; tz: string }) {
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-[17px] font-bold text-zinc-900">
+      <Text accessibilityRole="header" className="text-lg font-extrabold text-ink">
         Done today
       </Text>
       <Card className="gap-2 p-3.5">
         {rows.map((d) => {
           const next = nextStepText(nextStepOf(d.next), now, tz);
           return (
-            <Text key={d.id} className="text-sm text-zinc-700">
+            <Text key={d.id} className="text-sm text-muted">
               {[d.name, CALL_OUTCOME_LABELS[d.outcome], next].filter(Boolean).join(" · ")}
             </Text>
           );

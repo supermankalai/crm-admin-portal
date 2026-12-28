@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { AppState, Linking } from "react-native";
 import DashboardTab from "@/app/(app)/dashboard";
 import FollowUpsScreen from "@/app/(app)/followups";
+import { __resetMotionForTests } from "@/components/motion";
 import { markCallStarted, takeReturnedCall } from "@/lib/follow-up-queries";
 import { targetRoute } from "@/lib/inbox-queries";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
@@ -277,10 +278,25 @@ describe("dashboard", () => {
     __resetSessionForTests();
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Arun Owner" }, gym: { ...deskGym, role: "OWNER", permissions: ["leads.manage", "reports.view"] } });
     mockApi();
+    __resetMotionForTests();
   });
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it("dashboard counts up Collected today once and labels it with the real amount", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 1240000, monthMinor: 32450000 } };
+    const first = await show(<DashboardTab />);
+    // Screen readers hear the real amount from the first frame, while the number counts up.
+    expect(await screen.findByLabelText("₹12,400")).toBeTruthy();
+    expect(await screen.findByText("₹12,400")).toBeTruthy();
+    expect(screen.getByText("Today is 4% of this month so far")).toBeTruthy();
+    await first.unmount();
+    // Second visit in the same session: no count, the amount is there at once.
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Collected today")).toBeTruthy();
+    expect(screen.getByText("₹12,400")).toBeTruthy();
   });
 
   it("greets the owner and leads with money collected; dues open Alerts", async () => {
@@ -288,7 +304,8 @@ describe("dashboard", () => {
     await show(<DashboardTab />);
     expect(await screen.findByText("Collected today")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Good morning, Arun" })).toBeTruthy();
-    expect(screen.getByText("₹12,400")).toBeTruthy();
+    expect(screen.getByText("27 December")).toBeTruthy();
+    expect(await screen.findByText("₹12,400")).toBeTruthy();
     expect(screen.getByLabelText("Collected today, ₹12,400")).toBeTruthy();
     expect(screen.getByText("This month ₹3,24,500")).toBeTruthy();
     expect(screen.getByText("Check-ins today")).toBeTruthy();

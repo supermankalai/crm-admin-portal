@@ -27,6 +27,8 @@ export type Tokens = {
   bad: string;
   /** Unread counts (white text). */
   badge: string;
+  /** Dims the screen behind a sheet. */
+  scrim: string;
   /** Status colours at low opacity, behind status words. */
   goodSoft: string;
   warnSoft: string;
@@ -51,6 +53,7 @@ export const TOKENS: Record<ThemeName, Tokens> = {
       warn: "#FBBF24",
       bad: "#F87171",
       badge: "#E11D48",
+      scrim: "rgba(0,0,0,0.6)",
     },
     0.16
   ),
@@ -67,6 +70,7 @@ export const TOKENS: Record<ThemeName, Tokens> = {
       warn: "#B45309",
       bad: "#B91C1C",
       badge: "#E11D48",
+      scrim: "rgba(23,23,26,0.45)",
     },
     0.12
   ),
@@ -85,6 +89,7 @@ export const CSS_VARS: Record<keyof Tokens, string> = {
   warn: "--warn",
   bad: "--bad",
   badge: "--badge",
+  scrim: "--scrim",
   goodSoft: "--good-soft",
   warnSoft: "--warn-soft",
   badSoft: "--bad-soft",

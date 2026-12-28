@@ -51,21 +51,21 @@ export default function NewMember() {
   );
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail />
       <View className="gap-3.5 p-4">
-        <FormCard icon="person" topic="members" title="About them">
+        <FormCard title="About them">
           <View className="flex-row gap-2.5">
             <View className="flex-1">{field("firstName", "First name", { autoComplete: "given-name", autoCapitalize: "words" })}</View>
             <View className="flex-1">{field("lastName", "Last name", { autoComplete: "family-name", autoCapitalize: "words" })}</View>
           </View>
           {field("dateOfBirth", "Date of birth (optional)", { placeholder: "YYYY-MM-DD", keyboardType: "numbers-and-punctuation" })}
         </FormCard>
-        <FormCard icon="call" topic="checkins" title="Contact">
+        <FormCard title="Contact">
           {field("phone", "Phone (optional)", { keyboardType: "phone-pad", autoComplete: "tel", hint: "With country code, e.g. +91 98765 43210" })}
           {field("email", "Email (optional)", { keyboardType: "email-address", autoCapitalize: "none", autoComplete: "email" })}
         </FormCard>
-        <FormCard icon="medkit" topic="dues" title="Emergency contact (optional)">
+        <FormCard title="Emergency contact (optional)">
           {field("emergencyContact.name", "Name", { autoCapitalize: "words" })}
           <View className="flex-row gap-2.5">
             <View className="flex-1">{field("emergencyContact.phone", "Phone", { keyboardType: "phone-pad" })}</View>

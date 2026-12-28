@@ -19,6 +19,7 @@
   --warn: #B45309;
   --bad: #B91C1C;
   --badge: #E11D48;
+  --scrim: rgba(23,23,26,0.45);
   --good-soft: rgba(21,128,61,0.12);
   --warn-soft: rgba(180,83,9,0.12);
   --bad-soft: rgba(185,28,28,0.12);
@@ -37,6 +38,7 @@
     --warn: #FBBF24;
     --bad: #F87171;
     --badge: #E11D48;
+    --scrim: rgba(0,0,0,0.6);
     --good-soft: rgba(74,222,128,0.16);
     --warn-soft: rgba(251,191,36,0.16);
     --bad-soft: rgba(248,113,113,0.16);

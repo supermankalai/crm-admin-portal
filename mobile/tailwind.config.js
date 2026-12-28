@@ -18,6 +18,7 @@ module.exports = {
         warn: "var(--warn)",
         bad: "var(--bad)",
         badge: "var(--badge)",
+        scrim: "var(--scrim)",
         "good-soft": "var(--good-soft)",
         "warn-soft": "var(--warn-soft)",
         "bad-soft": "var(--bad-soft)",

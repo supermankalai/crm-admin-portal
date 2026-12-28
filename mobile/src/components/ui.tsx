@@ -109,12 +109,12 @@ export function FormError({ message }: { message: string | null | undefined }) {
   );
 }
 
-/** A note across the top of a screen (offline, read-only, paused). */
-export function Banner({ tone, icon, children }: { tone: "info" | "warning" | "danger"; icon: keyof typeof Ionicons.glyphMap; children: ReactNode }) {
+/** A note across the top of a screen (offline, read-only, paused); `inline` inside padded content. */
+export function Banner({ tone, icon, children, inline = false }: { tone: "info" | "warning" | "danger"; icon: keyof typeof Ionicons.glyphMap; children: ReactNode; inline?: boolean }) {
   const t = useTheme();
   const look = { info: { className: "bg-subtle", icon: t.muted }, warning: { className: "bg-warn-soft", icon: t.warn }, danger: { className: "bg-bad-soft", icon: t.bad } }[tone];
   return (
-    <View accessibilityRole="alert" className={`mx-4 mt-2 flex-row items-start gap-2.5 rounded-2xl px-3.5 py-3 ${look.className}`}>
+    <View accessibilityRole="alert" className={`${inline ? "" : "mx-4 mt-2 "}flex-row items-start gap-2.5 rounded-2xl px-3.5 py-3 ${look.className}`}>
       <Ionicons name={icon} size={18} color={look.icon} />
       <Text className="flex-1 text-sm text-ink">{children}</Text>
     </View>

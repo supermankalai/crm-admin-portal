@@ -1,25 +1,30 @@
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
-import { diffDays, localTime } from "@fitcrm/shared/domain/dates";
+import { diffDays, localDate, localTime } from "@fitcrm/shared/domain/dates";
 import { greetingFor } from "@fitcrm/shared/domain/desk";
-import { BandButton, BandPill, BandText } from "@/components/band-header";
-import { InitialsAvatar, SectionHeading, StatTile, TileRow } from "@/components/blocks";
+import { BandButton } from "@/components/band-header";
+import { InitialsAvatar, Section, StatGrid, type StatCell } from "@/components/blocks";
 import { FollowUpsCard } from "@/components/follow-ups/dashboard-card";
+import { CountUp, Entrance } from "@/components/motion";
 import { Screen } from "@/components/screen";
-import { Card, FormError, Skeleton } from "@/components/ui";
+import { StatusChip } from "@/components/status-chip";
+import { FormError, Skeleton, useCardStyle } from "@/components/ui";
+import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { endsIn, time, wholeMoney } from "@/lib/format";
+import { dayMonth, endsIn, time, wholeMoney } from "@/lib/format";
 import { firstName } from "@/lib/home";
 import { useUnreadCount } from "@/lib/inbox-queries";
-import { TONES, withAlpha } from "@/lib/palette";
 import { bookingText } from "@/lib/staff";
 import { useStaffDashboard } from "@/lib/staff-queries";
 import { routesFor } from "@/nav/tabs";
 import { openInMore } from "@/nav/more-links";
 
 type Dashboard = NonNullable<ReturnType<typeof useStaffDashboard>["data"]>;
+
+/** How many of today's classes the dashboard lists; "See all" opens the rest. */
+const CLASSES_SHOWN = 4;
 
 /** Today at a glance for owners, managers and the front desk. Money shows only for roles allowed to see it. */
 export default function DashboardTab() {
@@ -29,7 +34,8 @@ export default function DashboardTab() {
   const q = useStaffDashboard();
   const unread = useUnreadCount();
   const d = q.data;
-  const hello = greetingFor(Number(localTime(new Date(), tz).slice(0, 2)));
+  const now = new Date();
+  const hello = greetingFor(Number(localTime(now, tz).slice(0, 2)));
   const name = firstName(user?.name);
   // The front desk has no Alerts tab: their expiring numbers are just for reading.
   const toAlerts = routesFor(gym?.role, gym).includes("alerts") ? () => router.push("/alerts") : undefined;
@@ -37,73 +43,37 @@ export default function DashboardTab() {
   return (
     <Screen
       title={name ? `${hello}, ${name}` : hello}
+      kicker={dayMonth(localDate(now, tz))}
       onRefresh={() => q.refetch()}
-      overlap
       right={<BandButton icon="notifications-outline" label={unread ? `Notifications, ${unread} unread` : "Notifications"} count={unread} onPress={() => openInMore(router, "/more/notifications")} />}
-      hero={d ? <Hero d={d} /> : null}
     >
       {q.isPending ? (
         <View className="gap-3">
-          <Skeleton className="h-24 w-full rounded-[20px]" />
-          <View className="flex-row gap-3">
-            <Skeleton className="h-32 flex-1 rounded-[18px]" />
-            <Skeleton className="h-32 flex-1 rounded-[18px]" />
-          </View>
+          <Skeleton className="h-40 w-full rounded-[22px]" />
+          <Skeleton className="h-48 w-full rounded-[22px]" />
         </View>
       ) : !d ? (
         <FormError message={errorMessage(q.error)} />
       ) : (
         <>
-          {d.followUps ? <FollowUpsCard data={d.followUps} /> : null}
-          <Tiles d={d} toAlerts={toAlerts} />
-
-          <SectionHeading icon="barbell" topic="members" title="Today's classes" action={d.todaysClasses.length ? { label: "See all", onPress: () => router.push("/classes") } : undefined} />
-          {d.todaysClasses.length === 0 ? (
-            <Card>
-              <Text className="text-base text-zinc-500">No classes today.</Text>
-            </Card>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4" contentContainerClassName="gap-2.5 px-4">
-              {d.todaysClasses.map((c) => {
-                const cancelled = c.status === "CANCELLED";
-                const full = c.booked >= c.capacity;
-                return (
-                  <Pressable
-                    key={c.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${c.className} at ${time(c.startsAt, tz)} with ${c.trainer}, ${bookingText(c)}${cancelled ? ", cancelled" : ""}`}
-                    onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.id } })}
-                    style={{ backgroundColor: withAlpha(c.classColor, cancelled ? 0.08 : 0.16) }}
-                    className="w-[156px] gap-1.5 rounded-[18px] p-3 active:opacity-80"
-                  >
-                    <View className="flex-row items-center justify-between gap-1.5">
-                      <Text className="text-[17px] font-bold text-zinc-900">{time(c.startsAt, tz)}</Text>
-                      {cancelled || full ? (
-                        <View className="rounded-full bg-white px-2 py-0.5">
-                          <Text className="text-[11px] font-bold text-zinc-700">{cancelled ? "Cancelled" : "Full"}</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text numberOfLines={1} className={`text-[15px] font-medium text-zinc-900 ${cancelled ? "line-through" : ""}`}>
-                      {c.className}
-                    </Text>
-                    <Text numberOfLines={1} className="text-[13px] text-zinc-700">
-                      {c.trainer} · {bookingText(c)}
-                    </Text>
-                    <View className="h-[5px] overflow-hidden rounded-full bg-white">
-                      <View style={{ width: `${Math.min(100, Math.round((c.booked / Math.max(1, c.capacity)) * 100))}%`, backgroundColor: c.classColor }} className="h-full" />
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-
+          <Entrance index={0} playKey="dash">
+            <Hero d={d} />
+          </Entrance>
+          {d.followUps ? (
+            <Entrance index={1} playKey="dash">
+              <FollowUpsCard data={d.followUps} />
+            </Entrance>
+          ) : null}
+          <Entrance index={2} playKey="dash">
+            <Tiles d={d} toAlerts={toAlerts} />
+          </Entrance>
+          <Entrance index={3} playKey="dash">
+            <TodaysClasses d={d} tz={tz} onOpen={(id) => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: id } })} onSeeAll={() => router.push("/classes")} />
+          </Entrance>
           {d.expiring.length ? (
-            <>
-              <SectionHeading icon="hourglass" topic="expiring" title="Expiring soon" action={toAlerts ? { label: "See all", onPress: toAlerts } : undefined} />
-              <View className="rounded-[18px] bg-white px-3.5 py-0.5">
-                {d.expiring.slice(0, 5).map((e, i) => {
+            <Entrance index={4} playKey="dash">
+              <Section title="Expiring soon" action={toAlerts ? { label: "See all", onPress: toAlerts } : undefined}>
+                {d.expiring.slice(0, 5).map((e) => {
                   const when = endsIn(diffDays(d.today, e.endDate));
                   return (
                     <Pressable
@@ -111,27 +81,23 @@ export default function DashboardTab() {
                       accessibilityRole="button"
                       accessibilityLabel={`${e.name}, ${e.plan}, ends ${when.toLowerCase()}`}
                       onPress={() => router.push({ pathname: "/members/[memberId]", params: { memberId: e.memberId } })}
-                      className={`min-h-16 flex-row items-center gap-3 py-3 active:opacity-70 ${i > 0 ? "border-t border-zinc-100" : ""}`}
+                      className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle"
                     >
                       <InitialsAvatar name={e.name} size={40} />
                       <View className="min-w-0 flex-1">
-                        <Text numberOfLines={1} className="text-[15px] font-medium text-zinc-900">
+                        <Text numberOfLines={1} className="text-[15px] font-semibold text-ink">
                           {e.name}
                         </Text>
-                        <Text numberOfLines={1} className="text-[13px] text-zinc-600">
+                        <Text numberOfLines={1} className="text-[13px] text-muted">
                           {e.plan}
                         </Text>
                       </View>
-                      <View style={{ backgroundColor: TONES.amber.bg }} className="rounded-full px-2.5 py-1">
-                        <Text style={{ color: TONES.amber.fg }} className="text-xs font-bold">
-                          {when}
-                        </Text>
-                      </View>
+                      <StatusChip label={when} tone="amber" />
                     </Pressable>
                   );
                 })}
-              </View>
-            </>
+              </Section>
+            </Entrance>
           ) : null}
         </>
       )}
@@ -139,56 +105,118 @@ export default function DashboardTab() {
   );
 }
 
-/** The big number on the band: money collected for roles that see money, check-ins otherwise. */
+/** The one big number: money collected for roles that see money, check-ins otherwise. */
 function Hero({ d }: { d: Dashboard }) {
+  const { fill, mark } = useBrand();
+  const card = useCardStyle();
   const label = d.revenue ? "Collected today" : "Check-ins today";
   const value = d.revenue ? wholeMoney(d.revenue.todayMinor, d.currency) : String(d.checkInsToday);
+  const share = d.revenue && d.revenue.monthMinor > 0 ? Math.min(100, Math.round((d.revenue.todayMinor / d.revenue.monthMinor) * 100)) : null;
   return (
-    <View className="gap-3.5">
-      <View accessible accessibilityLabel={`${label}, ${value}`}>
-        <BandText faint className="text-sm">
-          {label}
-        </BandText>
-        <BandText className="text-[40px] font-bold leading-[48px]">{value}</BandText>
+    <View className="gap-4 rounded-[22px] bg-card p-5" style={card}>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <View className="flex-row items-center gap-2">
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: fill }} />
+          <Text className="text-sm font-semibold text-muted">{label}</Text>
+        </View>
+        <View className="rounded-full bg-subtle px-3 py-1">
+          <Text className="text-[13px] font-semibold tabular-nums text-ink">{d.revenue ? `This month ${wholeMoney(d.revenue.monthMinor, d.currency)}` : `${d.activeMembers} active members`}</Text>
+        </View>
       </View>
-      <BandPill>{d.revenue ? `This month ${wholeMoney(d.revenue.monthMinor, d.currency)}` : `${d.activeMembers} active members`}</BandPill>
+      <View accessible accessibilityLabel={`${label}, ${value}`}>
+        {d.revenue ? (
+          <CountUp
+            value={d.revenue.todayMinor}
+            format={(n) => wholeMoney(Math.round(n / 100) * 100, d.currency)}
+            playKey="dash-collected"
+            className="text-[48px] font-extrabold leading-[52px] tracking-[-0.96px] tabular-nums text-ink"
+          />
+        ) : (
+          <CountUp value={d.checkInsToday} format={(n) => String(Math.round(n))} playKey="dash-checkins" className="text-[48px] font-extrabold leading-[52px] tracking-[-0.96px] tabular-nums text-ink" />
+        )}
+      </View>
+      {share !== null ? (
+        <View className="gap-2">
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1.5 overflow-hidden rounded-full bg-subtle">
+            <View style={{ width: `${share}%`, backgroundColor: mark }} className="h-full rounded-full" />
+          </View>
+          <Text className="text-[13px] text-muted">{`Today is ${share}% of this month so far`}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 function Tiles({ d, toAlerts }: { d: Dashboard; toAlerts?: () => void }) {
-  const expiring = <StatTile icon="hourglass" topic="expiring" value={String(d.expiring.length)} label="Expiring in 7 days" onPress={toAlerts} />;
+  const soonest = d.expiring[0] ? endsIn(diffDays(d.today, d.expiring[0].endDate)).toLowerCase() : null;
+  const expiring: StatCell = { icon: "hourglass-outline", value: String(d.expiring.length), label: "Expiring in 7 days", sub: soonest ? `Soonest ${soonest}` : undefined, subTone: "warn", onPress: toAlerts };
   // Dues come to anyone allowed to see payments, with or without the money totals.
-  const dues = d.overdue ? (
-    <StatTile icon="wallet" topic="dues" value={String(d.overdue.count)} label="Dues pending" sub={d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined} onPress={toAlerts} />
-  ) : null;
+  const dues: StatCell | null = d.overdue
+    ? { icon: "wallet-outline", value: String(d.overdue.count), label: "Dues pending", sub: d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined, subTone: "bad", onPress: toAlerts }
+    : null;
   if (!d.revenue) {
-    // Check-ins and active members are on the band already.
+    // Check-ins and active members are in the hero already.
+    return <StatGrid cells={[{ icon: "person-add-outline", value: String(d.newThisMonth), label: "New this month" }, expiring, ...(dues ? [dues] : [])]} />;
+  }
+  return (
+    <StatGrid
+      cells={[
+        { icon: "log-in-outline", value: String(d.checkInsToday), label: "Check-ins today" },
+        { icon: "people-outline", value: String(d.activeMembers), label: "Active members", sub: d.newThisMonth ? `+${d.newThisMonth} this month` : undefined, subTone: "good" },
+        expiring,
+        ...(dues ? [dues] : []),
+      ]}
+    />
+  );
+}
+
+/** Today's classes as rows; the class colour is a small dot beside the name, the booking bar is the gym's. */
+function TodaysClasses({ d, tz, onOpen, onSeeAll }: { d: Dashboard; tz: string; onOpen: (id: string) => void; onSeeAll: () => void }) {
+  const { mark } = useBrand();
+  const action = d.todaysClasses.length ? { label: "See all", onPress: onSeeAll } : undefined;
+  if (d.todaysClasses.length === 0) {
     return (
-      <View className="gap-3">
-        <TileRow>
-          <StatTile icon="person-add" topic="members" value={String(d.newThisMonth)} label="New this month" />
-          {expiring}
-        </TileRow>
-        {dues ? (
-          <TileRow>
-            {dues}
-            <View className="flex-1" />
-          </TileRow>
-        ) : null}
-      </View>
+      <Section title="Today's classes" action={action}>
+        <View className="p-4">
+          <Text className="text-base text-muted">No classes today.</Text>
+        </View>
+      </Section>
     );
   }
   return (
-    <View className="gap-3">
-      <TileRow>
-        <StatTile icon="log-in" topic="checkins" value={String(d.checkInsToday)} label="Check-ins today" />
-        <StatTile icon="people" topic="members" value={String(d.activeMembers)} label="Active members" sub={d.newThisMonth ? `+${d.newThisMonth} this month` : undefined} />
-      </TileRow>
-      <TileRow>
-        {expiring}
-        {dues ?? <View className="flex-1" />}
-      </TileRow>
-    </View>
+    <Section title="Today's classes" action={action}>
+      {d.todaysClasses.slice(0, CLASSES_SHOWN).map((c) => {
+        const cancelled = c.status === "CANCELLED";
+        const full = c.booked >= c.capacity;
+        return (
+          <Pressable
+            key={c.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${c.className} at ${time(c.startsAt, tz)} with ${c.trainer}, ${bookingText(c)}${cancelled ? ", cancelled" : ""}`}
+            onPress={() => onOpen(c.id)}
+            className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle"
+          >
+            <Text className="w-[72px] text-[15px] font-bold tabular-nums text-ink">{time(c.startsAt, tz)}</Text>
+            <View className="min-w-0 flex-1 gap-1">
+              <View className="flex-row items-center gap-2">
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.classColor }} />
+                <Text numberOfLines={1} className={`shrink text-[15px] font-semibold text-ink ${cancelled ? "line-through" : ""}`}>
+                  {c.className}
+                </Text>
+              </View>
+              <Text numberOfLines={1} className="text-[13px] text-muted">
+                {c.trainer} · {bookingText(c)}
+              </Text>
+              {cancelled ? null : (
+                <View className="h-1 overflow-hidden rounded-full bg-subtle">
+                  <View style={{ width: `${Math.min(100, Math.round((c.booked / Math.max(1, c.capacity)) * 100))}%`, backgroundColor: mark }} className="h-full rounded-full" />
+                </View>
+              )}
+            </View>
+            {cancelled || full ? <StatusChip label={cancelled ? "Cancelled" : "Full"} tone={cancelled ? "zinc" : "amber"} /> : null}
+          </Pressable>
+        );
+      })}
+    </Section>
   );
 }

@@ -36,7 +36,7 @@ export default function SellMembership() {
   // current membership ends (a renewal never overlaps).
   if (plans.isPending || member.isPending) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail />
         <View className="gap-3 p-4">
           <Skeleton className="h-56 w-full rounded-[18px]" />
@@ -78,10 +78,10 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
 
   if (done) {
     return (
-      <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="gap-4 pb-10">
+      <ScrollView className="flex-1 bg-page" contentContainerClassName="gap-4 pb-10">
         <BandTail />
-        <View accessibilityRole="alert" className="mx-4 flex-row gap-3 rounded-[18px] bg-green-100 p-4">
-          <Text className="flex-1 text-base text-green-900">{done}</Text>
+        <View accessibilityRole="alert" className="mx-4 flex-row gap-3 rounded-[18px] bg-good-soft p-4">
+          <Text className="flex-1 text-base text-ink">{done}</Text>
         </View>
         <View className="px-4">
           <Button label="Back to member" onPress={() => router.dismissTo({ pathname: "/members/[memberId]", params: { memberId } })} />
@@ -91,14 +91,14 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
   }
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail>
         <BandText faint className="text-sm">
           For {profile.member.name}
         </BandText>
       </BandTail>
       <View className="gap-3.5 p-4">
-        <FormCard icon="card" topic="members" title="Plan">
+        <FormCard title="Plan">
           <Controller
             control={form.control}
             name="planId"
@@ -111,18 +111,18 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
           />
         </FormCard>
         {price ? (
-          <View accessible className="gap-1.5 rounded-[18px] bg-emerald-100 p-4">
-            <Text className="text-sm font-medium text-emerald-800">
+          <View accessible className="gap-1.5 rounded-[18px] bg-good-soft p-4">
+            <Text className="text-sm font-medium text-ink">
               {date(price.startDate)} – {date(price.endDate)}
               {price.classCredits !== null ? ` · ${price.classCredits} classes` : ""}
             </Text>
-            <Text className="text-sm text-emerald-900">
+            <Text className="text-sm text-ink">
               {money(price.subtotalMinor, plans.currency)} + tax {money(price.taxMinor, plans.currency)}
             </Text>
-            <Text className="text-[30px] font-bold leading-9 text-zinc-900">{money(price.totalMinor, plans.currency)}</Text>
+            <Text className="text-[30px] font-bold leading-9 text-ink">{money(price.totalMinor, plans.currency)}</Text>
           </View>
         ) : null}
-        <FormCard icon="cash" topic="money" title="Payment">
+        <FormCard title="Payment">
           <Controller control={form.control} name="payNow" render={({ field: f }) => <ChipGroup a11yLabel="Payment" options={PAY_NOW} value={f.value} onChange={f.onChange} />} />
           {payNow === "partial" ? (
             <Controller

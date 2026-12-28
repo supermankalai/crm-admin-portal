@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, recordPaymentSchema } from "@fitcrm/shared/validation/payments";
-import { BandTail, BandText, OVERLAP } from "@/components/band-header";
+import { BandTail, BandText } from "@/components/band-header";
 import { FormCard } from "@/components/blocks";
 import { Button, ChipGroup, FormError, TextField } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
@@ -40,15 +40,15 @@ export default function RecordPayment() {
   });
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
-      <BandTail overlap>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
         <BandText faint className="text-sm">
           Invoice {params.number}
         </BandText>
         <BandText className="text-[38px] font-bold leading-[46px]">{`${wholeMoney(due, params.currency)} due`}</BandText>
       </BandTail>
-      <View className="gap-3.5 px-4" style={{ marginTop: -OVERLAP }}>
-        <FormCard icon="cash" topic="money" title="Payment" lifted>
+      <View className="mt-3 gap-3.5 px-4">
+        <FormCard title="Payment">
           <Controller
             control={form.control}
             name="amount"

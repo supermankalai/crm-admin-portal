@@ -43,9 +43,10 @@ export function CountUp({ value, format, playKey, className, style }: { value: n
     }
     counted.add(playKey);
     let frame = 0;
-    const start = Date.now();
+    // The animation clock, not the wall clock: it keeps running when the date is pinned.
+    const start = performance.now();
     const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / COUNT_MS);
+      const t = Math.min(1, (performance.now() - start) / COUNT_MS);
       setShown(value * easeOutCubic(t));
       if (t < 1) frame = requestAnimationFrame(tick);
       else done.current = true;
