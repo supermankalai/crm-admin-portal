@@ -1,10 +1,11 @@
 import { View } from "react-native";
 import { Text } from "@/components/text";
-import { TONES, type Tone } from "@/lib/palette";
+import { useTheme } from "@/lib/theme";
+import { toneColours, type Tone } from "@/lib/tones";
 
 /** A small label. Colour is never the only signal: the text says the state. */
 export function StatusChip({ label, tone, dot = false }: { label: string; tone: Tone; dot?: boolean }) {
-  const { bg, fg } = TONES[tone];
+  const { bg, fg } = toneColours(tone, useTheme());
   return (
     <View className="flex-row items-center gap-1.5 self-start rounded-full px-2.5 py-1" style={{ backgroundColor: bg }}>
       {dot ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} /> : null}

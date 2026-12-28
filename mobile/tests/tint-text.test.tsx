@@ -5,6 +5,8 @@ import MembershipScreen from "@/app/(app)/card/membership";
 import ProgressScreen from "@/app/(app)/progress/index";
 import { contrastRatio } from "@/lib/colors";
 import { TOPICS } from "@/lib/palette";
+import { TOKENS } from "@/lib/tokens";
+import { toneColours } from "@/lib/tones";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 
 jest.mock("expo-router", () => ({
@@ -36,6 +38,14 @@ async function show(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
+/** An rgba(…) colour laid over a solid one, as a solid "#rrggbb". */
+function over(rgba: string, base: string): string {
+  const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? "0,0,0,0").split(",").map(Number);
+  const n = parseInt(base.slice(1), 16);
+  const mix = (c: number, shift: number) => Math.round(c * a + ((n >> shift) & 255) * (1 - a));
+  return `#${[mix(r, 16), mix(g, 8), mix(b, 0)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The colour a text element is drawn in; zinc-700 when it only has the default class colour. */
 type Host = { props: { style?: unknown }; parent: Host | null };
 const colourOf = (el: Host) => (StyleSheet.flatten(el.props.style as never) as { color?: string } | undefined)?.color ?? "#3f3f46";
@@ -50,9 +60,16 @@ describe("words on coloured backgrounds stay dark enough to read", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it("every topic has a dark ink readable on its own tint and on white", () => {
-    for (const [name, t] of Object.entries(TOPICS)) {
-      expect([name, contrastRatio(t.ink, t.tint) >= 4.5, contrastRatio(t.ink, "#ffffff") >= 4.5]).toEqual([name, true, true]);
+  it("status chips are readable on their soft backgrounds, on cards and on the page", () => {
+    for (const theme of ["dark", "light"] as const) {
+      const t = TOKENS[theme];
+      for (const tone of ["green", "amber", "red", "sky", "zinc", "violet"] as const) {
+        const { bg, fg } = toneColours(tone, t);
+        for (const under of [t.card, t.page]) {
+          const back = bg.startsWith("rgba") ? over(bg, under) : bg;
+          expect([theme, tone, under, contrastRatio(fg, back) >= 4.5]).toEqual([theme, tone, under, true]);
+        }
+      }
     }
   });
 

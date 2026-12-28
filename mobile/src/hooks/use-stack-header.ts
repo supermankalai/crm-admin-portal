@@ -1,15 +1,15 @@
-import { useBrand } from "./use-brand";
-import { PAGE_BG } from "@/lib/palette";
+import { FONT_FAMILY } from "@/components/text";
+import { useTheme } from "@/lib/theme";
 
-/** Stack screen options: a gym-coloured header that flows into the screen's BandTail. */
+/** Stack screen options: a header on the page colour, flowing into the screen below it. */
 export function useStackHeader() {
-  const { brand, onBrand } = useBrand();
+  const t = useTheme();
   return {
-    headerStyle: { backgroundColor: brand },
-    headerTintColor: onBrand,
+    headerStyle: { backgroundColor: t.page },
+    headerTintColor: t.ink,
     headerShadowVisible: false,
-    headerTitleStyle: { fontWeight: "700" as const },
+    headerTitleStyle: { fontFamily: FONT_FAMILY, fontWeight: "700" as const },
     headerBackButtonDisplayMode: "minimal" as const,
-    contentStyle: { backgroundColor: PAGE_BG },
+    contentStyle: { backgroundColor: t.page },
   };
 }

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 import { Text } from "@/components/text";
 import Svg, { Circle, Line, Path } from "react-native-svg";
+import { useBrand } from "@/hooks/use-brand";
 import { chartScale } from "@/lib/fitness";
 import { date as formatDate } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 
 /**
  * One measurement over time: a 2px line, an end dot, three hairline gridlines and min/max labels.
@@ -12,16 +14,13 @@ import { date as formatDate } from "@/lib/format";
  * its table view, and screen readers get a summary.
  */
 
-// Validated single-series colour (dataviz palette slot 1), stepped for each mode.
-const COLORS = {
-  light: { series: "#2a78d6", grid: "#e4e4e7", surface: "#ffffff", crosshair: "#a1a1aa" },
-  dark: { series: "#3987e5", grid: "#27272a", surface: "#18181b", crosshair: "#52525b" },
-};
 const HEIGHT = 160;
 const PAD_X = 8;
 
 export function ProgressChart({ points, unit, label }: { points: { date: string; value: number }[]; unit: string; label: string }) {
-  const c = COLORS.light; // the app is light only (src/lib/theme.ts)
+  const t = useTheme();
+  // One series in the gym colour, made at least 3:1 on the card (useBrand().mark).
+  const c = { series: useBrand().mark, grid: t.line, surface: t.card, crosshair: t.muted };
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
 
@@ -48,10 +47,10 @@ export function ProgressChart({ points, unit, label }: { points: { date: string;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={summary} className="gap-1">
       <View className="h-5 flex-row items-baseline justify-between">
-        <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+        <Text className="text-sm font-semibold tabular-nums text-ink">
           {points[shown].value} {unit}
         </Text>
-        <Text className="text-xs text-zinc-500 dark:text-zinc-400">{formatDate(points[shown].date)}</Text>
+        <Text className="text-xs text-muted">{formatDate(points[shown].date)}</Text>
       </View>
       <View
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -73,12 +72,12 @@ export function ProgressChart({ points, unit, label }: { points: { date: string;
             <Circle cx={x(shown)} cy={y(points[shown].value)} r={4} fill={c.series} stroke={c.surface} strokeWidth={2} />
           </Svg>
         ) : null}
-        <Text className="absolute right-0 top-0 text-[10px] text-zinc-500 dark:text-zinc-400">{Math.round(grid[2] * 10) / 10}</Text>
-        <Text className="absolute bottom-0 right-0 text-[10px] text-zinc-500 dark:text-zinc-400">{Math.round(grid[0] * 10) / 10}</Text>
+        <Text className="absolute right-0 top-0 text-[10px] tabular-nums text-muted">{Math.round(grid[2] * 10) / 10}</Text>
+        <Text className="absolute bottom-0 right-0 text-[10px] tabular-nums text-muted">{Math.round(grid[0] * 10) / 10}</Text>
       </View>
       <View className="flex-row justify-between">
-        <Text className="text-xs text-zinc-500 dark:text-zinc-400">{formatDate(first.date)}</Text>
-        {points.length > 1 ? <Text className="text-xs text-zinc-500 dark:text-zinc-400">{formatDate(latest.date)}</Text> : null}
+        <Text className="text-xs text-muted">{formatDate(first.date)}</Text>
+        {points.length > 1 ? <Text className="text-xs text-muted">{formatDate(latest.date)}</Text> : null}
       </View>
     </View>
   );

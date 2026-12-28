@@ -1,13 +1,18 @@
 import { forwardRef, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Pressable, Switch, TextInput, View, type SwitchProps, type TextInputProps } from "react-native";
-import { APP_FONT, Text } from "@/components/text";
+import { ActivityIndicator, Animated, Pressable, Switch, TextInput, View, type SwitchProps, type TextInputProps, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { APP_FONT, Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
-import { TONES, TOPICS, withAlpha, type Tone, type Topic } from "@/lib/palette";
+import { onColor } from "@/lib/colors";
+import { withAlpha, type Topic } from "@/lib/palette";
+import { useTheme } from "@/lib/theme";
+import { toneColours, type Tone } from "@/lib/tones";
+import { PressScale } from "./motion";
 
 /**
- * Small, accessible building blocks. Touch targets are at least 48pt, every control has a
- * screen-reader role/label, text uses the system font scale, and colours work in light and dark.
+ * Small, accessible building blocks in the calm look. Touch targets are at least 44pt, every
+ * control has a screen-reader role/label, text uses the system font scale, and every colour comes
+ * from the theme (Dark or Light) or the gym colour made readable for it (useBrand).
  */
 
 type ButtonProps = {
@@ -19,24 +24,26 @@ type ButtonProps = {
   icon?: keyof typeof Ionicons.glyphMap;
   accessibilityHint?: string;
   testID?: string;
-  /** What a screen reader says, when the visible label is short ("Mark ready" → "Mark ready: order #1001"). */
+  /** What a screen reader says, when the visible label is short ("Mark ready" → "Mark ready: order 1001"). */
   a11yLabel?: string;
   /** A smaller button for inside cards. */
   compact?: boolean;
 };
 
+/** Primary: a pill in the gym colour. Secondary: a card with a hairline. Danger: soft red. */
 export function Button({ label, onPress, variant = "primary", loading, disabled, icon, accessibilityHint, testID, a11yLabel, compact = false }: ButtonProps) {
-  const { brand, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
+  const t = useTheme();
   const isDisabled = disabled || loading;
-  const styles = {
-    primary: { container: "", text: "", bg: brand, fg: onBrand },
-    secondary: { container: "border border-zinc-200 bg-white", text: "text-zinc-900", bg: undefined, fg: undefined },
-    soft: { container: "bg-zinc-100", text: "text-zinc-900", bg: undefined, fg: undefined },
-    ghost: { container: "bg-transparent", text: "text-zinc-700", bg: undefined, fg: undefined },
-    danger: { container: "bg-red-100", text: "text-red-700", bg: undefined, fg: undefined },
+  const look = {
+    primary: { className: "", bg: fill, fg: onFill },
+    secondary: { className: "border border-line bg-card", bg: undefined, fg: t.ink },
+    soft: { className: "bg-subtle", bg: undefined, fg: t.ink },
+    ghost: { className: "bg-transparent", bg: undefined, fg: t.ink },
+    danger: { className: "bg-bad-soft", bg: undefined, fg: t.bad },
   }[variant];
   return (
-    <Pressable
+    <PressScale
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={a11yLabel ?? label}
@@ -44,14 +51,14 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
       onPress={onPress}
-      className={`flex-row items-center justify-center gap-2 ${compact ? "min-h-11 rounded-xl px-3.5" : "min-h-[50px] rounded-[14px] px-4"} ${styles.container} ${isDisabled ? "opacity-50" : "active:opacity-80"}`}
-      style={styles.bg ? { backgroundColor: styles.bg } : undefined}
+      className={`flex-row items-center justify-center gap-2 rounded-full ${compact ? "min-h-11 px-4" : "min-h-[52px] px-5"} ${look.className} ${isDisabled ? "opacity-50" : ""}`}
+      style={look.bg ? { backgroundColor: look.bg } : undefined}
     >
-      {loading ? <ActivityIndicator color={styles.fg ?? undefined} /> : icon ? <Ionicons name={icon} size={20} color={styles.fg ?? (variant === "danger" ? "#b91c1c" : "#52525b")} /> : null}
-      <Text className={`${compact ? "text-sm" : "text-base"} font-bold ${styles.text}`} style={styles.fg ? { color: styles.fg } : undefined}>
+      {loading ? <ActivityIndicator color={look.fg} /> : icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={look.fg} /> : null}
+      <Text className={`${compact ? "text-sm" : "text-base"} font-bold`} style={{ color: look.fg }}>
         {label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -59,29 +66,33 @@ type FieldProps = TextInputProps & { label: string; error?: string; hint?: strin
 
 export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ label, error, hint, secureToggle, secureTextEntry, ...props }, ref) {
   const [hidden, setHidden] = useState(!!secureTextEntry);
+  const t = useTheme();
+  const { accent } = useBrand();
   return (
     <View className="gap-1.5">
-      <Text className="text-[13px] font-medium text-zinc-700">{label}</Text>
-      <View className={`min-h-12 flex-row items-center rounded-xl border bg-zinc-100 px-3 ${error ? "border-red-500" : "border-zinc-200"}`}>
+      <Text className="text-[13px] font-medium text-muted">{label}</Text>
+      <View className={`min-h-12 flex-row items-center rounded-2xl border bg-subtle px-3.5 ${error ? "border-bad" : "border-line"}`}>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
           accessibilityHint={hint}
-          placeholderTextColor="#a1a1aa"
-          className="flex-1 py-3 text-base text-zinc-900"
+          placeholderTextColor={t.muted}
+          selectionColor={accent}
+          keyboardAppearance={t.name}
+          className="flex-1 py-3 text-base text-ink"
           secureTextEntry={hidden}
           {...props}
           style={[APP_FONT, props.style]}
         />
         {secureToggle && (
           <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "Show password" : "Hide password"} onPress={() => setHidden((h) => !h)} hitSlop={12} className="p-1">
-            <Ionicons name={hidden ? "eye-outline" : "eye-off-outline"} size={20} color="#71717a" />
+            <Ionicons name={hidden ? "eye-outline" : "eye-off-outline"} size={20} color={t.muted} />
           </Pressable>
         )}
       </View>
-      {hint && !error ? <Text className="text-xs text-zinc-500">{hint}</Text> : null}
+      {hint && !error ? <Text className="text-xs text-muted">{hint}</Text> : null}
       {error ? (
-        <Text accessibilityRole="alert" className="text-sm text-red-600">
+        <Text accessibilityRole="alert" className="text-sm text-bad">
           {error}
         </Text>
       ) : null}
@@ -92,38 +103,35 @@ export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ 
 export function FormError({ message }: { message: string | null | undefined }) {
   if (!message) return null;
   return (
-    <View accessibilityRole="alert" className="rounded-xl bg-red-50 p-3">
-      <Text className="text-sm text-red-700">{message}</Text>
+    <View accessibilityRole="alert" className="rounded-2xl bg-bad-soft p-3.5">
+      <Text className="text-sm text-bad">{message}</Text>
     </View>
   );
 }
 
+/** A note across the top of a screen (offline, read-only, paused). */
 export function Banner({ tone, icon, children }: { tone: "info" | "warning" | "danger"; icon: keyof typeof Ionicons.glyphMap; children: ReactNode }) {
-  const style = {
-    info: "bg-sky-50 border-sky-200",
-    warning: "bg-amber-50 border-amber-200",
-    danger: "bg-red-50 border-red-200",
-  }[tone];
-  const color = { info: "#0369a1", warning: "#b45309", danger: "#b91c1c" }[tone];
+  const t = useTheme();
+  const look = { info: { className: "bg-subtle", icon: t.muted }, warning: { className: "bg-warn-soft", icon: t.warn }, danger: { className: "bg-bad-soft", icon: t.bad } }[tone];
   return (
-    <View accessibilityRole="alert" className={`flex-row items-start gap-2 border-b px-4 py-2.5 ${style}`}>
-      <Ionicons name={icon} size={18} color={color} />
-      <Text className="flex-1 text-sm text-zinc-800">{children}</Text>
+    <View accessibilityRole="alert" className={`mx-4 mt-2 flex-row items-start gap-2.5 rounded-2xl px-3.5 py-3 ${look.className}`}>
+      <Ionicons name={icon} size={18} color={look.icon} />
+      <Text className="flex-1 text-sm text-ink">{children}</Text>
     </View>
   );
 }
 
 export function EmptyState({ icon, title, description, action }: { icon: keyof typeof Ionicons.glyphMap; title: string; description?: string; action?: ReactNode }) {
-  const { brand } = useBrand();
+  const t = useTheme();
   return (
     <View className="items-center gap-3 px-6 py-12">
-      <View style={{ backgroundColor: withAlpha(brand, 0.12) }} className="rounded-full p-5">
-        <Ionicons name={icon} size={30} color={brand} />
+      <View className="rounded-full bg-subtle p-5">
+        <Ionicons name={icon} size={30} color={t.muted} />
       </View>
-      <Text accessibilityRole="header" className="text-center text-lg font-semibold text-zinc-900">
+      <Text accessibilityRole="header" className="text-center text-lg font-bold text-ink">
         {title}
       </Text>
-      {description ? <Text className="text-center text-base text-zinc-600">{description}</Text> : null}
+      {description ? <Text className="text-center text-base text-muted">{description}</Text> : null}
       {action}
     </View>
   );
@@ -142,40 +150,46 @@ export function Skeleton({ className = "h-5 w-full" }: { className?: string }) {
     loop.start();
     return () => loop.stop();
   }, [opacity]);
-  return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-zinc-200 ${className}`} />;
+  return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-subtle ${className}`} />;
 }
 
-/** Lifted cards cast a soft shadow: the first card over the band, sheets. */
-export const LIFT = { shadowColor: "#18181b", shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 4 } as const;
+/** How a card sits on the page: a hairline border on Dark, a very soft two-layer shadow on Light. */
+export function useCardStyle(): ViewStyle {
+  const t = useTheme();
+  return t.name === "dark" ? { borderWidth: 1, borderColor: t.line } : { boxShadow: "0 1px 2px rgba(23,23,26,0.04), 0 8px 24px rgba(23,23,26,0.06)" };
+}
 
-export function Card({ children, className = "", lifted = false }: { children: ReactNode; className?: string; lifted?: boolean }) {
+export const LIFT = { shadowColor: "#18181b", shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 4 } as const; // @deprecated: use useCardStyle()
+
+export function Card({ children, className = "", testID }: { children: ReactNode; className?: string; testID?: string; /** @deprecated Every card sits the same way now. */ lifted?: boolean }) {
+  const card = useCardStyle();
   return (
-    <View className={`rounded-2xl bg-white p-4 ${className}`} style={lifted ? LIFT : undefined}>
+    <View testID={testID} className={`rounded-[22px] bg-card p-4 ${className}`} style={card}>
       {children}
     </View>
   );
 }
 
-export function ListRow({ title, subtitle, icon, topic = "neutral", onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; topic?: Topic; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
-  const colours = destructive ? { solid: "#dc2626", tint: "#fee2e2" } : TOPICS[topic];
+export function ListRow({ title, subtitle, icon, onPress, right, accessibilityHint, destructive }: { title: string; subtitle?: string; icon?: keyof typeof Ionicons.glyphMap; /** @deprecated Icons are neutral now. */ topic?: Topic; onPress?: () => void; right?: ReactNode; accessibilityHint?: string; destructive?: boolean }) {
+  const t = useTheme();
   const content = (
     <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
       {icon ? (
-        <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: colours.tint }} className="items-center justify-center">
-          <Ionicons name={icon} size={19} color={colours.solid} />
+        <View style={{ width: 36, height: 36, borderRadius: 12 }} className={`items-center justify-center ${destructive ? "bg-bad-soft" : "bg-subtle"}`}>
+          <Ionicons name={icon} size={19} color={destructive ? t.bad : t.ink} />
         </View>
       ) : null}
       <View className="flex-1">
-        <Text className={`text-base font-medium ${destructive ? "text-red-600" : "text-zinc-900"}`}>{title}</Text>
-        {subtitle ? <Text className="text-sm text-zinc-500">{subtitle}</Text> : null}
+        <Text className={`text-base font-semibold ${destructive ? "text-bad" : "text-ink"}`}>{title}</Text>
+        {subtitle ? <Text className="text-sm text-muted">{subtitle}</Text> : null}
       </View>
-      {right ?? (onPress ? <Ionicons name="chevron-forward" size={18} color="#a1a1aa" /> : null)}
+      {right ?? (onPress ? <Ionicons name="chevron-forward" size={18} color={t.muted} /> : null)}
     </View>
   );
   return onPress ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityHint={accessibilityHint} onPress={onPress} className="active:bg-zinc-100">
+    <PressScale accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} accessibilityHint={accessibilityHint} onPress={onPress} className="active:bg-subtle">
       {content}
-    </Pressable>
+    </PressScale>
   ) : (
     content
   );
@@ -184,18 +198,19 @@ export function ListRow({ title, subtitle, icon, topic = "neutral", onPress, rig
 /**
  * A single-choice row of chips (filters, payment method, location). The chosen chip is in the gym
  * colour; an option with a tone (an outcome, a status) shows that tone instead.
+ * `a11yLabel` names the group for screen readers when a card title already labels it on screen.
  */
-/** `a11yLabel` names the group for screen readers when a card title already labels it on screen. */
 export function ChipGroup<T extends string | undefined>({ label, a11yLabel, options, value, onChange }: { label?: string; a11yLabel?: string; options: readonly { value: T; label: string; tone?: Tone }[]; value: T; onChange: (v: T) => void }) {
-  const { brand, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
+  const t = useTheme();
   return (
     <View className="gap-1.5">
-      {label ? <Text className="text-[13px] font-medium text-zinc-700">{label}</Text> : null}
+      {label ? <Text className="text-[13px] font-medium text-muted">{label}</Text> : null}
       <View accessibilityRole="radiogroup" accessibilityLabel={label ?? a11yLabel} className="flex-row flex-wrap gap-2">
         {options.map((o) => {
           const on = o.value === value;
-          const tone = o.tone ? TONES[o.tone] : null;
-          const colours = tone ? (on ? { bg: tone.solid, fg: "#ffffff" } : { bg: tone.bg, fg: tone.fg }) : on ? { bg: brand, fg: onBrand } : null;
+          const tone = o.tone ? toneColours(o.tone, t) : null;
+          const colours = tone ? (on ? { bg: tone.solid, fg: onColor(tone.solid) } : { bg: tone.bg, fg: tone.fg }) : on ? { bg: fill, fg: onFill } : null;
           return (
             <Pressable
               key={o.label}
@@ -203,10 +218,10 @@ export function ChipGroup<T extends string | undefined>({ label, a11yLabel, opti
               accessibilityLabel={o.label}
               accessibilityState={{ selected: on, checked: on }}
               onPress={() => onChange(o.value)}
-              className={`min-h-11 justify-center rounded-full border px-4 ${colours ? "" : "border-zinc-200 bg-white"}`}
-              style={colours ? { backgroundColor: colours.bg, borderColor: colours.bg } : undefined}
+              className={`min-h-11 justify-center rounded-full px-4 ${colours ? "" : "border border-line bg-card"}`}
+              style={colours ? { backgroundColor: colours.bg } : undefined}
             >
-              <Text className={on ? "font-bold" : "font-medium text-zinc-800"} style={colours ? { color: colours.fg } : undefined}>
+              <Text className={on ? "font-bold" : "font-medium text-ink"} style={colours ? { color: colours.fg } : undefined}>
                 {o.label}
               </Text>
             </Pressable>
@@ -219,6 +234,8 @@ export function ChipGroup<T extends string | undefined>({ label, a11yLabel, opti
 
 /** An on/off switch in the gym colour. */
 export function BrandSwitch(props: SwitchProps) {
-  const { brand } = useBrand();
-  return <Switch trackColor={{ false: "#d4d4d8", true: brand }} thumbColor="#ffffff" ios_backgroundColor="#d4d4d8" {...props} />;
+  const { fill } = useBrand();
+  const t = useTheme();
+  const off = withAlpha(t.muted, 0.45);
+  return <Switch trackColor={{ false: off, true: fill }} thumbColor={t.name === "dark" ? t.ink : t.card} ios_backgroundColor={off} {...props} />;
 }

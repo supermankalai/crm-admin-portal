@@ -1,18 +1,27 @@
 import type { ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
-import { APP_FONT, Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
+import { APP_FONT, Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
-import { leaveGym } from "@/lib/session";
+import { onColor } from "@/lib/colors";
 import { withAlpha } from "@/lib/palette";
+import { leaveGym } from "@/lib/session";
+import { useTheme } from "@/lib/theme";
 import { GymLogo, ROLE_LABEL } from "./gym-header";
+import { PressScale } from "./motion";
+import { Button } from "./ui";
 
-/** Space under the band that the first card covers (see Screen's overlap). */
-export const OVERLAP = 30;
+/**
+ * The top of the app's screens, in the calm look: everything sits on the page colour. The names
+ * (Band…) are from the old gym-coloured band; screens keep calling them.
+ */
 
-/** Two faint rings in the band's corner. Decoration only. */
+/** @deprecated The first card no longer overlaps the header. */
+export const OVERLAP = 0;
+
+/** @deprecated Decoration from the old band; the sign-in screens stop using it. */
 export function Rings({ color }: { color: string }) {
   const ring = withAlpha(color, 0.08);
   return (
@@ -24,19 +33,18 @@ export function Rings({ color }: { color: string }) {
 }
 
 /**
- * The gym-coloured band at the top of a tab screen: gym logo, gym and role (tap to switch gym when
- * there is more than one), the screen title, an optional button on the right and optional controls
- * or numbers under the title (`hero`).
+ * A tab screen's header: the gym monogram with the gym and role (tap to switch gym when there is
+ * more than one), round buttons on the right, then an optional line above the title (the date),
+ * the title itself, and optional controls or numbers under it (`hero`).
  */
-export function BandHeader({ title, right, hero, overlap = false }: { title: string; right?: ReactNode; hero?: ReactNode; overlap?: boolean }) {
+export function BandHeader({ title, right, hero, kicker }: { title: string; right?: ReactNode; hero?: ReactNode; kicker?: string; /** @deprecated */ overlap?: boolean }) {
   const { gym, gyms } = useSession();
-  const { brand, onBrand } = useBrand();
+  const t = useTheme();
   const router = useRouter();
   if (!gym) return null;
   const canSwitch = gyms.filter((g) => g.appAccess.allowed).length > 1;
   return (
-    <View style={{ backgroundColor: brand, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, paddingBottom: overlap ? 22 + OVERLAP + 8 : 22 }} className="overflow-hidden px-4 pt-3">
-      <Rings color={onBrand} />
+    <View className="px-4 pb-1 pt-3">
       <View className="flex-row items-center gap-3">
         <Pressable
           accessibilityRole="button"
@@ -48,144 +56,129 @@ export function BandHeader({ title, right, hero, overlap = false }: { title: str
           }}
           className="min-h-11 flex-1 flex-row items-center gap-3"
         >
-          <View style={{ width: 44, height: 44, borderRadius: 22 }} className="items-center justify-center overflow-hidden bg-white">
-            <GymLogo name={gym.name} logoUrl={gym.logoUrl} brandColor={gym.brandColor} size={30} />
-          </View>
-          <View className="flex-1 gap-0.5">
+          <GymLogo name={gym.name} logoUrl={gym.logoUrl} brandColor={gym.brandColor} size={44} round />
+          <View className="flex-1">
             <View className="flex-row items-center gap-1.5">
-              <Text numberOfLines={1} style={{ color: withAlpha(onBrand, 0.94) }} className="shrink text-[13px]">
-                {gym.name} · {ROLE_LABEL[gym.role]}
+              <Text numberOfLines={1} className="shrink text-[15px] font-semibold text-ink">
+                {gym.name}
               </Text>
-              {canSwitch ? <Ionicons name="swap-horizontal" size={14} color={onBrand} /> : null}
+              {canSwitch ? <Ionicons name="swap-horizontal" size={14} color={t.muted} /> : null}
             </View>
-            <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: onBrand }} className="text-[23px] font-bold leading-7">
-              {title}
+            <Text numberOfLines={1} className="text-[13px] text-muted">
+              {ROLE_LABEL[gym.role]}
             </Text>
           </View>
         </Pressable>
-        {right}
+        {right ? <View className="flex-row items-center gap-2">{right}</View> : null}
+      </View>
+      <View className="mt-5">
+        {kicker ? <Text className="text-sm font-medium text-muted">{kicker}</Text> : null}
+        <Text accessibilityRole="header" numberOfLines={2} className="text-[28px] font-extrabold leading-[34px] tracking-[-0.56px] text-ink">
+          {title}
+        </Text>
       </View>
       {hero ? <View className="mt-4">{hero}</View> : null}
     </View>
   );
 }
 
-/** A round see-through button for the band (add, close, filters). */
+/** A round 44pt button for the header (add, close, filters), with an optional unread count. */
 export function BandButton({ icon, label, onPress, accessibilityHint, count = 0 }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; accessibilityHint?: string; count?: number }) {
-  const { brandText, onBrand } = useBrand();
+  const t = useTheme();
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
       hitSlop={6}
-      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: withAlpha(onBrand, 0.16) }}
-      className="items-center justify-center active:opacity-70"
+      style={{ width: 44, height: 44, borderRadius: 22 }}
+      className="items-center justify-center border border-line bg-card"
     >
-      <Ionicons name={icon} size={22} color={onBrand} />
+      <Ionicons name={icon} size={21} color={t.ink} />
       {count > 0 ? (
-        <View style={{ position: "absolute", top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: onBrand }} className="items-center justify-center px-1">
-          <Text style={{ color: brandText, fontSize: 11, fontWeight: "700" }}>{count > 99 ? "99+" : count}</Text>
+        <View style={{ position: "absolute", top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: t.badge }} className="items-center justify-center px-1">
+          <Text style={{ color: onColor(t.badge), fontSize: 11, fontWeight: "700" }}>{count > 99 ? "99+" : count}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </PressScale>
   );
 }
 
 /**
- * The rounded end of the band under a stack screen's (gym-coloured) native header. Put it first in
- * the screen's content; `children` sit on the band (a summary, a search field). With `overlap`, the
- * first card after it can pull up over the band by OVERLAP.
+ * Content at the top of a stack screen, under its (page-coloured) header: a summary or a search
+ * field.
  */
-export function BandTail({ children, overlap = false }: { children?: ReactNode; overlap?: boolean }) {
-  const { brand, onBrand } = useBrand();
-  return (
-    <View style={{ backgroundColor: brand, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, paddingBottom: overlap ? 18 + OVERLAP : children ? 20 : 16 }} className="overflow-hidden px-4 pt-1">
-      <Rings color={onBrand} />
-      {children}
-    </View>
-  );
+export function BandTail({ children }: { children?: ReactNode; /** @deprecated */ overlap?: boolean }) {
+  if (!children) return null;
+  return <View className="px-4 pb-1 pt-1">{children}</View>;
 }
 
-/** A white button on the band ("Add product"). */
+/** The main action at the top of a screen ("Add product"). */
 export function BandAction({ label, icon, onPress, disabled }: { label: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void; disabled?: boolean }) {
-  const { brandText } = useBrand();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      className={`min-h-12 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-white px-4 ${disabled ? "opacity-60" : "active:opacity-80"}`}
-    >
-      {icon ? <Ionicons name={icon} size={18} color={brandText} /> : null}
-      <Text style={{ color: brandText }} className="text-[15px] font-bold">
-        {label}
-      </Text>
-    </Pressable>
-  );
+  return <Button label={label} icon={icon} onPress={onPress} disabled={disabled} />;
 }
 
-/** A white search field on the band. */
+/** A search field at the top of a screen. */
 export function BandSearch({ label, value, onChangeText, placeholder }: { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string }) {
+  const t = useTheme();
+  const { accent } = useBrand();
   return (
-    <View className="h-12 flex-row items-center gap-2.5 rounded-[14px] bg-white px-3.5">
-      <Ionicons name="search" size={18} color="#52525b" />
+    <View className="h-12 flex-row items-center gap-2.5 rounded-2xl border border-line bg-card px-3.5">
+      <Ionicons name="search" size={18} color={t.muted} />
       <TextInput
         accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#a1a1aa"
+        placeholderTextColor={t.muted}
+        selectionColor={accent}
+        keyboardAppearance={t.name}
         autoCorrect={false}
         returnKeyType="search"
         style={APP_FONT}
-        className="flex-1 py-2 text-[15px] text-zinc-900"
+        className="flex-1 py-2 text-[15px] text-ink"
       />
       {value ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => onChangeText("")} hitSlop={12}>
-          <Ionicons name="close-circle" size={18} color="#a1a1aa" />
+          <Ionicons name="close-circle" size={18} color={t.muted} />
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-/** A see-through pill on the band ("This month ₹3,24,500"). */
+/** A small pill of context ("This month ₹3,24,500"). */
 export function BandPill({ children }: { children: ReactNode }) {
-  const { onBrand } = useBrand();
   return (
-    <View style={{ backgroundColor: withAlpha(onBrand, 0.18) }} className="self-start rounded-full px-3 py-1.5">
-      <Text style={{ color: onBrand }} className="text-[13px] font-medium">
-        {children}
-      </Text>
+    <View className="self-start rounded-full bg-subtle px-3 py-1.5">
+      <Text className="text-[13px] font-semibold tabular-nums text-ink">{children}</Text>
     </View>
   );
 }
 
-/** Text on the band, in the colour that reads on the gym colour. */
+/** Text at the top of a screen: ink, or muted when `faint`. */
 export function BandText({ children, className = "", faint = false, header = false }: { children: ReactNode; className?: string; faint?: boolean; header?: boolean }) {
-  const { onBrand } = useBrand();
   return (
-    <Text accessibilityRole={header ? "header" : undefined} style={{ color: faint ? withAlpha(onBrand, 0.85) : onBrand }} className={className}>
+    <Text accessibilityRole={header ? "header" : undefined} className={`${faint ? "text-muted" : "text-ink"} ${className}`}>
       {children}
     </Text>
   );
 }
 
 /**
- * A single choice on the band. "segments" sit together in one see-through pill (Mine / Everyone);
- * "chips" are separate pills (Overdue / Today / Tomorrow). The chosen one is white.
+ * A single choice at the top of a screen. "segments" sit together on one track (Mine / Everyone),
+ * the chosen one raised on a card; "chips" are separate pills (Overdue / Today / Tomorrow), the
+ * chosen one in the gym colour.
  */
 export function BandChoice<T extends string>({ label, options, value, onChange, variant = "chips" }: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void; variant?: "segments" | "chips" }) {
-  const { brandText, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
   const segments = variant === "segments";
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} className={segments ? "flex-row rounded-full p-[3px]" : "flex-row flex-wrap gap-2"} style={segments ? { backgroundColor: withAlpha(onBrand, 0.18) } : undefined}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} className={segments ? "flex-row rounded-full bg-subtle p-[3px]" : "flex-row flex-wrap gap-2"}>
       {options.map((o) => {
         const on = o.value === value;
+        const look = segments ? (on ? "bg-card" : "") : on ? "" : "border border-line bg-card";
         return (
           <Pressable
             key={o.value}
@@ -193,10 +186,10 @@ export function BandChoice<T extends string>({ label, options, value, onChange, 
             accessibilityLabel={o.label}
             accessibilityState={{ selected: on, checked: on }}
             onPress={() => onChange(o.value)}
-            className={`items-center justify-center rounded-full px-3.5 ${segments ? "min-h-9" : "min-h-11"}`}
-            style={{ backgroundColor: on ? "#ffffff" : segments ? "transparent" : withAlpha(onBrand, 0.18) }}
+            className={`items-center justify-center rounded-full px-3.5 ${segments ? "min-h-9 flex-1" : "min-h-11"} ${look}`}
+            style={!segments && on ? { backgroundColor: fill } : undefined}
           >
-            <Text style={{ color: on ? brandText : onBrand }} className={`${segments ? "text-[13px]" : "text-sm"} ${on ? "font-bold" : "font-medium"}`}>
+            <Text className={`${segments ? "text-[13px]" : "text-sm"} ${on ? "font-bold" : "font-medium"} ${!segments && on ? "" : on ? "text-ink" : "text-muted"}`} style={!segments && on ? { color: onFill } : undefined}>
               {o.label}
             </Text>
           </Pressable>

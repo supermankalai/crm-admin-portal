@@ -7,6 +7,8 @@ import { ChipGroup } from "@/components/ui";
 import { useStackHeader } from "@/hooks/use-stack-header";
 import { avatarColors, AVATAR_COLORS, initials, statusBarStyle, withAlpha } from "@/lib/palette";
 import { __resetSessionForTests, __setSessionForTests, session } from "@/lib/session";
+import { applyTheme } from "@/lib/theme";
+import { TOKENS } from "@/lib/tokens";
 
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
@@ -106,7 +108,8 @@ describe("shared pieces", () => {
   it("the header band shows the title, the gym and role, and its extra slots", async () => {
     await render(<BandHeader title="Dashboard" right={<Text>Add</Text>} hero={<Text>Collected today</Text>} />);
     expect(screen.getByRole("header", { name: "Dashboard" })).toBeTruthy();
-    expect(screen.getByText("Iron Temple · Owner")).toBeTruthy();
+    expect(screen.getByText("Iron Temple")).toBeTruthy();
+    expect(screen.getByText("Owner")).toBeTruthy();
     expect(screen.getByText("Add")).toBeTruthy();
     expect(screen.getByText("Collected today")).toBeTruthy();
     // One gym: nothing to switch to.
@@ -121,21 +124,22 @@ describe("shared pieces", () => {
     expect(mockReplace).toHaveBeenCalledWith("/select-gym");
   });
 
-  it("stack headers use the gym colour with readable text", async () => {
+  it("stack headers sit on the page colour with ink text, whatever the gym colour", async () => {
     const { result } = await renderHook(() => useStackHeader());
-    expect(result.current.headerStyle).toEqual({ backgroundColor: "#4338CA" });
-    expect(result.current.headerTintColor).toBe("#ffffff");
+    expect(result.current.headerStyle).toEqual({ backgroundColor: TOKENS.dark.page });
+    expect(result.current.headerTintColor).toBe(TOKENS.dark.ink);
     expect(result.current.headerShadowVisible).toBe(false);
     await act(async () => __setSessionForTests({ gym: { ...gymA, brandColor: "#FDE047" } }));
-    const light = await renderHook(() => useStackHeader());
-    expect(light.result.current.headerTintColor).toBe("#111111");
+    const yellow = await renderHook(() => useStackHeader());
+    expect(yellow.result.current.headerStyle).toEqual({ backgroundColor: TOKENS.dark.page });
   });
 
-  it("before a gym is chosen (sign-in screens) headers use GymPilot orange", async () => {
-    await act(async () => __setSessionForTests({ phase: "signedOut", gym: null, gyms: [] }));
+  it("stack headers follow Light too", async () => {
+    await act(async () => applyTheme("light"));
     const { result } = await renderHook(() => useStackHeader());
-    expect(result.current.headerStyle).toEqual({ backgroundColor: "#ea580c" });
-    expect(result.current.headerTintColor).toBe("#111111");
+    expect(result.current.headerStyle).toEqual({ backgroundColor: TOKENS.light.page });
+    expect(result.current.headerTintColor).toBe(TOKENS.light.ink);
+    await act(async () => applyTheme("dark"));
   });
 });
 

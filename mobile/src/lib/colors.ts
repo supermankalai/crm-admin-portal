@@ -69,19 +69,38 @@ export function hslToHex(h: number, s: number, l: number): string {
 export function deriveBrand(brand: string, theme: ThemeName): { fill: string; mark: string; accent: string; onFill: string } {
   const dark = theme === "dark";
   const card = TOKENS[theme].card;
-  const [h, s, l] = hexToHsl(brand);
-  const sat = s < 0.1 ? s : Math.max(s, 0.5);
-  const toward = (min: number) => {
-    let c = brand;
-    let L = l;
-    while (contrastRatio(c, card) < min) {
-      const next = Math.min(0.96, Math.max(0.04, L + (dark ? 0.03 : -0.03)));
-      if (next === L) break;
-      L = next;
-      c = hslToHex(h, sat, L);
-    }
-    return c;
-  };
+  const toward = (min: number) => stepToward(brand, card, min, dark);
   const fill = dark || contrastRatio(brand, card) < 1.5 ? toward(3) : brand;
   return { fill, mark: toward(3), accent: toward(4.5), onFill: onColor(fill) };
+}
+
+/**
+ * Steps a colour's lightness by 0.03 (lighter or darker), within 0.04–0.96, until it reaches
+ * `min`:1 against `bg`. Coloured hues get at least 50% saturation; greys stay grey.
+ */
+export function stepToward(color: string, bg: string, min: number, lighter: boolean): string {
+  const [h, s, l] = hexToHsl(color);
+  const sat = s < 0.1 ? s : Math.max(s, 0.5);
+  let c = color;
+  let L = l;
+  while (contrastRatio(c, bg) < min) {
+    const next = Math.min(0.96, Math.max(0.04, L + (lighter ? 0.03 : -0.03)));
+    if (next === L) break;
+    L = next;
+    c = hslToHex(h, sat, L);
+  }
+  return c;
+}
+
+/** The colour readable (4.5:1) on a solid background: darker on light ones, lighter on dark ones. */
+export function readableOn(color: string, bg: string, min = 4.5): string {
+  return stepToward(color, bg, min, luminance(bg) < 0.18);
+}
+
+/** "rgba(r,g,b,a)" laid over a solid "#rrggbb", as a solid "#rrggbb". */
+export function overColour(rgba: string, base: string): string {
+  const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? "0,0,0,0").split(",").map(Number);
+  const n = parseInt(base.replace("#", ""), 16);
+  const mix = (c: number, shift: number) => Math.round(c * a + ((n >> shift) & 255) * (1 - a));
+  return `#${[mix(r, 16), mix(g, 8), mix(b, 0)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
