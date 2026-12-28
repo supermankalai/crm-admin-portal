@@ -23,6 +23,11 @@ export function date(dateOnly: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${dateOnly}T00:00:00Z`));
 }
 
+/** A "YYYY-MM-DD" calendar date as day and month name: "27 December". */
+export function dayMonth(dateOnly: string) {
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${dateOnly}T00:00:00Z`));
+}
+
 /** Gym-local calendar day of an instant, as "YYYY-MM-DD". */
 export function localDay(iso: string, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).formatToParts(new Date(iso));
@@ -33,4 +38,9 @@ export function localDay(iso: string, timeZone: string) {
 /** Money without ".00" on whole amounts ("₹9,000"), as on price tags. */
 export function wholeMoney(minor: number, currency: string) {
   return formatMoney(minor, currency).replace(/\.00$/, "");
+}
+
+/** How soon something ends, for chips: "Today", "Tomorrow", "In 3 days". */
+export function endsIn(days: number) {
+  return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
 }

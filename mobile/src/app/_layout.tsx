@@ -1,6 +1,7 @@
 import "../global.css";
-import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -15,9 +16,10 @@ import { clearAllCaches, connectQueryToDevice, forgetGym, persister, queryClient
 import { secure } from "@/lib/secure";
 import { configurePushHandling, dismissDeliveredAlerts } from "@/lib/push";
 import { bootstrap, session } from "@/lib/session";
-import { forceLightTheme, navigationTheme } from "@/lib/theme";
+import { applyTheme, loadTheme, navigationThemeFor, useTheme } from "@/lib/theme";
 
-forceLightTheme();
+// Dark until the saved choice is read (the splash screen stays up until then).
+applyTheme("dark");
 void SplashScreen.preventAutoHideAsync();
 configurePushHandling();
 
@@ -30,6 +32,8 @@ session.onLeaveGym(forgetGym);
 export default function RootLayout() {
   const s = useSession();
   const covered = useAppLock();
+  const theme = useTheme().name;
+  const [themeReady, setThemeReady] = useState(false);
 
   useEffect(() => connectQueryToDevice(), []);
   useEffect(() => {
@@ -39,16 +43,20 @@ export default function RootLayout() {
     })();
   }, []);
   useEffect(() => {
-    if (s.phase !== "booting") void SplashScreen.hideAsync();
-  }, [s.phase]);
+    void loadTheme().then(() => setThemeReady(true));
+  }, []);
+  // The splash hides once the session is known and the saved theme applied: no flash of the other theme.
+  useEffect(() => {
+    if (s.phase !== "booting" && themeReady) void SplashScreen.hideAsync();
+  }, [s.phase, themeReady]);
 
   if (!apiConfig.ok) {
     return (
-      <View className="flex-1 items-center justify-center bg-white p-8 dark:bg-zinc-950">
-        <Text accessibilityRole="header" className="mb-2 text-xl font-bold text-zinc-900 dark:text-zinc-50">
+      <View className="flex-1 items-center justify-center bg-page p-8">
+        <Text accessibilityRole="header" className="mb-2 text-xl font-bold text-ink">
           App not configured
         </Text>
-        <Text className="text-center text-base text-zinc-600 dark:text-zinc-400">{apiConfig.error}</Text>
+        <Text className="text-center text-base text-muted">{apiConfig.error}</Text>
       </View>
     );
   }
@@ -64,10 +72,11 @@ export default function RootLayout() {
           dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
         }}
       >
-        <ThemeProvider value={navigationTheme}>
-          <StatusBar style="dark" />
+        <ThemeProvider value={navigationThemeFor(theme)}>
+          {/* Every screen sits on the page colour: light icons on Dark, dark icons on Light. */}
+          <StatusBar style={theme === "dark" ? "light" : "dark"} />
           {s.phase === "booting" ? (
-            <View className="flex-1 bg-white dark:bg-zinc-950" />
+            <View className="flex-1 bg-page" />
           ) : s.locked ? (
             // Nothing behind the lock is mounted: no screens, modals, queries or token refresh.
             <LockScreen />
@@ -87,7 +96,7 @@ export default function RootLayout() {
               <Stack.Screen name="app/invite/[token]" />
             </Stack>
           )}
-          {covered && !s.locked ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 bg-white dark:bg-zinc-950" /> : null}
+          {covered && !s.locked ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 bg-page" /> : null}
         </ThemeProvider>
       </PersistQueryClientProvider>
     </SafeAreaProvider>

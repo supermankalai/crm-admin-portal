@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnnouncementsPreview } from "@/components/home/announcements-preview";
@@ -9,7 +10,8 @@ import { ProgressPreview } from "@/components/home/progress-preview";
 import { RenewSheet } from "@/components/home/renew-sheet";
 import { ShopStrip } from "@/components/home/shop-strip";
 import { StudioRow } from "@/components/home/studio-row";
-import { HomeTopBar } from "@/components/home/top-bar";
+import { HomeActions, MemberAvatar, useHomeTitle } from "@/components/home/top-bar";
+import { Entrance } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { OptionSheet, type ShopProduct } from "@/components/shop/shop-ui";
 import { Skeleton } from "@/components/ui";
@@ -32,6 +34,7 @@ export default function HomeScreen() {
   const summary = useHomeSummary();
   const [choosing, setChoosing] = useState<ShopProduct | null>(null);
   const [renewing, setRenewing] = useState(false);
+  const title = useHomeTitle();
   const shopPath = gym?.shop ? "/shop" : "/more/shop";
   const openShop = () => (shopPath === "/shop" ? router.push(shopPath) : openInMore(router, shopPath));
 
@@ -53,25 +56,41 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen title="Home" header={<HomeTopBar />} onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
-      <MemberCard onRenew={() => setRenewing(true)} />
+    <Screen title={title} avatar={<MemberAvatar />} right={<HomeActions />} onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
+      <Entrance index={0} playKey="home">
+        <MemberCard onRenew={() => setRenewing(true)} />
+      </Entrance>
 
-      {banners.isPending ? (
-        <Skeleton className="h-36 w-full rounded-2xl" />
-      ) : banners.data ? (
-        <BannerCarousel banners={banners.data.banners} onOpen={open} onAction={act} />
-      ) : (
-        <Pressable accessibilityRole="button" onPress={() => banners.refetch()} className="min-h-11 justify-center">
-          <Text className="text-base text-zinc-500 dark:text-zinc-400">Offers couldn&apos;t load. Tap to try again.</Text>
-        </Pressable>
-      )}
+      <Entrance index={1} playKey="home">
+        {banners.isPending ? (
+          <Skeleton className="h-36 w-full rounded-[22px]" />
+        ) : banners.data ? (
+          <BannerCarousel banners={banners.data.banners} onOpen={open} onAction={act} />
+        ) : (
+          <Pressable accessibilityRole="button" onPress={() => banners.refetch()} className="min-h-11 justify-center">
+            <Text className="text-base text-muted">Offers couldn&apos;t load. Tap to try again.</Text>
+          </Pressable>
+        )}
+      </Entrance>
 
-      {gym?.shop ? <ShopStrip onChoose={setChoosing} onOpenShop={openShop} /> : null}
+      {gym?.shop ? (
+        <Entrance index={2} playKey="home">
+          <ShopStrip onChoose={setChoosing} onOpenShop={openShop} />
+        </Entrance>
+      ) : null}
 
-      {gym?.studio ? <StudioRow onOpen={() => openInMore(router, "/more/studio")} /> : null}
+      {gym?.studio ? (
+        <Entrance index={3} playKey="home">
+          <StudioRow onOpen={() => openInMore(router, "/more/studio")} />
+        </Entrance>
+      ) : null}
 
-      <AnnouncementsPreview />
-      <ProgressPreview />
+      <Entrance index={4} playKey="home">
+        <AnnouncementsPreview />
+      </Entrance>
+      <Entrance index={5} playKey="home">
+        <ProgressPreview />
+      </Entrance>
 
       <OptionSheet
         product={choosing}

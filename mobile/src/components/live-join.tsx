@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import type { DeliveryMode } from "@fitcrm/shared/domain/live";
 import { Button } from "@/components/ui";
@@ -19,7 +20,7 @@ export function JoinLiveButton({ link, mode, startsAt, endsAt, timeZone, label =
   if (state === "early") {
     return (
       <View className="flex-row items-center gap-1">
-        <Text className="text-sm text-zinc-500 dark:text-zinc-400">Online · you can join from {time(opensAt.toISOString(), timeZone)}</Text>
+        <Text className="text-sm text-muted">Online · you can join from {time(opensAt.toISOString(), timeZone)}</Text>
       </View>
     );
   }

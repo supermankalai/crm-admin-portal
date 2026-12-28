@@ -1,6 +1,9 @@
-import { useMemo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useMemo, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
+import { BandPill, BandText } from "@/components/band-header";
+import { Section } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { Card, EmptyState, FormError, Skeleton } from "@/components/ui";
@@ -21,6 +24,32 @@ function groupByDay<T extends { startsAt: string }>(items: T[], tz: string) {
   return [...groups.entries()];
 }
 
+/** One class in a day's list: the time on the left, the class colour as a dot beside its name. */
+function ClassRow({ a11y, onPress, at, minutes, color, name, cancelled, detail, chip }: { a11y: string; onPress: () => void; at: string; minutes?: number; color: string; name: string; cancelled: boolean; detail: string[]; chip?: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} className="min-h-16 flex-row items-start gap-3 px-4 py-3.5 active:bg-subtle">
+      <View className="w-[68px]">
+        <Text className="text-[15px] font-bold tabular-nums text-ink">{at}</Text>
+        {minutes ? <Text className="text-xs text-muted">{minutes} min</Text> : null}
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <View className="flex-row items-center gap-2">
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+          <Text numberOfLines={1} className={`shrink text-base font-semibold text-ink ${cancelled ? "line-through" : ""}`}>
+            {name}
+          </Text>
+        </View>
+        {detail.map((d) => (
+          <Text key={d} numberOfLines={1} className="text-sm text-muted">
+            {d}
+          </Text>
+        ))}
+        {chip ? <View className="mt-1">{chip}</View> : null}
+      </View>
+    </Pressable>
+  );
+}
+
 function MemberClasses() {
   const router = useRouter();
   const { gym } = useSession();
@@ -30,12 +59,17 @@ function MemberClasses() {
   const days = useMemo(() => groupByDay<MemberClass>(q.data?.classes ?? [], tz), [q.data, tz]);
 
   return (
-    <Screen title="Classes" onRefresh={() => q.refetch()}>
-      {q.data ? (
-        <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Book up to {q.data.rules.bookingDaysAhead} days ahead · cancel until {q.data.rules.cancelHoursBefore}h before
-        </Text>
-      ) : null}
+    <Screen
+      title="Classes"
+      onRefresh={() => q.refetch()}
+      hero={
+        q.data ? (
+          <BandText faint className="text-sm">
+            Book up to {q.data.rules.bookingDaysAhead} days ahead · cancel until {q.data.rules.cancelHoursBefore}h before
+          </BandText>
+        ) : undefined
+      }
+    >
       {q.isPending ? (
         [0, 1, 2].map((i) => (
           <Card key={i} className="gap-2">
@@ -49,37 +83,25 @@ function MemberClasses() {
         <EmptyState icon="calendar-outline" title="No classes scheduled" description="Check back soon — new classes appear here as the gym schedules them." />
       ) : (
         days.map(([day, classes]) => (
-          <View key={day} className="gap-2">
-            <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {dayLabel(classes[0].startsAt, tz)}
-            </Text>
+          <Section key={day} title={dayLabel(classes[0].startsAt, tz)}>
             {classes.map((c) => {
               const badge = classBadge(c);
               return (
-                <Pressable
+                <ClassRow
                   key={c.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${badge?.label ?? spotsText(c)}`}
+                  a11y={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${badge?.label ?? spotsText(c)}`}
                   onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.id } })}
-                  className="flex-row items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4 active:opacity-80 dark:border-zinc-800 dark:bg-zinc-900"
-                >
-                  <View className="w-16">
-                    <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{time(c.startsAt, tz)}</Text>
-                    <Text className="text-xs text-zinc-500 dark:text-zinc-400">{Math.round((new Date(c.endsAt).getTime() - new Date(c.startsAt).getTime()) / 60000)} min</Text>
-                  </View>
-                  <View style={{ backgroundColor: c.classColor }} className="h-10 w-1 rounded-full" />
-                  <View className="flex-1 gap-0.5">
-                    <Text className={`text-base font-semibold text-zinc-900 dark:text-zinc-50 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-                      {c.trainer} · {c.room}
-                    </Text>
-                    {!badge ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{spotsText(c)}</Text> : null}
-                  </View>
-                  {badge ? <StatusChip label={badge.label} tone={badge.tone} /> : null}
-                </Pressable>
+                  at={time(c.startsAt, tz)}
+                  minutes={Math.round((new Date(c.endsAt).getTime() - new Date(c.startsAt).getTime()) / 60000)}
+                  color={c.classColor}
+                  name={c.className}
+                  cancelled={c.status === "CANCELLED"}
+                  detail={[`${c.trainer} · ${c.room}`, ...(badge ? [] : [spotsText(c)])]}
+                  chip={badge ? <StatusChip label={badge.label} tone={badge.tone} /> : undefined}
+                />
               );
             })}
-          </View>
+          </Section>
         ))
       )}
     </Screen>
@@ -95,44 +117,33 @@ function StaffClasses() {
   const days = useMemo(() => groupByDay<StaffClass>(q.data?.classes ?? [], tz), [q.data, tz]);
 
   return (
-    <Screen title="Classes" onRefresh={() => q.refetch()}>
-      {gym?.role === "TRAINER" ? <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">Your classes for the next 7 days</Text> : <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">Next 7 days</Text>}
+    <Screen title="Classes" onRefresh={() => q.refetch()} hero={<BandPill>{gym?.role === "TRAINER" ? "Your classes for the next 7 days" : "Next 7 days"}</BandPill>}>
       {q.isPending ? (
-        [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)
+        [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full rounded-[22px]" />)
       ) : q.error && !q.data ? (
         <FormError message={errorMessage(q.error)} />
       ) : days.length === 0 ? (
         <EmptyState icon="calendar-outline" title="No classes this week" description="Classes scheduled in the web portal appear here." />
       ) : (
         days.map(([day, classes]) => (
-          <View key={day} className="gap-2">
-            <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {dayLabel(classes[0].startsAt, tz)}
-            </Text>
+          <Section key={day} title={dayLabel(classes[0].startsAt, tz)}>
             {classes.map((c) => {
               const full = c.booked >= c.capacity;
               return (
-                <Pressable
+                <ClassRow
                   key={c.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${bookingText(c)}${c.status === "CANCELLED" ? ", cancelled" : full ? ", full" : ""}`}
+                  a11y={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${bookingText(c)}${c.status === "CANCELLED" ? ", cancelled" : full ? ", full" : ""}`}
                   onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.id } })}
-                  className="flex-row items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4 active:opacity-80 dark:border-zinc-800 dark:bg-zinc-900"
-                >
-                  <Text className="w-16 text-base font-semibold text-zinc-900 dark:text-zinc-50">{time(c.startsAt, tz)}</Text>
-                  <View style={{ backgroundColor: c.classColor }} className="h-10 w-1 rounded-full" />
-                  <View className="flex-1 gap-0.5">
-                    <Text className={`text-base font-semibold text-zinc-900 dark:text-zinc-50 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-                      {c.trainer} · {c.room}
-                    </Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">{bookingText(c)}</Text>
-                  </View>
-                  {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : full ? <StatusChip label="Full" tone="amber" /> : null}
-                </Pressable>
+                  at={time(c.startsAt, tz)}
+                  color={c.classColor}
+                  name={c.className}
+                  cancelled={c.status === "CANCELLED"}
+                  detail={[`${c.trainer} · ${c.room}`, bookingText(c)]}
+                  chip={c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : full ? <StatusChip label="Full" tone="amber" /> : undefined}
+                />
               );
             })}
-          </View>
+          </Section>
         ))
       )}
     </Screen>

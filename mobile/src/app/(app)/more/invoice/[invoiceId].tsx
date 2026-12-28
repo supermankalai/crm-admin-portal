@@ -1,5 +1,8 @@
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
+import { BandTail, BandText } from "@/components/band-header";
+import { IconSquare, SectionHeading } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
 import { Card, FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
@@ -13,8 +16,8 @@ const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI", ON
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <View className="flex-row justify-between py-1">
-      <Text className={`text-base ${strong ? "font-semibold text-zinc-900 dark:text-zinc-50" : "text-zinc-600 dark:text-zinc-400"}`}>{label}</Text>
-      <Text className={`text-base tabular-nums ${strong ? "font-semibold text-zinc-900 dark:text-zinc-50" : "text-zinc-900 dark:text-zinc-100"}`}>{value}</Text>
+      <Text className={`text-base ${strong ? "font-semibold text-ink" : "text-muted"}`}>{label}</Text>
+      <Text className={`text-base tabular-nums ${strong ? "font-semibold text-ink" : "text-ink"}`}>{value}</Text>
     </View>
   );
 }
@@ -28,59 +31,75 @@ export default function InvoiceScreen() {
   const i = q.data;
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4">
-      {q.isPending ? (
-        <Card className="gap-2">
-          <Skeleton className="h-6 w-1/2" />
-          <Skeleton />
-          <Skeleton />
-        </Card>
-      ) : q.error || !i ? (
-        <FormError message={errorMessage(q.error)} />
-      ) : (
-        <>
-          <Card className="gap-1">
-            <View className="flex-row items-start justify-between">
-              <View>
-                <Text accessibilityRole="header" className="text-xl font-bold text-zinc-900 dark:text-zinc-50">
-                  {i.number}
-                </Text>
-                <Text className="text-sm text-zinc-500 dark:text-zinc-400">
-                  Issued {dateTime(i.issuedAt, tz)} · due {date(i.dueDate)}
-                </Text>
-              </View>
-              <StatusChip label={STATUS[i.status].label} tone={STATUS[i.status].tone} />
-            </View>
-            <Text className="mt-2 text-base text-zinc-700 dark:text-zinc-300">{i.description ?? "Membership"}</Text>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
+      <BandTail>
+        {i ? (
+          <View className="gap-0.5">
+            <BandText faint className="text-sm">
+              {i.status === "PAID" || i.status === "VOID" ? "Total" : "Still to pay"}
+            </BandText>
+            <BandText className="text-[34px] font-extrabold tabular-nums">{money(i.status === "PAID" || i.status === "VOID" ? i.totalMinor : i.totalMinor - i.amountPaidMinor, i.currency)}</BandText>
+          </View>
+        ) : null}
+      </BandTail>
+      <View className="gap-4 px-4 pt-3">
+        {q.isPending ? (
+          <Card className="gap-2">
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton />
+            <Skeleton />
           </Card>
-          <Card>
-            <Row label="Subtotal" value={money(i.subtotalMinor, i.currency)} />
-            <Row label="Tax" value={money(i.taxMinor, i.currency)} />
-            <Row label="Total" value={money(i.totalMinor, i.currency)} strong />
-            <Row label="Paid" value={money(i.amountPaidMinor, i.currency)} />
-            {i.totalMinor > i.amountPaidMinor && i.status !== "VOID" ? <Row label="Still to pay" value={money(i.totalMinor - i.amountPaidMinor, i.currency)} strong /> : null}
-          </Card>
-          {i.payments.length ? (
-            <Card className="gap-2">
-              <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">Payments</Text>
-              {i.payments.map((p) => (
-                <View key={p.id} className="flex-row justify-between">
-                  <Text className="text-base text-zinc-600 dark:text-zinc-400">
-                    {dateTime(p.receivedAt, tz)} · {METHOD[p.method]}
+        ) : q.error || !i ? (
+          <FormError message={errorMessage(q.error)} />
+        ) : (
+          <>
+            <Card className="gap-1">
+              <View className="flex-row items-start gap-3">
+                <IconSquare icon="document-text" size={40} />
+                <View className="flex-1">
+                  <Text accessibilityRole="header" className="text-xl font-bold text-ink">
+                    {i.number}
                   </Text>
-                  <Text className="text-base tabular-nums text-zinc-900 dark:text-zinc-100">{money(p.amountMinor, p.currency)}</Text>
+                  <Text className="text-sm text-muted">
+                    Issued {dateTime(i.issuedAt, tz)} · due {date(i.dueDate)}
+                  </Text>
                 </View>
-              ))}
+                <StatusChip label={STATUS[i.status].label} tone={STATUS[i.status].tone} />
+              </View>
+              <Text className="mt-2 text-base font-medium text-ink">{i.description ?? "Membership"}</Text>
             </Card>
-          ) : null}
-          <Card className="gap-0.5">
-            <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{i.gym.name}</Text>
-            {i.gym.address ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{i.gym.address}</Text> : null}
-            {i.gym.email ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{i.gym.email}</Text> : null}
-            {i.gym.phone ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{i.gym.phone}</Text> : null}
-          </Card>
-        </>
-      )}
+            <Card className="gap-1">
+              <SectionHeading title="Amounts" />
+              <Row label="Subtotal" value={money(i.subtotalMinor, i.currency)} />
+              <Row label="Tax" value={money(i.taxMinor, i.currency)} />
+              <Row label="Total" value={money(i.totalMinor, i.currency)} strong />
+              <Row label="Paid" value={money(i.amountPaidMinor, i.currency)} />
+              {i.totalMinor > i.amountPaidMinor && i.status !== "VOID" ? <Row label="Still to pay" value={money(i.totalMinor - i.amountPaidMinor, i.currency)} strong /> : null}
+            </Card>
+            {i.payments.length ? (
+              <Card className="gap-2">
+                <SectionHeading title="Payments" />
+                {i.payments.map((p) => (
+                  <View key={p.id} className="flex-row justify-between">
+                    <Text className="text-base text-muted">
+                      {dateTime(p.receivedAt, tz)} · {METHOD[p.method]}
+                    </Text>
+                    <Text className="text-base tabular-nums text-ink">{money(p.amountMinor, p.currency)}</Text>
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+            <Card className="gap-0.5">
+              <View className="mb-1.5">
+                <SectionHeading title={i.gym.name} />
+              </View>
+              {i.gym.address ? <Text className="text-sm text-muted">{i.gym.address}</Text> : null}
+              {i.gym.email ? <Text className="text-sm text-muted">{i.gym.email}</Text> : null}
+              {i.gym.phone ? <Text className="text-sm text-muted">{i.gym.phone}</Text> : null}
+            </Card>
+          </>
+        )}
+      </View>
     </ScrollView>
   );
 }

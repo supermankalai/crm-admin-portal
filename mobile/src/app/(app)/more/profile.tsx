@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { Controller, useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { memberContactSelfSchema, type MemberContactFormValues } from "@fitcrm/shared/validation/members";
+import { BandTail, BandText } from "@/components/band-header";
+import { FormCard, InitialsAvatar, SectionHeading } from "@/components/blocks";
 import { Banner, Button, Card, EmptyState, FormError, ListRow, Skeleton, TextField } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
@@ -17,7 +20,7 @@ export default function ProfileScreen() {
   const q = useMemberProfile();
   if (q.isPending) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-50 p-4 dark:bg-zinc-950">
+      <View className="flex-1 gap-3 bg-subtle p-4">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-64 w-full" />
       </View>
@@ -67,58 +70,60 @@ function ProfileForm({ profile }: { profile: MemberProfile }) {
   );
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10" keyboardShouldPersistTaps="handled">
-      <Card className="gap-0.5">
-        <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-          {profile.name}
-        </Text>
-        <Text className="text-sm text-zinc-500 dark:text-zinc-400">Member {profile.memberNumber} · to change your name, ask at the front desk</Text>
-      </Card>
-
-      <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Contact details
-      </Text>
-      {field("phone", "Mobile number", { keyboardType: "phone-pad", autoComplete: "tel", hint: "With country code, e.g. +91 98765 43210" })}
-      {field("email", "Email", { keyboardType: "email-address", autoCapitalize: "none", autoComplete: "email", hint: "Where the gym sends receipts. Your sign-in stays the same." })}
-      {field("address", "Address", { autoComplete: "street-address", multiline: true })}
-      <Text accessibilityRole="header" className="px-1 pt-2 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Emergency contact
-      </Text>
-      {field("emergencyContact.name", "Name", { autoCapitalize: "words" })}
-      {field("emergencyContact.phone", "Phone", { keyboardType: "phone-pad" })}
-      {field("emergencyContact.relation", "Relation", { placeholder: "e.g. Spouse" })}
-      <FormError message={error} />
-      {saved ? (
-        <View accessibilityRole="alert" className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950">
-          <Text className="text-base text-emerald-900 dark:text-emerald-200">Saved.</Text>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
+        <View className="flex-row items-center gap-3">
+          <InitialsAvatar name={profile.name} size={56} />
+          <View className="flex-1">
+            <BandText header className="text-xl font-bold">
+              {profile.name}
+            </BandText>
+            <BandText faint className="text-sm">
+              Member {profile.memberNumber} · to change your name, ask at the front desk
+            </BandText>
+          </View>
         </View>
-      ) : null}
-      {!online ? <FormError message="You're offline. Saving needs a connection." /> : null}
-      {writable ? <Button label="Save changes" onPress={submit} loading={save.isPending} disabled={!online} /> : null}
+      </BandTail>
+      <View className="gap-4 p-4">
+        <FormCard title="Contact details">
+          {field("phone", "Mobile number", { keyboardType: "phone-pad", autoComplete: "tel", hint: "With country code, e.g. +91 98765 43210" })}
+          {field("email", "Email", { keyboardType: "email-address", autoCapitalize: "none", autoComplete: "email", hint: "Where the gym sends receipts. Your sign-in stays the same." })}
+          {field("address", "Address", { autoComplete: "street-address", multiline: true })}
+        </FormCard>
+        <FormCard title="Emergency contact">
+          {field("emergencyContact.name", "Name", { autoCapitalize: "words" })}
+          {field("emergencyContact.phone", "Phone", { keyboardType: "phone-pad" })}
+          {field("emergencyContact.relation", "Relation", { placeholder: "e.g. Spouse" })}
+        </FormCard>
+        <FormError message={error} />
+        {saved ? (
+          <View accessibilityRole="alert" className="rounded-2xl bg-good-soft p-4">
+            <Text className="text-base font-medium text-ink">Saved.</Text>
+          </View>
+        ) : null}
+        {!online ? <FormError message="You're offline. Saving needs a connection." /> : null}
+        {writable ? <Button label="Save changes" onPress={submit} loading={save.isPending} disabled={!online} /> : null}
 
-      <Text accessibilityRole="header" className="px-1 pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Your account
-      </Text>
-      {request?.status === "REQUESTED" ? (
-        <View className="overflow-hidden rounded-2xl">
-          <Banner tone="info" icon="time-outline">
+        <View className="pt-2">
+          <SectionHeading title="Your account" />
+        </View>
+        {request?.status === "REQUESTED" ? (
+          <Banner tone="info" icon="time-outline" inline>
             You asked for your account to be deleted on {dateTime(request.requestedAt, gym?.timezone ?? "UTC")}. The gym will handle it soon.
           </Banner>
-        </View>
-      ) : (
-        <>
-          {request?.status === "REJECTED" ? (
-            <View className="overflow-hidden rounded-2xl">
-              <Banner tone="warning" icon="alert-circle-outline">
+        ) : (
+          <>
+            {request?.status === "REJECTED" ? (
+              <Banner tone="warning" icon="alert-circle-outline" inline>
                 The gym couldn&apos;t delete your account yet{request.note ? `: ${request.note}` : "."}
               </Banner>
-            </View>
-          ) : null}
-          <Card className="p-0">
-            <ListRow icon="trash-outline" title="Delete my account" subtitle="Ask the gym to delete your app account and personal data" destructive onPress={() => router.push("/more/delete-account")} />
-          </Card>
-        </>
-      )}
+            ) : null}
+            <Card className="p-0">
+              <ListRow icon="trash-outline" title="Delete my account" subtitle="Ask the gym to delete your app account and personal data" destructive onPress={() => router.push("/more/delete-account")} />
+            </Card>
+          </>
+        )}
+      </View>
     </ScrollView>
   );
 }

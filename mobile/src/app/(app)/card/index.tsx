@@ -1,5 +1,7 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
+import { InitialsAvatar, IconSquare } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { MEMBERSHIP_STATE, StatusChip } from "@/components/status-chip";
 import { Button, Card, EmptyState, Skeleton } from "@/components/ui";
@@ -15,38 +17,36 @@ export default function CardScreen() {
 
   return (
     <Screen title="Membership" onRefresh={() => card.refetch()}>
-      <Card className="items-center gap-1 py-6">
+      <Card className="items-center gap-2 py-6">
         {card.isPending ? (
           <Skeleton className="h-14 w-48" />
         ) : card.data ? (
           <>
-            <Text accessibilityRole="header" className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+            <InitialsAvatar name={card.data.member.name} size={64} />
+            <Text accessibilityRole="header" className="text-2xl font-extrabold text-ink">
               {card.data.member.name}
             </Text>
-            <Text className="font-mono text-base text-zinc-500 dark:text-zinc-400">{card.data.member.memberNumber}</Text>
+            <Text className="text-base tabular-nums text-muted">{card.data.member.memberNumber}</Text>
           </>
         ) : null}
       </Card>
 
-      {card.data && !membership ? (
-        <EmptyState icon="card-outline" title="No active membership" description="Ask the front desk about joining or renewing." />
-      ) : null}
+      {card.data && !membership ? <EmptyState icon="card-outline" title="No active membership" description="Ask the front desk about joining or renewing." /> : null}
 
       {membership && state ? (
-        <Card className="gap-2">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">{membership.planName}</Text>
+        <Card className="gap-3">
+          <View className="flex-row items-center gap-3">
+            <IconSquare icon="card-outline" />
+            <Text className="flex-1 text-lg font-bold text-ink">{membership.planName}</Text>
             <StatusChip label={state.label} tone={state.tone} />
           </View>
-          <Text className="text-base text-zinc-600 dark:text-zinc-400">
-            {membership.state === "frozen" && membership.frozen ? `Frozen until ${date(membership.frozen.to)}` : `Valid until ${date(membership.endDate)}`}
-          </Text>
+          <Text className="text-base text-muted">{membership.state === "frozen" && membership.frozen ? `Frozen until ${date(membership.frozen.to)}` : `Valid until ${date(membership.endDate)}`}</Text>
           {membership.classCreditsRemaining !== null ? (
-            <Text className="text-base text-zinc-600 dark:text-zinc-400">
+            <Text className="text-base text-muted">
               {membership.classCreditsRemaining} class{membership.classCreditsRemaining === 1 ? "" : "es"} left
             </Text>
           ) : null}
-          <Button label="Membership details" variant="secondary" onPress={() => router.push("/card/membership")} />
+          <Button label="Membership details" variant="soft" onPress={() => router.push("/card/membership")} />
         </Card>
       ) : null}
     </Screen>

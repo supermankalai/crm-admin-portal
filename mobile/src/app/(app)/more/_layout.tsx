@@ -1,12 +1,15 @@
 import { Stack } from "expo-router";
+import { useStackHeader } from "@/hooks/use-stack-header";
 
 /** The More tab always has its menu underneath, even when a screen in it is opened from another tab. */
 export const unstable_settings = { anchor: "index" };
 
 export default function MoreLayout() {
+  const header = useStackHeader();
   return (
-    <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
+    <Stack screenOptions={header}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
       <Stack.Screen name="security" options={{ title: "App lock" }} />
       <Stack.Screen name="devices" options={{ title: "Your devices" }} />
       <Stack.Screen name="password" options={{ title: "Change password" }} />

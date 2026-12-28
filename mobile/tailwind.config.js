@@ -4,9 +4,24 @@ module.exports = {
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      // The app's colours: CSS variables in src/global.css, Dark or Light (see src/lib/tokens.ts).
+      // Each gym's own colour is applied at runtime (useBrand), never as a class.
       colors: {
-        // Neutral UI palette; each gym's brand colour is applied at runtime as an accent.
-        brand: { DEFAULT: "#ea580c", soft: "#fff4ed" },
+        page: "var(--page)",
+        card: "var(--card)",
+        subtle: "var(--subtle)",
+        line: "var(--line)",
+        ink: "var(--ink)",
+        muted: "var(--muted)",
+        tabbar: "var(--tabbar)",
+        good: "var(--good)",
+        warn: "var(--warn)",
+        bad: "var(--bad)",
+        badge: "var(--badge)",
+        scrim: "var(--scrim)",
+        "good-soft": "var(--good-soft)",
+        "warn-soft": "var(--warn-soft)",
+        "bad-soft": "var(--bad-soft)",
       },
     },
   },

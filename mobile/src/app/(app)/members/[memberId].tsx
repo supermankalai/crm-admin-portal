@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { diffDays } from "@fitcrm/shared/domain/dates";
+import { BandPill, BandTail, BandText } from "@/components/band-header";
+import { InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
 import { MEMBERSHIP_STATE, StatusChip } from "@/components/status-chip";
-import { Button, Card, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
+import { Button, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { date, dateTime, money } from "@/lib/format";
+import { date, dateTime, localDay, money } from "@/lib/format";
 import { MEMBER_STATUS } from "@/lib/staff";
 import { useInviteToApp, useStaffMember } from "@/lib/staff-queries";
 
@@ -23,15 +27,28 @@ export default function MemberProfile() {
 
   if (q.isPending) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-50 p-4 dark:bg-zinc-950">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-40 w-full" />
+      <View className="flex-1 bg-page">
+        <BandTail>
+          <View className="h-20" />
+        </BandTail>
+        <View className="gap-3 p-4">
+          <Skeleton className="h-20 w-full rounded-[22px]" />
+          <Skeleton className="h-40 w-full rounded-[22px]" />
+        </View>
       </View>
     );
   }
   if (!q.data) return <EmptyState icon="person-outline" title="Couldn't load this member" description={errorMessage(q.error)} />;
   const p = q.data;
   const s = MEMBER_STATUS[p.status];
+  const current = p.memberships.find((m) => m.state === "active");
+  const frozen = !current && p.memberships.some((m) => m.state === "frozen");
+  const daysLeft = current ? Math.max(0, diffDays(localDay(new Date().toISOString(), tz), current.endDate)) : null;
+  const planStat = frozen
+    ? { value: "Frozen", label: "plan paused" }
+    : daysLeft === null
+      ? { value: "–", label: "no active plan" }
+      : { value: daysLeft === 1 ? "1 day" : `${daysLeft} days`, label: "plan left" };
 
   const sendInvite = (channel: "EMAIL" | "SMS" | "CODE") => {
     setInviteResult(null);
@@ -50,122 +67,118 @@ export default function MemberProfile() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10" refreshControl={undefined}>
-      <Card className="gap-2">
-        <View className="flex-row items-start justify-between gap-2">
-          <View className="flex-1">
-            <Text accessibilityRole="header" className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
+      <BandTail>
+        <View className="flex-row items-center gap-3.5">
+          <InitialsAvatar name={p.member.name} size={68} />
+          <View className="min-w-0 flex-1 gap-1">
+            <BandText header className="text-2xl font-extrabold">
               {p.member.name}
-            </Text>
-            <Text className="text-base text-zinc-500 dark:text-zinc-400">
+            </BandText>
+            <BandText faint className="text-sm">
               #{p.member.memberNumber} · joined {date(p.member.joinedAt.slice(0, 10))}
-            </Text>
+            </BandText>
+            <View className="mt-1 flex-row flex-wrap gap-1.5">
+              <StatusChip label={s.label} tone={s.tone} />
+              {p.appAccount ? <BandPill>{p.appAccount.status === "ACTIVE" ? "Uses the member app" : "Member app access turned off"}</BandPill> : null}
+            </View>
           </View>
-          <StatusChip label={s.label} tone={s.tone} />
         </View>
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">
-          {p.visits.last30Days} visits in the last 30 days · {p.visits.total} in total
-        </Text>
-        {p.appAccount ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{p.appAccount.status === "ACTIVE" ? "Uses the member app" : "Member app access turned off"}</Text> : null}
-      </Card>
+      </BandTail>
 
-      <View className="gap-2">
-        {p.can.sellMembership ? <Button label={p.status === "none" ? "Sell a membership" : "Renew / sell membership"} icon="card-outline" onPress={() => router.push({ pathname: "/members/sell", params: { memberId } })} disabled={!online} /> : null}
-        {p.can.inviteToApp ? <Button label="Invite to the member app" variant="secondary" icon="phone-portrait-outline" onPress={chooseInvite} loading={invite.isPending} disabled={!online} /> : null}
-        <FormError message={invite.error ? errorMessage(invite.error) : null} />
-        {inviteResult ? (
-          <View accessibilityRole="alert" className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950">
-            <Text selectable className="text-base text-emerald-900 dark:text-emerald-200">
-              {inviteResult}
-            </Text>
-          </View>
-        ) : null}
-      </View>
+      <View className="mt-3 gap-4 px-4">
+        <StatStrip>
+          <Stat value={String(p.visits.last30Days)} label="visits, 30 days" />
+          <Stat value={String(p.visits.total)} label="visits in total" divider />
+          <Stat value={planStat.value} label={planStat.label} />
+        </StatStrip>
 
-      {p.openInvoices && p.openInvoices.length ? (
-        <Section title="Open invoices">
-          {p.openInvoices.map((i) => (
-            <ListRow
-              key={i.id}
-              icon="document-text-outline"
-              title={`${i.number} · ${money(i.totalMinor - i.amountPaidMinor, p.currency)} due`}
-              subtitle={`${i.overdue ? "Overdue since" : "Due"} ${date(i.dueDate)}`}
-              right={i.overdue ? <StatusChip label="Overdue" tone="red" /> : undefined}
-              onPress={p.can.recordPayment ? () => router.push({ pathname: "/members/pay", params: { memberId, invoiceId: i.id, number: i.number, due: String(i.totalMinor - i.amountPaidMinor), currency: p.currency } }) : undefined}
-              accessibilityHint={p.can.recordPayment ? "Record a payment" : undefined}
-            />
-          ))}
-        </Section>
-      ) : null}
+        <View className="gap-2">
+          {p.can.sellMembership ? <Button label={p.status === "none" ? "Sell a membership" : "Renew / sell membership"} icon="card-outline" onPress={() => router.push({ pathname: "/members/sell", params: { memberId } })} disabled={!online} /> : null}
+          {p.can.inviteToApp ? <Button label="Invite to the member app" variant="secondary" icon="phone-portrait-outline" onPress={chooseInvite} loading={invite.isPending} disabled={!online} /> : null}
+          <FormError message={invite.error ? errorMessage(invite.error) : null} />
+          {inviteResult ? (
+            <View accessibilityRole="alert" className="rounded-2xl bg-good-soft p-4">
+              <Text selectable className="text-base text-ink">
+                {inviteResult}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
-      <Section title="Memberships">
-        {p.memberships.length === 0 ? (
-          <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">No memberships yet.</Text>
-        ) : (
-          p.memberships.map((m) => {
-            const st = MEMBERSHIP_STATE[m.state] ?? { label: m.state, tone: "zinc" as const };
-            return (
+        {p.openInvoices && p.openInvoices.length ? (
+          <Section title="Open invoices">
+            {p.openInvoices.map((i) => (
               <ListRow
-                key={m.id}
-                title={m.planName}
-                subtitle={`${date(m.startDate)} – ${date(m.endDate)}${m.classCreditsRemaining !== null ? ` · ${m.classCreditsRemaining} credits left` : ""}`}
-                right={<StatusChip label={st.label} tone={st.tone} />}
+                key={i.id}
+                title={`${i.number} · ${money(i.totalMinor - i.amountPaidMinor, p.currency)} due`}
+                subtitle={`${i.overdue ? "Overdue since" : "Due"} ${date(i.dueDate)}`}
+                right={i.overdue ? <StatusChip label="Overdue" tone="red" /> : undefined}
+                onPress={p.can.recordPayment ? () => router.push({ pathname: "/members/pay", params: { memberId, invoiceId: i.id, number: i.number, due: String(i.totalMinor - i.amountPaidMinor), currency: p.currency } }) : undefined}
+                accessibilityHint={p.can.recordPayment ? "Record a payment" : undefined}
               />
-            );
-          })
-        )}
-      </Section>
-
-      <Section title="Contact">
-        {p.member.phone ? <ListRow icon="call-outline" title={p.member.phone} onPress={() => Linking.openURL(`tel:${p.member.phone}`)} accessibilityHint="Calls the member" /> : null}
-        {p.member.email ? <ListRow icon="mail-outline" title={p.member.email} onPress={() => Linking.openURL(`mailto:${p.member.email}`)} accessibilityHint="Writes an email" /> : null}
-        {p.member.address ? <ListRow icon="home-outline" title={p.member.address} /> : null}
-        {p.member.emergencyContact ? (
-          <ListRow
-            icon="medkit-outline"
-            title={`Emergency: ${p.member.emergencyContact.name}${p.member.emergencyContact.relation ? ` (${p.member.emergencyContact.relation})` : ""}`}
-            subtitle={p.member.emergencyContact.phone ?? undefined}
-            onPress={p.member.emergencyContact.phone ? () => Linking.openURL(`tel:${p.member.emergencyContact!.phone}`) : undefined}
-          />
+            ))}
+          </Section>
         ) : null}
-        {!p.member.phone && !p.member.email && !p.member.address && !p.member.emergencyContact ? <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">No contact details.</Text> : null}
-      </Section>
 
-      {p.payments ? (
-        <Section title="Recent payments">
-          {p.payments.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">No payments yet.</Text>
+        <Section title="Memberships">
+          {p.memberships.length === 0 ? (
+            <Text className="p-4 text-base text-muted">No memberships yet.</Text>
           ) : (
-            p.payments.map((x) => (
-              <ListRow
-                key={x.id}
-                title={money(x.amountMinor, p.currency)}
-                subtitle={`${dateTime(x.receivedAt, tz)} · ${x.method.toLowerCase()}${x.invoiceNumber ? ` · ${x.invoiceNumber}` : ""}`}
-                right={x.refundedMinor ? <StatusChip label={x.refundedMinor >= x.amountMinor ? "Refunded" : "Part refunded"} tone="zinc" /> : undefined}
-              />
-            ))
+            p.memberships.map((m) => {
+              const st = MEMBERSHIP_STATE[m.state] ?? { label: m.state, tone: "zinc" as const };
+              return (
+                <ListRow
+                  key={m.id}
+                  title={m.planName}
+                  subtitle={`${date(m.startDate)} – ${date(m.endDate)}${m.classCreditsRemaining !== null ? ` · ${m.classCreditsRemaining} credits left` : ""}`}
+                  right={<StatusChip label={st.label} tone={st.tone} />}
+                />
+              );
+            })
           )}
         </Section>
-      ) : null}
 
-      <Section title="Recent visits">
-        {p.recentCheckIns.length === 0 ? (
-          <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">No visits yet.</Text>
-        ) : (
-          p.recentCheckIns.map((c) => <ListRow key={c.id} title={dateTime(c.checkedInAt, tz)} subtitle={c.location} right={<StatusChip label={c.allowed ? "Allowed" : "Denied"} tone={c.allowed ? "green" : "red"} />} />)
-        )}
-      </Section>
+        <Section title="Contact">
+          {p.member.phone ? <ListRow icon="call-outline" title={p.member.phone} onPress={() => Linking.openURL(`tel:${p.member.phone}`)} accessibilityHint="Calls the member" /> : null}
+          {p.member.email ? <ListRow icon="mail-outline" title={p.member.email} onPress={() => Linking.openURL(`mailto:${p.member.email}`)} accessibilityHint="Writes an email" /> : null}
+          {p.member.address ? <ListRow icon="home-outline" title={p.member.address} /> : null}
+          {p.member.emergencyContact ? (
+            <ListRow
+              icon="medkit-outline"
+              title={`Emergency: ${p.member.emergencyContact.name}${p.member.emergencyContact.relation ? ` (${p.member.emergencyContact.relation})` : ""}`}
+              subtitle={p.member.emergencyContact.phone ?? undefined}
+              onPress={p.member.emergencyContact.phone ? () => Linking.openURL(`tel:${p.member.emergencyContact!.phone}`) : undefined}
+            />
+          ) : null}
+          {!p.member.phone && !p.member.email && !p.member.address && !p.member.emergencyContact ? <Text className="p-4 text-base text-muted">No contact details.</Text> : null}
+        </Section>
+
+        {p.payments ? (
+          <Section title="Recent payments">
+            {p.payments.length === 0 ? (
+              <Text className="p-4 text-base text-muted">No payments yet.</Text>
+            ) : (
+              p.payments.map((x) => (
+                <ListRow
+                  key={x.id}
+                  title={money(x.amountMinor, p.currency)}
+                  subtitle={`${dateTime(x.receivedAt, tz)} · ${x.method.toLowerCase()}${x.invoiceNumber ? ` · ${x.invoiceNumber}` : ""}`}
+                  right={x.refundedMinor ? <StatusChip label={x.refundedMinor >= x.amountMinor ? "Refunded" : "Part refunded"} tone="zinc" /> : undefined}
+                />
+              ))
+            )}
+          </Section>
+        ) : null}
+
+        <Section title="Recent visits">
+          {p.recentCheckIns.length === 0 ? (
+            <Text className="p-4 text-base text-muted">No visits yet.</Text>
+          ) : (
+            p.recentCheckIns.map((c) => <ListRow key={c.id} title={dateTime(c.checkedInAt, tz)} subtitle={c.location} right={<StatusChip label={c.allowed ? "Allowed" : "Denied"} tone={c.allowed ? "green" : "red"} />} />)
+          )}
+        </Section>
+      </View>
     </ScrollView>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-2">
-      <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        {title}
-      </Text>
-      <View className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">{children}</View>
-    </View>
   );
 }

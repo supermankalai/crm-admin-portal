@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { BandTail, BandText } from "@/components/band-header";
+import { FormCard } from "@/components/blocks";
 import { Button, ChipGroup, FormError, TextField } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
@@ -52,18 +55,35 @@ export default function BookSession() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10" keyboardShouldPersistTaps="handled">
-      <Text className="text-base text-zinc-600 dark:text-zinc-400">With {name}. Times are in the gym&apos;s time zone.</Text>
-      <TextField label="Date" value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={whenError} />
-      <TextField label="Start time" value={at} onChangeText={setAt} placeholder="07:30" keyboardType="numbers-and-punctuation" />
-      <ChipGroup label="Length" options={DURATIONS} value={minutes} onChange={setMinutes} />
-      {/* Only when the gym's plan includes live sessions. */}
-      {gym?.liveSessions ? <ChipGroup label="Where" options={WHERE} value={where} onChange={setWhere} /> : null}
-      {where === "ONLINE" ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{name} joins from the app. You can both join 10 minutes before the start.</Text> : null}
-      <TextField label="Focus (optional)" value={focus} onChangeText={setFocus} placeholder="e.g. Squat technique" maxLength={120} />
-      <FormError message={error} />
-      {!online ? <FormError message="You're offline. Booking needs a connection." /> : null}
-      <Button label="Book session" icon="calendar-outline" onPress={submit} loading={create.isPending} disabled={!online} />
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
+        <BandText className="text-xl font-bold">With {name}</BandText>
+        <BandText faint className="text-sm">
+          Times are in the gym&apos;s time zone.
+        </BandText>
+      </BandTail>
+      <View className="gap-4 p-4">
+        <FormCard title="When">
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <TextField label="Date" value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={whenError} />
+            </View>
+            <View className="w-28">
+              <TextField label="Start time" value={at} onChangeText={setAt} placeholder="07:30" keyboardType="numbers-and-punctuation" />
+            </View>
+          </View>
+          <ChipGroup label="Length" options={DURATIONS} value={minutes} onChange={setMinutes} />
+        </FormCard>
+        <FormCard title="Session">
+          {/* Only when the gym's plan includes live sessions. */}
+          {gym?.liveSessions ? <ChipGroup label="Where" options={WHERE} value={where} onChange={setWhere} /> : null}
+          {where === "ONLINE" ? <Text className="text-sm text-muted">{name} joins from the app. You can both join 10 minutes before the start.</Text> : null}
+          <TextField label="Focus (optional)" value={focus} onChangeText={setFocus} placeholder="e.g. Squat technique" maxLength={120} />
+        </FormCard>
+        <FormError message={error} />
+        {!online ? <FormError message="You're offline. Booking needs a connection." /> : null}
+        <Button label="Book session" icon="calendar-outline" onPress={submit} loading={create.isPending} disabled={!online} />
+      </View>
     </ScrollView>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, FlatList, Pressable, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useBrand } from "@/hooks/use-brand";
 import type { HomeBanner } from "@/lib/member-queries";
+import { withAlpha } from "@/lib/palette";
+import { useTheme } from "@/lib/theme";
 import { BannerCard } from "./banner-card";
 
 const ADVANCE_MS = 6_000;
@@ -12,7 +14,8 @@ const RESUME_AFTER_TOUCH_MS = 10_000;
  * "reduce motion" setting is off, and stops for a while after the member touches it.
  */
 export function BannerCarousel({ banners, onOpen, onAction }: { banners: HomeBanner[]; onOpen: (b: HomeBanner) => void; onAction: (b: HomeBanner) => void }) {
-  const { brand } = useBrand();
+  const { mark } = useBrand();
+  const t = useTheme();
   const list = useRef<FlatList<HomeBanner>>(null);
   // Until laid out, assume the screen width minus the page padding.
   const window = useWindowDimensions();
@@ -78,7 +81,7 @@ export function BannerCarousel({ banners, onOpen, onAction }: { banners: HomeBan
               onPress={() => go(i)}
               className="h-11 w-8 items-center justify-center"
             >
-              <View style={{ backgroundColor: i === index ? brand : "#d4d4d8" }} className={`h-2 rounded-full ${i === index ? "w-5" : "w-2"}`} />
+              <View style={{ backgroundColor: i === index ? mark : withAlpha(t.muted, 0.4) }} className={`h-2 rounded-full ${i === index ? "w-5" : "w-2"}`} />
             </Pressable>
           ))}
         </View>

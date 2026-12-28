@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { FlatList, Modal, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, RefreshControl, View } from "react-native";
+import { Text } from "@/components/text";
+import { BandSearch, BandTail } from "@/components/band-header";
+import { IconSquare } from "@/components/blocks";
 import { OrderStatusChip } from "@/components/shop/shop-ui";
-import { Button, ChipGroup, EmptyState, FormError, Skeleton, TextField } from "@/components/ui";
+import { Button, ChipGroup, EmptyState, FormError, Skeleton, TextField, useCardStyle } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, money, wholeMoney } from "@/lib/format";
 import { type ShopOrderTab, type StaffShopOrder, useShopOrderAction, useStaffShopOrders } from "@/lib/staff-queries";
 
 const TABS: { value: ShopOrderTab; label: string }[] = [
@@ -31,22 +34,25 @@ export default function ShopOrdersScreen() {
   const [cancelling, setCancelling] = useState<StaffShopOrder | null>(null);
 
   const counts = q.data?.counts;
+  const card = useCardStyle();
   return (
-    <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
-      <View className="gap-3 px-4 pt-4">
-        <View accessibilityRole="tablist" className="flex-row rounded-xl bg-zinc-200 p-1 dark:bg-zinc-800">
-          {TABS.map((t) => {
-            const on = t.value === tab && !search.trim();
-            const n = t.value === "COLLECTED" ? null : counts?.[t.value];
-            return (
-              <Pressable key={t.value} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => { setSearch(""); setTab(t.value); }} className={`min-h-11 flex-1 items-center justify-center rounded-lg ${on ? "bg-white dark:bg-zinc-950" : ""}`}>
-                <Text className={`text-base ${on ? "font-semibold text-zinc-900 dark:text-zinc-50" : "text-zinc-600 dark:text-zinc-400"}`}>{n ? `${t.label} (${n})` : t.label}</Text>
-              </Pressable>
-            );
-          })}
+    <View className="flex-1 bg-page">
+      <BandTail>
+        <View className="gap-3.5">
+          <View accessibilityRole="tablist" className="flex-row rounded-full bg-subtle p-[3px]">
+            {TABS.map((t) => {
+              const on = t.value === tab && !search.trim();
+              const n = t.value === "COLLECTED" ? null : counts?.[t.value];
+              return (
+                <Pressable key={t.value} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => { setSearch(""); setTab(t.value); }} className={`min-h-9 flex-1 items-center justify-center rounded-full px-3.5 ${on ? "bg-card" : ""}`}>
+                  <Text className={`text-[13px] ${on ? "font-bold text-ink" : "font-medium text-muted"}`}>{n ? `${t.label} (${n})` : t.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <BandSearch label="Search" placeholder="Order number or member name" value={search} onChangeText={setSearch} />
         </View>
-        <TextField label="Search" placeholder="Order number or member name" value={search} onChangeText={setSearch} autoCorrect={false} returnKeyType="search" />
-      </View>
+      </BandTail>
 
       {action.error ? (
         <View className="px-4 pt-3">
@@ -67,34 +73,42 @@ export default function ShopOrdersScreen() {
         <FlatList
           data={q.data.orders}
           keyExtractor={(o) => o.id}
-          contentContainerClassName="gap-3 p-4 pb-10"
+          contentContainerClassName="gap-3 px-4 pb-10 pt-3.5"
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
           ListEmptyComponent={<EmptyState icon="bag-handle-outline" title={search.trim() ? "No matching orders" : tab === "PLACED" ? "No new orders" : tab === "READY" ? "Nothing waiting to be collected" : "No collected orders yet"} />}
           renderItem={({ item: o }) => (
-            <View accessibilityLabel={`Order #${o.number}`} className="gap-2 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">{`#${o.number} · ${o.member.name}`}</Text>
+            <View accessibilityLabel={`Order #${o.number}`} style={card} className="gap-2.5 rounded-[22px] bg-card p-3.5">
+              <View className="flex-row items-center gap-3">
+                <IconSquare icon="bag-handle" size={40} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text numberOfLines={1} className="text-base font-bold text-ink">{`#${o.number} · ${o.member.name}`}</Text>
+                  <Text className="text-[13px] text-muted">{dateTime(o.placedAt, tz)}</Text>
+                </View>
                 <OrderStatusChip status={o.status} />
               </View>
-              {o.items.map((i, n) => (
-                <Text key={n} className="text-base text-zinc-700 dark:text-zinc-300">
-                  {`${i.quantity} × ${i.name}${i.option ? ` (${i.option})` : ""}`}
+              <View className="gap-1 rounded-xl bg-subtle px-3 py-2.5">
+                {o.items.map((i, n) => (
+                  <Text key={n} className="text-sm text-muted">
+                    {`${i.quantity} × ${i.name}${i.option ? ` (${i.option})` : ""}`}
+                  </Text>
+                ))}
+                {o.note ? <Text className="text-sm italic text-muted">{`“${o.note}”`}</Text> : null}
+              </View>
+              <View className="flex-row items-center gap-2.5">
+                <Text accessibilityLabel={`Total ${money(o.totalMinor, o.currency)}`} className="flex-1 text-lg font-bold tabular-nums text-ink">
+                  {wholeMoney(o.totalMinor, o.currency)}
                 </Text>
-              ))}
-              {o.note ? <Text className="text-sm italic text-zinc-500 dark:text-zinc-400">{`“${o.note}”`}</Text> : null}
-              <Text className="text-sm text-zinc-500 dark:text-zinc-400">{`${dateTime(o.placedAt, tz)} · ${money(o.totalMinor, o.currency)}`}</Text>
-              {o.status === "PLACED" || o.status === "READY" ? (
-                <View className="flex-row gap-2">
-                  <View className="flex-1">
+                {o.status === "PLACED" || o.status === "READY" ? (
+                  <>
+                    <Button compact label="Cancel" a11yLabel={`Cancel: order #${o.number}`} variant="danger" onPress={() => setCancelling(o)} disabled={!writable} />
                     {o.status === "PLACED" ? (
-                      <Button label={`Mark ready: order #${o.number}`} onPress={() => action.mutate({ kind: "ready", orderId: o.id })} disabled={!writable || action.isPending} />
+                      <Button compact label="Mark ready" a11yLabel={`Mark ready: order #${o.number}`} onPress={() => action.mutate({ kind: "ready", orderId: o.id })} disabled={!writable || action.isPending} />
                     ) : (
-                      <Button label={`Collected: order #${o.number}`} onPress={() => setCollecting(o)} disabled={!writable} />
+                      <Button compact label="Collected" a11yLabel={`Collected: order #${o.number}`} onPress={() => setCollecting(o)} disabled={!writable} />
                     )}
-                  </View>
-                  <Button label={`Cancel: order #${o.number}`} variant="ghost" onPress={() => setCancelling(o)} disabled={!writable} />
-                </View>
-              ) : null}
+                  </>
+                ) : null}
+              </View>
             </View>
           )}
         />
@@ -121,9 +135,10 @@ export default function ShopOrdersScreen() {
 function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-black/40" />
-      <View className="gap-4 rounded-t-3xl bg-white p-5 pb-10 dark:bg-zinc-900">
-        <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-scrim" />
+      <View className="gap-4 rounded-t-[28px] bg-card px-5 pb-10 pt-2.5">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1 w-10 self-center rounded-full bg-subtle" />
+        <Text accessibilityRole="header" className="text-[22px] font-extrabold text-ink">
           {title}
         </Text>
         {children}
@@ -137,7 +152,7 @@ function CollectSheet({ order, busy, onClose, onConfirm }: { order: StaffShopOrd
   const [reference, setReference] = useState("");
   return (
     <Sheet visible={!!order} onClose={onClose} title={order ? `Collect order #${order.number}` : ""}>
-      {order ? <Text className="text-base text-zinc-700 dark:text-zinc-300">{`Take ${money(order.totalMinor, order.currency)} from ${order.member.name}.`}</Text> : null}
+      {order ? <Text className="text-base text-muted">{`Take ${money(order.totalMinor, order.currency)} from ${order.member.name}.`}</Text> : null}
       <ChipGroup label="Paid by" options={METHODS} value={method} onChange={setMethod} />
       <TextField label="Reference (optional)" value={reference} onChangeText={setReference} maxLength={100} autoCorrect={false} />
       <Button label="Mark collected" loading={busy} onPress={() => onConfirm(method, reference.trim())} />

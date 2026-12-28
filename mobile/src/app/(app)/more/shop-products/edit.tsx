@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { Alert, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { minorToMajorInput, parseMajorToMinor } from "@fitcrm/shared/domain/money";
 import { SHOP_CATEGORIES, SHOP_CATEGORY_LABELS, type ShopCategory } from "@fitcrm/shared/domain/shop";
 import { shopProductSchema } from "@fitcrm/shared/validation/shop";
 import { ProductPhoto } from "@/components/shop/shop-ui";
-import { Button, Card, ChipGroup, FormError, Skeleton, TextField } from "@/components/ui";
+import { BandTail } from "@/components/band-header";
+import { FormCard } from "@/components/blocks";
+import { BrandSwitch, Button, Card, ChipGroup, FormError, Skeleton, TextField } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage, fieldErrorsOf } from "@/lib/errors";
 import { type StaffShopProduct, useArchiveProduct, useProductPhoto, useSaveProduct, useStaffShopProducts } from "@/lib/staff-queries";
@@ -18,8 +21,9 @@ export default function EditProductScreen() {
   const existing = productId ? products.data?.products.find((p) => p.id === productId) : undefined;
   if (productId && !existing) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-50 p-4 dark:bg-zinc-950">
-        {products.isPending ? <Skeleton className="h-40 w-full rounded-2xl" /> : <FormError message={products.error ? errorMessage(products.error) : "This product was removed."} />}
+      <View className="flex-1 bg-page">
+        <BandTail />
+        <View className="gap-3 p-4">{products.isPending ? <Skeleton className="h-40 w-full rounded-[18px]" /> : <FormError message={products.error ? errorMessage(products.error) : "This product was removed."} />}</View>
       </View>
     );
   }
@@ -81,40 +85,45 @@ function ProductForm({ productId, existing }: { productId: string | null; existi
     ]);
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10" keyboardShouldPersistTaps="handled">
-      {existing ? (
-        <Card className="flex-row items-center gap-4">
-          <ProductPhoto product={existing} size="small" />
-          <View className="flex-1 gap-2">
-            <Button label="Take photo" variant="secondary" icon="camera-outline" loading={photo.isPending} onPress={() => void choosePhoto("camera")} />
-            <Button label="Choose photo" variant="ghost" icon="image-outline" onPress={() => void choosePhoto("library")} />
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail />
+      <View className="gap-3.5 p-4">
+        {existing ? (
+          <Card className="flex-row items-center gap-3.5 rounded-[18px]">
+            <ProductPhoto product={existing} size="small" />
+            <View className="flex-1 gap-2">
+              <Button compact label="Take photo" variant="soft" icon="camera-outline" loading={photo.isPending} onPress={() => void choosePhoto("camera")} />
+              <Button compact label="Choose photo" variant="soft" icon="image-outline" onPress={() => void choosePhoto("library")} />
+            </View>
+          </Card>
+        ) : (
+          <Text className="text-sm text-muted">You can add a photo after saving.</Text>
+        )}
+        {photo.error ? <FormError message={errorMessage(photo.error)} /> : null}
+
+        <FormCard title="Details">
+          <TextField label="Name" value={name} onChangeText={setName} maxLength={80} error={errors.name} />
+          <ChipGroup label="Category" options={SHOP_CATEGORIES.map((c) => ({ value: c, label: SHOP_CATEGORY_LABELS[c] }))} value={category} onChange={setCategory} />
+          <TextField label={`Price (${gym?.currency ?? "INR"}, tax included)`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" error={errors.priceMinor} />
+          <TextField label="Flavours or sizes (optional)" hint="Separate with commas, e.g. Chocolate, Vanilla" value={options} onChangeText={setOptions} error={errors.options} />
+          <TextField label="Description (optional)" value={description} onChangeText={setDescription} maxLength={500} multiline error={errors.description} />
+        </FormCard>
+        <Card className="gap-1.5 rounded-[18px] p-3">
+          <View className="flex-row items-center justify-between rounded-xl bg-subtle py-1 pl-3 pr-1.5">
+            <Text className="text-[15px] font-medium text-ink">In stock</Text>
+            <BrandSwitch accessibilityLabel="In stock" value={inStock} onValueChange={setInStock} />
+          </View>
+          <View className="flex-row items-center justify-between rounded-xl bg-subtle py-1 pl-3 pr-1.5">
+            <Text className="text-[15px] font-medium text-ink">Visible to members</Text>
+            <BrandSwitch accessibilityLabel="Visible to members" value={isVisible} onValueChange={setIsVisible} />
           </View>
         </Card>
-      ) : (
-        <Text className="text-sm text-zinc-500 dark:text-zinc-400">You can add a photo after saving.</Text>
-      )}
-      {photo.error ? <FormError message={errorMessage(photo.error)} /> : null}
 
-      <TextField label="Name" value={name} onChangeText={setName} maxLength={80} error={errors.name} />
-      <ChipGroup label="Category" options={SHOP_CATEGORIES.map((c) => ({ value: c, label: SHOP_CATEGORY_LABELS[c] }))} value={category} onChange={setCategory} />
-      <TextField label={`Price (${gym?.currency ?? "INR"}, tax included)`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" error={errors.priceMinor} />
-      <TextField label="Flavours or sizes (optional)" hint="Separate with commas, e.g. Chocolate, Vanilla" value={options} onChangeText={setOptions} error={errors.options} />
-      <TextField label="Description (optional)" value={description} onChangeText={setDescription} maxLength={500} multiline error={errors.description} />
-      <Card className="gap-3">
-        <View className="flex-row items-center justify-between">
-          <Text className="text-base text-zinc-900 dark:text-zinc-50">In stock</Text>
-          <Switch accessibilityLabel="In stock" value={inStock} onValueChange={setInStock} />
-        </View>
-        <View className="flex-row items-center justify-between">
-          <Text className="text-base text-zinc-900 dark:text-zinc-50">Visible to members</Text>
-          <Switch accessibilityLabel="Visible to members" value={isVisible} onValueChange={setIsVisible} />
-        </View>
-      </Card>
-
-      <FormError message={localError ?? (save.error ? errorMessage(save.error) : null)} />
-      <Button label="Save product" loading={save.isPending} onPress={onSave} disabled={!gym?.access.writable} />
-      {productId ? <Button label="Remove product" variant="danger" loading={archive.isPending} onPress={confirmArchive} /> : null}
-      {archive.error ? <FormError message={errorMessage(archive.error)} /> : null}
+        <FormError message={localError ?? (save.error ? errorMessage(save.error) : null)} />
+        <Button label="Save product" loading={save.isPending} onPress={onSave} disabled={!gym?.access.writable} />
+        {productId ? <Button label="Remove product" variant="danger" loading={archive.isPending} onPress={confirmArchive} /> : null}
+        {archive.error ? <FormError message={errorMessage(archive.error)} /> : null}
+      </View>
     </ScrollView>
   );
 }

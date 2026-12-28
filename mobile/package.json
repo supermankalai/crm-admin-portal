@@ -5,6 +5,7 @@
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@date-fns/tz": "^1.5.0",
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/ui": "~57.0.26",
     "@expo/vector-icons": "^15.0.2",
     "@hookform/resolvers": "^5.9.1",

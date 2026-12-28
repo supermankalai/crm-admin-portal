@@ -1,9 +1,12 @@
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { InitialsAvatar } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { Card, ListRow, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
+import { useTheme } from "@/lib/theme";
 import { useUnreadCount } from "@/lib/inbox-queries";
 import { can } from "@/lib/staff";
 import { tabsFor } from "@/nav/tabs";
@@ -24,17 +27,21 @@ export default function MoreScreen() {
   });
   const canSwitch = gyms.filter((g) => g.appAccess.allowed).length > 1;
   const unread = useUnreadCount();
+  const theme = useTheme().name;
 
   return (
     <Screen title="More" onRefresh={() => me.refetch()}>
       <Card>
         {me.data ? (
-          <View className="gap-0.5">
-            <Text accessibilityRole="header" className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-              {me.data.user.name}
-            </Text>
-            {me.data.user.email ? <Text className="text-base text-zinc-600 dark:text-zinc-400">{me.data.user.email}</Text> : null}
-            {me.data.user.phone ? <Text className="text-base text-zinc-600 dark:text-zinc-400">{me.data.user.phone}</Text> : null}
+          <View className="flex-row items-center gap-3">
+            <InitialsAvatar name={me.data.user.name} size={52} />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text accessibilityRole="header" className="text-lg font-bold text-ink">
+                {me.data.user.name}
+              </Text>
+              {me.data.user.email ? <Text numberOfLines={1} className="text-sm text-muted">{me.data.user.email}</Text> : null}
+              {me.data.user.phone ? <Text className="text-sm text-muted">{me.data.user.phone}</Text> : null}
+            </View>
           </View>
         ) : (
           <View className="gap-2">
@@ -88,6 +95,7 @@ export default function MoreScreen() {
             }}
           />
         ) : null}
+        <ListRow icon="contrast-outline" title="Appearance" subtitle={theme === "dark" ? "Dark" : "Light"} onPress={() => router.push("/more/appearance")} />
         <ListRow icon="finger-print" title="App lock" subtitle="Face ID or fingerprint" onPress={() => router.push("/more/security")} />
         <ListRow icon="phone-portrait-outline" title="Your devices" subtitle="See and sign out devices" onPress={() => router.push("/more/devices")} />
         <ListRow icon="key-outline" title="Change password" onPress={() => router.push("/more/password")} />

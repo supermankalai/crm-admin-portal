@@ -2,6 +2,10 @@
 process.env.EXPO_PUBLIC_API_URL = "https://api.test";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+// Reanimated runs on the UI thread, which Jest does not have: its mock applies values at once.
+// useReducedMotion is not in the mock; tests switch it per case.
+jest.mock("react-native-worklets", () => require("react-native-worklets/lib/module/mock"));
+jest.mock("react-native-reanimated", () => ({ ...require("react-native-reanimated/mock"), useReducedMotion: jest.fn(() => false) }));
 jest.mock("@react-native-community/netinfo", () => require("@react-native-community/netinfo/jest/netinfo-mock.js"));
 
 // SecureStore: an in-memory keychain the tests can inspect.

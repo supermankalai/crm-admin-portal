@@ -1,11 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import HomeScreen from "@/app/(app)/home";
 import AnnouncementsScreen from "@/app/(app)/more/announcements";
 import MoreScreen from "@/app/(app)/more/index";
+import { planCardColours } from "@/components/home/member-card";
+import { __resetMotionForTests } from "@/components/motion";
+import { contrastRatio, hslToHex, overColour } from "@/lib/colors";
 import { __resetCartForTests } from "@/lib/cart";
 import { weeklyVisits } from "@/lib/home";
+import { withAlpha } from "@/lib/palette";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 
 const mockPush = jest.fn();
@@ -78,6 +83,7 @@ beforeEach(async () => {
   mockParams = {};
   await AsyncStorage.clear();
   __resetCartForTests();
+  __resetMotionForTests();
   __resetSessionForTests();
   __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym() });
   baseRoutes();
@@ -87,11 +93,13 @@ beforeEach(async () => {
 describe("member home", () => {
   it("shows the member card from summary", async () => {
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.getByText("14 visits this month")).toBeTruthy();
     expect(screen.getByText(/Morning Yoga/)).toBeTruthy();
     expect(screen.getByText("Quarterly")).toBeTruthy();
     expect(await screen.findByLabelText("Notifications, 2 unread")).toBeTruthy();
+    // The gym-coloured band greets the member by first name.
+    expect(screen.getByRole("header", { name: "Hi, Priya" })).toBeTruthy();
     // The check-in card isn't needed on Home any more (the owner's call).
     expect(screen.queryByLabelText("Check-in card")).toBeNull();
   });
@@ -137,7 +145,7 @@ describe("member home", () => {
   it("a failing banners request still shows announcements and the card", async () => {
     routes["GET /member/home/banners"] = { status: 500, body: { error: { code: "server_error", message: "Something went wrong" } } };
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(await screen.findByText("Pongal hours")).toBeTruthy();
     expect(screen.getByLabelText("See all announcements")).toBeTruthy();
     expect(screen.getByLabelText("Track progress")).toBeTruthy();
@@ -153,7 +161,7 @@ describe("member home", () => {
   it("cart icon hidden when the gym has no shop", async () => {
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false, shopOrders: false }) });
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByLabelText(/^Cart/)).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Notifications, 2 unread")).toBeTruthy());
   });
@@ -164,6 +172,46 @@ describe("member home", () => {
     expect(await screen.findByLabelText(/Weight chart/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Visits"));
     expect(screen.getByLabelText("Visits").props.accessibilityState).toMatchObject({ selected: true });
+  });
+});
+
+describe("plan card", () => {
+  it("plan card: the corner highlight and the darker end never lower the text's contrast, across a grid of gym colours", () => {
+    const white = hslToHex(0, 0, 1);
+    const grid = ["#DC2626", "#2563EB", "#7C3AED", "#6978a5", "#1e78e1", "#4b873c", "#787887", "#E0CE3A", "#0A3D12", "#EA580C", "#4338CA"];
+    for (let h = 0; h < 12; h++) for (const s of [0.5, 0.75, 1]) for (const l of [0.3, 0.45, 0.6, 0.75]) grid.push(hslToHex(h / 12, s, l));
+    for (const base of grid) {
+      const c = planCardColours(base);
+      // White or near-black text can't always reach 4.5 on a mid colour; it must never get worse than that.
+      const floor = Math.min(4.5, contrastRatio(c.text, base)) - 1e-6;
+      const glowed = overColour(withAlpha(white, c.glow), base);
+      expect([base, contrastRatio(c.text, glowed) >= floor, contrastRatio(c.text, c.end) >= floor]).toEqual([base, true, true]);
+    }
+  });
+
+  it("plan card: days left counts up once and is labelled", async () => {
+    const first = await show();
+    // Screen readers hear the whole line while the number counts up to the real value.
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
+    expect(await screen.findByText("18")).toBeTruthy();
+    await first.unmount();
+    // Back on Home in the same session: no second count.
+    await show();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
+    expect(screen.getByText("18")).toBeTruthy();
+  });
+
+  it("plan card text and Renew button are readable on the gym colour", async () => {
+    for (const base of ["#E0CE3A", "#0A3D12", "#EA580C", "#4338CA"]) {
+      const c = planCardColours(base);
+      // Readable on the gym colour and on the darker end of the gradient.
+      expect([base, "text", contrastRatio(c.text, base) >= 4.5, contrastRatio(c.text, c.end) >= 4.5]).toEqual([base, "text", true, true]);
+      expect([base, "renew", contrastRatio(c.pillText, c.pill) >= 4.5]).toEqual([base, "renew", true]);
+    }
+    __setSessionForTests({ gym: gym({ brandColor: "#E0CE3A" }) });
+    await show();
+    const renew = await screen.findByText("Renew plan");
+    expect((StyleSheet.flatten(renew.props.style) as { color?: string }).color).toBe(planCardColours("#E0CE3A").pillText);
   });
 });
 
@@ -277,14 +325,14 @@ describe("new Home: profile picture and shop", () => {
   it("hides the products when the shop has none, and when the gym has no shop", async () => {
     routes["GET /member/shop/products"] = { body: { products: [] } };
     const { unmount } = await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gym shop" })).toBeNull();
     await unmount();
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false }) });
     baseRoutes();
     sent.length = 0;
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByText("Protein bar")).toBeNull();
     expect(sent.some((r) => r.key === "GET /member/shop/products")).toBe(false);
   });

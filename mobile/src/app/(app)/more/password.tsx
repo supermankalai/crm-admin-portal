@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { changePasswordSchema } from "@fitcrm/shared/validation/auth";
+import { BandTail, BandText } from "@/components/band-header";
+import { FormCard } from "@/components/blocks";
 import { Button, FormError, TextField } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { errorMessage, fieldErrorsOf } from "@/lib/errors";
@@ -39,13 +41,21 @@ export default function PasswordScreen() {
   );
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
-      <Text className="text-base text-zinc-600 dark:text-zinc-400">After changing it you will be signed out on every device, including this one.</Text>
-      {field("currentPassword", "Current password")}
-      {field("newPassword", "New password", "At least 10 characters with upper and lower case letters and a number.")}
-      {field("confirmPassword", "Confirm new password")}
-      <FormError message={error} />
-      <Button label="Change password" onPress={submit} loading={form.formState.isSubmitting} disabled={!online} />
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
+        <BandText faint className="text-[15px]">
+          After changing it you will be signed out on every device, including this one.
+        </BandText>
+      </BandTail>
+      <View className="gap-4 p-4">
+        <FormCard title="Password">
+          {field("currentPassword", "Current password")}
+          {field("newPassword", "New password", "At least 10 characters with upper and lower case letters and a number.")}
+          {field("confirmPassword", "Confirm new password")}
+        </FormCard>
+        <FormError message={error} />
+        <Button label="Change password" onPress={submit} loading={form.formState.isSubmitting} disabled={!online} />
+      </View>
     </ScrollView>
   );
 }

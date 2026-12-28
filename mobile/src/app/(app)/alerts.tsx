@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
+import { diffDays } from "@fitcrm/shared/domain/dates";
+import { IconSquare, InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
-import { FormError, ListRow, Skeleton } from "@/components/ui";
+import { FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { date, dayLabel, money, time } from "@/lib/format";
+import { date, dayLabel, endsIn, localDay, money, time } from "@/lib/format";
 import { useStaffAlerts } from "@/lib/staff-queries";
 
 /** What needs attention: memberships about to end, unpaid invoices, and classes that are full. */
@@ -16,64 +19,100 @@ export default function AlertsTab() {
   const tz = gym?.timezone ?? "UTC";
   const q = useStaffAlerts();
   const a = q.data;
+  const today = localDay(new Date().toISOString(), tz);
   const openMember = (memberId: string) => router.push({ pathname: "/members/[memberId]", params: { memberId } });
 
   return (
     <Screen title="Alerts" onRefresh={() => q.refetch()}>
       {q.isPending ? (
-        [0, 1, 2].map((i) => <Skeleton key={i} className="h-28 w-full" />)
+        <>
+          <Skeleton className="h-[76px] w-full rounded-[22px]" />
+          <Skeleton className="h-40 w-full rounded-[22px]" />
+        </>
       ) : !a ? (
         <FormError message={errorMessage(q.error)} />
       ) : (
         <>
-          <Section title="Memberships ending in 7 days" count={a.expiring.length} empty="No memberships ending this week.">
-            {a.expiring.map((e) => (
-              <ListRow key={`${e.memberId}-${e.endDate}`} icon="hourglass-outline" title={e.name} subtitle={`${e.plan} · ends ${date(e.endDate)}`} onPress={() => openMember(e.memberId)} accessibilityHint="Opens the member to renew" />
-            ))}
-          </Section>
+          <StatStrip>
+            <Stat value={String(a.expiring.length)} label="ending this week" />
+            {a.overdue ? <Stat value={String(a.overdue.length)} label="overdue payments" divider /> : null}
+            <Stat value={String(a.fullClasses.length)} label="full classes" />
+          </StatStrip>
+
+          <Group title="Memberships ending in 7 days" count={a.expiring.length} empty="No memberships ending this week.">
+            {a.expiring.map((e) => {
+              const when = endsIn(diffDays(today, e.endDate));
+              return (
+                <Row
+                  key={`${e.memberId}-${e.endDate}`}
+                  label={`${e.name}, ${e.plan}, ends ${date(e.endDate)}`}
+                  hint="Opens the member to renew"
+                  onPress={() => openMember(e.memberId)}
+                  left={<InitialsAvatar name={e.name} size={40} />}
+                  title={e.name}
+                  subtitle={`${e.plan} · ends ${date(e.endDate)}`}
+                  right={<StatusChip label={when} tone="amber" />}
+                />
+              );
+            })}
+          </Group>
           {a.overdue ? (
-            <Section title="Overdue payments" count={a.overdue.length} empty="Nothing overdue.">
+            <Group title="Overdue payments" count={a.overdue.length} empty="Nothing overdue.">
               {a.overdue.map((i) => (
-                <ListRow
+                <Row
                   key={i.invoiceId}
-                  icon="alert-circle-outline"
+                  label={`${i.memberName}, ${i.number}, ${money(i.outstandingMinor, a.currency)}, due ${date(i.dueDate)}, overdue`}
+                  onPress={() => openMember(i.memberId)}
                   title={i.memberName}
                   subtitle={`${i.number} · ${money(i.outstandingMinor, a.currency)} · due ${date(i.dueDate)}`}
                   right={<StatusChip label="Overdue" tone="red" />}
-                  onPress={() => openMember(i.memberId)}
                 />
               ))}
-            </Section>
+            </Group>
           ) : null}
-          <Section title="Full classes this week" count={a.fullClasses.length} empty="No full classes.">
-            {a.fullClasses.map((c) => (
-              <ListRow
-                key={c.sessionId}
-                icon="people-outline"
-                title={c.className}
-                subtitle={`${dayLabel(c.startsAt, tz)} ${time(c.startsAt, tz)} · ${c.capacity} booked${c.waitlisted ? ` · ${c.waitlisted} waiting` : ""}`}
-                onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.sessionId } })}
-              />
-            ))}
-          </Section>
+          <Group title="Full classes this week" count={a.fullClasses.length} empty="No full classes.">
+            {a.fullClasses.map((c) => {
+              const sub = `${dayLabel(c.startsAt, tz)} ${time(c.startsAt, tz)} · ${c.capacity} booked${c.waitlisted ? ` · ${c.waitlisted} waiting` : ""}`;
+              return (
+                <Row
+                  key={c.sessionId}
+                  label={`${c.className}, ${sub}`}
+                  onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.sessionId } })}
+                  left={<IconSquare icon="people-outline" size={40} />}
+                  title={c.className}
+                  subtitle={sub}
+                />
+              );
+            })}
+          </Group>
         </>
       )}
     </Screen>
   );
 }
 
-function Section({ title, count, empty, children }: { title: string; count: number; empty: string; children: ReactNode }) {
+/** A titled card of rows with how many there are; a plain line when there are none. */
+function Group({ title, count, empty, children }: { title: string; count: number; empty: string; children: ReactNode }) {
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between px-1">
-        <Text accessibilityRole="header" className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+    <Section title={title} right={<StatusChip label={String(count)} tone={count ? "amber" : "zinc"} />}>
+      {count === 0 ? <Text className="p-4 text-base text-muted">{empty}</Text> : children}
+    </Section>
+  );
+}
+
+function Row({ label, hint, onPress, left, title, subtitle, right }: { label: string; hint?: string; onPress: () => void; left?: ReactNode; title: string; subtitle: string; right?: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle">
+      {left}
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text numberOfLines={1} className="text-[15px] font-semibold text-ink">
           {title}
         </Text>
-        <StatusChip label={String(count)} tone={count ? "amber" : "zinc"} />
+        <Text numberOfLines={2} className="text-[13px] text-muted">
+          {subtitle}
+        </Text>
       </View>
-      <View className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        {count === 0 ? <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">{empty}</Text> : children}
-      </View>
-    </View>
+      {right}
+    </Pressable>
   );
 }
