@@ -50,18 +50,18 @@ function PlanForm({ planId, memberId, heading, initial }: { planId?: string; mem
   }, () => setError("Please check the highlighted fields."));
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-16" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-16" keyboardShouldPersistTaps="handled">
       <BandTail>
         <BandText faint className="text-[15px]">
           {heading}
         </BandText>
       </BandTail>
       <View className="gap-4 p-4">
-        <FormCard icon="clipboard" topic="members" title="Plan">
+        <FormCard title="Plan">
           <Field control={form.control} name="title" label="Title" placeholder="e.g. Strength block" />
           <Field control={form.control} name="notes" label="Notes for the client (optional)" multiline />
           <Controller control={form.control} name="status" render={({ field: f }) => <ChipGroup label="Status" options={STATUSES} value={f.value} onChange={f.onChange} />} />
-          <Text className="text-sm text-zinc-500">Clients only see Active plans.</Text>
+          <Text className="text-sm text-muted">Clients only see Active plans.</Text>
         </FormCard>
         {form.formState.errors.days?.root?.message || form.formState.errors.days?.message ? <FormError message={form.formState.errors.days?.root?.message ?? form.formState.errors.days?.message} /> : null}
 
@@ -82,10 +82,10 @@ function DayEditor({ control, index, canRemove, onRemove }: { control: Control<W
   const exercises = useFieldArray({ control, name: `days.${index}.exercises` });
   return (
     <Card className="gap-3">
-      <SectionHeading icon="barbell" topic="visits" title={`Day ${index + 1}`} />
+      <SectionHeading title={`Day ${index + 1}`} />
       <Field control={control} name={`days.${index}.title`} label={`Day ${index + 1} name`} />
       {exercises.fields.map((ex, j) => (
-        <View key={ex.id} className="gap-2 rounded-2xl bg-zinc-100 p-3">
+        <View key={ex.id} className="gap-2 rounded-2xl bg-subtle p-3">
           <Field control={control} name={`days.${index}.exercises.${j}.name`} label={`Exercise ${j + 1}`} placeholder="e.g. Back squat" />
           <View className="flex-row gap-2">
             <View className="flex-1">

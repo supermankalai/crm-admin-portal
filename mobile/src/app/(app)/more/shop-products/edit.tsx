@@ -21,7 +21,7 @@ export default function EditProductScreen() {
   const existing = productId ? products.data?.products.find((p) => p.id === productId) : undefined;
   if (productId && !existing) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail />
         <View className="gap-3 p-4">{products.isPending ? <Skeleton className="h-40 w-full rounded-[18px]" /> : <FormError message={products.error ? errorMessage(products.error) : "This product was removed."} />}</View>
       </View>
@@ -85,7 +85,7 @@ function ProductForm({ productId, existing }: { productId: string | null; existi
     ]);
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail />
       <View className="gap-3.5 p-4">
         {existing ? (
@@ -97,11 +97,11 @@ function ProductForm({ productId, existing }: { productId: string | null; existi
             </View>
           </Card>
         ) : (
-          <Text className="text-sm text-zinc-600">You can add a photo after saving.</Text>
+          <Text className="text-sm text-muted">You can add a photo after saving.</Text>
         )}
         {photo.error ? <FormError message={errorMessage(photo.error)} /> : null}
 
-        <FormCard icon="pricetag" topic="shop" title="Details">
+        <FormCard title="Details">
           <TextField label="Name" value={name} onChangeText={setName} maxLength={80} error={errors.name} />
           <ChipGroup label="Category" options={SHOP_CATEGORIES.map((c) => ({ value: c, label: SHOP_CATEGORY_LABELS[c] }))} value={category} onChange={setCategory} />
           <TextField label={`Price (${gym?.currency ?? "INR"}, tax included)`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" error={errors.priceMinor} />
@@ -109,12 +109,12 @@ function ProductForm({ productId, existing }: { productId: string | null; existi
           <TextField label="Description (optional)" value={description} onChangeText={setDescription} maxLength={500} multiline error={errors.description} />
         </FormCard>
         <Card className="gap-1.5 rounded-[18px] p-3">
-          <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 py-1 pl-3 pr-1.5">
-            <Text className="text-[15px] font-medium text-zinc-900">In stock</Text>
+          <View className="flex-row items-center justify-between rounded-xl bg-subtle py-1 pl-3 pr-1.5">
+            <Text className="text-[15px] font-medium text-ink">In stock</Text>
             <BrandSwitch accessibilityLabel="In stock" value={inStock} onValueChange={setInStock} />
           </View>
-          <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 py-1 pl-3 pr-1.5">
-            <Text className="text-[15px] font-medium text-zinc-900">Visible to members</Text>
+          <View className="flex-row items-center justify-between rounded-xl bg-subtle py-1 pl-3 pr-1.5">
+            <Text className="text-[15px] font-medium text-ink">Visible to members</Text>
             <BrandSwitch accessibilityLabel="Visible to members" value={isVisible} onValueChange={setIsVisible} />
           </View>
         </Card>

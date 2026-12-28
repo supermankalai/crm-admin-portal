@@ -22,7 +22,7 @@ export default function DevicesScreen() {
   const problem = devices.error ?? revoke.error;
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
       <BandTail />
       <View className="gap-4 p-4">
         <FormError message={problem ? errorMessage(problem) : null} />
@@ -37,7 +37,6 @@ export default function DevicesScreen() {
               <ListRow
                 key={d.id}
                 icon={d.platform === "ios" ? "logo-apple" : d.platform === "android" ? "logo-android" : "globe-outline"}
-                topic={d.current ? "money" : "checkins"}
                 title={`${d.name}${d.current ? " (this device)" : ""}`}
                 right={d.current ? <StatusChip label="This phone" tone="green" /> : undefined}
                 subtitle={`Last used ${dateFmt.format(new Date(d.lastSeenAt))}`}
@@ -58,7 +57,7 @@ export default function DevicesScreen() {
           )}
         </Card>
         {!online ? <FormError message="You're offline. Connect to manage your devices." /> : null}
-        <Text className="px-1 text-sm text-zinc-500">To sign out this device, use Sign out on the previous screen.</Text>
+        <Text className="px-1 text-sm text-muted">To sign out this device, use Sign out on the previous screen.</Text>
       </View>
     </ScrollView>
   );

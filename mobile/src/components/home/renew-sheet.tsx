@@ -28,6 +28,7 @@ type PayState = { kind: "choose" } | { kind: "checking" } | { kind: "paid"; mess
 export function RenewSheet({ open, hasPlan, onClose }: { open: boolean; hasPlan: boolean; onClose: () => void }) {
   const { gym } = useSession();
   const online = useOnlinePlans(open);
+  const t = useTheme();
   const [atDesk, setAtDesk] = useState(false);
   const available = !!online.data?.available && !atDesk;
   const close = () => {
@@ -44,7 +45,7 @@ export function RenewSheet({ open, hasPlan, onClose }: { open: boolean; hasPlan:
           {hasPlan ? "Renew your plan" : "Join a plan"}
         </Text>
         {online.isPending && open ? (
-          <ActivityIndicator accessibilityLabel="Loading" className="py-6" />
+          <ActivityIndicator accessibilityLabel="Loading" color={t.muted} className="py-6" />
         ) : available && online.data ? (
           <OnlinePay data={online.data} onDesk={() => setAtDesk(true)} onClose={close} />
         ) : (

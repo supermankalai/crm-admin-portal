@@ -4,29 +4,14 @@ import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BandTail } from "@/components/band-header";
 import { IconSquare } from "@/components/blocks";
-import { Button, EmptyState, FormError, Skeleton } from "@/components/ui";
+import { Button, EmptyState, FormError, Skeleton, useCardStyle } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { targetRoute, useInbox, useReadAll, useReadNotification, type InboxItem } from "@/lib/inbox-queries";
 import { liveHref } from "@/lib/live";
-import { withAlpha, type Topic } from "@/lib/palette";
-
-/** Each kind of notification keeps its topic colour (money, dues, classes…). */
-const TOPIC: Partial<Record<InboxItem["type"], Topic>> = {
-  CLASS_REMINDER: "checkins",
-  WAITLIST_PROMOTED: "money",
-  MEMBERSHIP_EXPIRING: "expiring",
-  PAYMENT_DUE: "dues",
-  PAYMENT_OVERDUE: "dues",
-  ANNOUNCEMENT: "expiring",
-  CLASS_FULL: "visits",
-  LIVE_CLASS_STARTING: "followUps",
-  LIVE_PT_STARTING: "followUps",
-  SHOP_ORDER_READY: "shop",
-  SHOP_ORDER_CANCELLED: "shop",
-};
+import { useTheme } from "@/lib/theme";
 
 const ICON: Partial<Record<InboxItem["type"], keyof typeof Ionicons.glyphMap>> = {
   CLASS_REMINDER: "alarm",
@@ -54,7 +39,9 @@ export default function InboxScreen() {
   const readAll = useReadAll();
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const unread = q.data?.pages[0]?.unread ?? 0;
-  const { brand } = useBrand();
+  const { mark } = useBrand();
+  const t = useTheme();
+  const card = useCardStyle();
 
   const open = (n: InboxItem) => {
     if (!n.readAt) read.mutate(n.id);
@@ -67,7 +54,7 @@ export default function InboxScreen() {
 
   if (q.isPending) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail />
         <View className="gap-3 p-4">
           {[0, 1, 2].map((i) => (
@@ -80,7 +67,7 @@ export default function InboxScreen() {
   if (q.error && !q.data) return <FormError message={errorMessage(q.error)} />;
 
   return (
-    <View className="flex-1 bg-zinc-100">
+    <View className="flex-1 bg-page">
       <BandTail />
       <FlatList
         className="flex-1"
@@ -94,29 +81,29 @@ export default function InboxScreen() {
         ListHeaderComponent={
           unread ? (
             <View className="mb-2 flex-row items-center justify-between">
-              <Text className="text-base font-semibold text-zinc-700">{unread === 1 ? "1 unread" : `${unread} unread`}</Text>
+              <Text className="text-base font-semibold text-muted">{unread === 1 ? "1 unread" : `${unread} unread`}</Text>
               <Button label="Mark all read" variant="soft" compact icon="checkmark-done-outline" onPress={() => readAll.mutate()} loading={readAll.isPending} />
             </View>
           ) : null
         }
         ListEmptyComponent={<EmptyState icon="notifications-outline" title="No notifications yet" description="Class reminders, waitlist news, payment reminders and gym announcements will appear here." />}
-        ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator className="py-4" /> : null}
+        ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={t.muted} className="py-4" /> : null}
         renderItem={({ item: n }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${n.readAt ? "" : "Unread. "}${n.title}. ${n.body}. ${dateTime(n.createdAt, tz)}`}
             onPress={() => open(n)}
-            style={n.readAt ? undefined : { backgroundColor: withAlpha(brand, 0.08), borderColor: withAlpha(brand, 0.35) }}
-            className={`flex-row gap-3 rounded-2xl border p-3.5 active:opacity-80 ${n.readAt ? "border-transparent bg-white" : ""}`}
+            style={card}
+            className="flex-row gap-3 rounded-[22px] bg-card p-3.5 active:opacity-80"
           >
-            <IconSquare icon={ICON[n.type] ?? "notifications"} topic={TOPIC[n.type] ?? "neutral"} size={40} />
+            <IconSquare icon={ICON[n.type] ?? "notifications"} size={40} />
             <View className="flex-1 gap-0.5">
               <View className="flex-row items-center gap-2">
-                {!n.readAt ? <View accessibilityElementsHidden style={{ backgroundColor: brand }} className="size-2 rounded-full" /> : null}
-                <Text className={`flex-1 text-base text-zinc-900 ${n.readAt ? "font-medium" : "font-bold"}`}>{n.title}</Text>
+                {!n.readAt ? <View accessibilityElementsHidden style={{ backgroundColor: mark }} className="size-2 rounded-full" /> : null}
+                <Text className={`flex-1 text-base text-ink ${n.readAt ? "font-medium" : "font-bold"}`}>{n.title}</Text>
               </View>
-              <Text className="text-sm text-zinc-700">{n.body}</Text>
-              <Text className="text-xs text-zinc-500">{dateTime(n.createdAt, tz)}</Text>
+              <Text className="text-sm text-muted">{n.body}</Text>
+              <Text className="text-xs text-muted">{dateTime(n.createdAt, tz)}</Text>
             </View>
           </Pressable>
         )}

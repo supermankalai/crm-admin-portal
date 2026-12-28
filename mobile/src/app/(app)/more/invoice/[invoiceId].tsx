@@ -1,7 +1,7 @@
 import { ScrollView, View } from "react-native";
 import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
-import { BandTail, BandText, OVERLAP } from "@/components/band-header";
+import { BandTail, BandText } from "@/components/band-header";
 import { IconSquare, SectionHeading } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
 import { Card, FormError, Skeleton } from "@/components/ui";
@@ -16,8 +16,8 @@ const METHOD = { CASH: "Cash", CARD: "Card", TRANSFER: "Bank transfer / UPI", ON
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <View className="flex-row justify-between py-1">
-      <Text className={`text-base ${strong ? "font-semibold text-zinc-900" : "text-zinc-600"}`}>{label}</Text>
-      <Text className={`text-base tabular-nums ${strong ? "font-semibold text-zinc-900" : "text-zinc-900"}`}>{value}</Text>
+      <Text className={`text-base ${strong ? "font-semibold text-ink" : "text-muted"}`}>{label}</Text>
+      <Text className={`text-base tabular-nums ${strong ? "font-semibold text-ink" : "text-ink"}`}>{value}</Text>
     </View>
   );
 }
@@ -31,18 +31,18 @@ export default function InvoiceScreen() {
   const i = q.data;
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
-      <BandTail overlap={!!i}>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
+      <BandTail>
         {i ? (
           <View className="gap-0.5">
             <BandText faint className="text-sm">
               {i.status === "PAID" || i.status === "VOID" ? "Total" : "Still to pay"}
             </BandText>
-            <BandText className="text-[34px] font-bold">{money(i.status === "PAID" || i.status === "VOID" ? i.totalMinor : i.totalMinor - i.amountPaidMinor, i.currency)}</BandText>
+            <BandText className="text-[34px] font-extrabold tabular-nums">{money(i.status === "PAID" || i.status === "VOID" ? i.totalMinor : i.totalMinor - i.amountPaidMinor, i.currency)}</BandText>
           </View>
         ) : null}
       </BandTail>
-      <View className="gap-4 px-4" style={i ? { marginTop: -OVERLAP } : { paddingTop: 16 }}>
+      <View className="gap-4 px-4 pt-3">
         {q.isPending ? (
           <Card className="gap-2">
             <Skeleton className="h-6 w-1/2" />
@@ -53,23 +53,23 @@ export default function InvoiceScreen() {
           <FormError message={errorMessage(q.error)} />
         ) : (
           <>
-            <Card lifted className="gap-1">
+            <Card className="gap-1">
               <View className="flex-row items-start gap-3">
-                <IconSquare icon="document-text" topic={i.status === "PAID" ? "money" : i.status === "VOID" ? "neutral" : "dues"} size={40} />
+                <IconSquare icon="document-text" size={40} />
                 <View className="flex-1">
-                  <Text accessibilityRole="header" className="text-xl font-bold text-zinc-900">
+                  <Text accessibilityRole="header" className="text-xl font-bold text-ink">
                     {i.number}
                   </Text>
-                  <Text className="text-sm text-zinc-500">
+                  <Text className="text-sm text-muted">
                     Issued {dateTime(i.issuedAt, tz)} · due {date(i.dueDate)}
                   </Text>
                 </View>
                 <StatusChip label={STATUS[i.status].label} tone={STATUS[i.status].tone} />
               </View>
-              <Text className="mt-2 text-base font-medium text-zinc-800">{i.description ?? "Membership"}</Text>
+              <Text className="mt-2 text-base font-medium text-ink">{i.description ?? "Membership"}</Text>
             </Card>
             <Card className="gap-1">
-              <SectionHeading icon="calculator" topic="money" title="Amounts" />
+              <SectionHeading title="Amounts" />
               <Row label="Subtotal" value={money(i.subtotalMinor, i.currency)} />
               <Row label="Tax" value={money(i.taxMinor, i.currency)} />
               <Row label="Total" value={money(i.totalMinor, i.currency)} strong />
@@ -78,24 +78,24 @@ export default function InvoiceScreen() {
             </Card>
             {i.payments.length ? (
               <Card className="gap-2">
-                <SectionHeading icon="wallet" topic="money" title="Payments" />
+                <SectionHeading title="Payments" />
                 {i.payments.map((p) => (
                   <View key={p.id} className="flex-row justify-between">
-                    <Text className="text-base text-zinc-600">
+                    <Text className="text-base text-muted">
                       {dateTime(p.receivedAt, tz)} · {METHOD[p.method]}
                     </Text>
-                    <Text className="text-base tabular-nums text-zinc-900">{money(p.amountMinor, p.currency)}</Text>
+                    <Text className="text-base tabular-nums text-ink">{money(p.amountMinor, p.currency)}</Text>
                   </View>
                 ))}
               </Card>
             ) : null}
             <Card className="gap-0.5">
               <View className="mb-1.5">
-                <SectionHeading icon="business" topic="members" title={i.gym.name} />
+                <SectionHeading title={i.gym.name} />
               </View>
-              {i.gym.address ? <Text className="text-sm text-zinc-500">{i.gym.address}</Text> : null}
-              {i.gym.email ? <Text className="text-sm text-zinc-500">{i.gym.email}</Text> : null}
-              {i.gym.phone ? <Text className="text-sm text-zinc-500">{i.gym.phone}</Text> : null}
+              {i.gym.address ? <Text className="text-sm text-muted">{i.gym.address}</Text> : null}
+              {i.gym.email ? <Text className="text-sm text-muted">{i.gym.email}</Text> : null}
+              {i.gym.phone ? <Text className="text-sm text-muted">{i.gym.phone}</Text> : null}
             </Card>
           </>
         )}

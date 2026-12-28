@@ -5,17 +5,15 @@ import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { identifierSchema } from "@fitcrm/shared/api/schemas";
-import { OVERLAP, Rings } from "@/components/band-header";
-import { Button, FormError, LIFT, TextField } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
+import { GymLogo } from "@/components/gym-header";
+import { Banner, Button, FormError, TextField, useCardStyle } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { deviceInfo } from "@/lib/device";
+import { FALLBACK_BRAND } from "@/lib/colors";
 import { errorMessage } from "@/lib/errors";
-import { withAlpha } from "@/lib/palette";
 import { api, signIn } from "@/lib/session";
 
 // The same identifier rule the server applies; the password is checked by the server only.
@@ -33,7 +31,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const online = useOnline();
   const { signedOutReason } = useSession();
-  const { brand, onBrand, brandText } = useBrand();
+  const card = useCardStyle();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<LoginForm>({ resolver: zodResolver(loginFormSchema), defaultValues: { identifier: "", password: "" } });
 
@@ -48,27 +46,22 @@ export default function LoginScreen() {
   });
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-zinc-100">
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
-        <View style={{ backgroundColor: brand, paddingTop: insets.top + 40, paddingBottom: 28 + OVERLAP, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }} className="gap-2 overflow-hidden px-6">
-          <Rings color={onBrand} />
-          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-white">
-            <Ionicons name="barbell" size={30} color={brandText} />
-          </View>
-          <Text accessibilityRole="header" style={{ color: onBrand }} className="text-3xl font-bold">
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-page">
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
+        <View className="gap-3 px-5 pb-6">
+          <GymLogo name="GymPilot" logoUrl={null} brandColor={FALLBACK_BRAND} size={56} />
+          <Text accessibilityRole="header" className="text-[28px] font-extrabold leading-[34px] tracking-[-0.56px] text-ink">
             Sign in to GymPilot
           </Text>
-          <Text style={{ color: withAlpha(onBrand, 0.85) }} className="text-base">
-            Gym staff, trainers and members.
-          </Text>
+          <Text className="text-base text-muted">Gym staff, trainers and members.</Text>
         </View>
 
-        <View className="gap-5 px-4" style={{ marginTop: -OVERLAP }}>
-          <View style={LIFT} className="gap-4 rounded-[22px] bg-white p-5">
+        <View className="gap-5 px-4">
+          <View style={card} className="gap-4 rounded-[22px] bg-card p-5">
             {signedOutReason && SIGNED_OUT_MESSAGE[signedOutReason] ? (
-              <View accessibilityRole="alert" className="rounded-xl bg-amber-100 p-3">
-                <Text className="text-sm font-medium text-amber-900">{SIGNED_OUT_MESSAGE[signedOutReason]}</Text>
-              </View>
+              <Banner tone="warning" icon="information-circle-outline" inline>
+                {SIGNED_OUT_MESSAGE[signedOutReason]}
+              </Banner>
             ) : null}
             <Controller
               control={form.control}
@@ -116,7 +109,7 @@ export default function LoginScreen() {
             <Button label="I have an invite from my gym" variant="secondary" icon="ticket-outline" onPress={() => router.push("/invite")} />
           </View>
 
-          <Text className="text-center text-xs text-zinc-500">
+          <Text className="text-center text-xs text-muted">
             Powered by{" "}
             <Text accessibilityRole="link" className="font-medium" onPress={() => void Linking.openURL("https://aatralx.com")}>
               Aatralx.com

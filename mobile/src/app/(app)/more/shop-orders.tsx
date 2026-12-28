@@ -4,12 +4,10 @@ import { Text } from "@/components/text";
 import { BandSearch, BandTail } from "@/components/band-header";
 import { IconSquare } from "@/components/blocks";
 import { OrderStatusChip } from "@/components/shop/shop-ui";
-import { Button, ChipGroup, EmptyState, FormError, Skeleton, TextField } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
+import { Button, ChipGroup, EmptyState, FormError, Skeleton, TextField, useCardStyle } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { dateTime, money, wholeMoney } from "@/lib/format";
-import { TOPICS, withAlpha } from "@/lib/palette";
 import { type ShopOrderTab, type StaffShopOrder, useShopOrderAction, useStaffShopOrders } from "@/lib/staff-queries";
 
 const TABS: { value: ShopOrderTab; label: string }[] = [
@@ -36,18 +34,18 @@ export default function ShopOrdersScreen() {
   const [cancelling, setCancelling] = useState<StaffShopOrder | null>(null);
 
   const counts = q.data?.counts;
-  const { brandText, onBrand } = useBrand();
+  const card = useCardStyle();
   return (
-    <View className="flex-1 bg-zinc-100">
+    <View className="flex-1 bg-page">
       <BandTail>
         <View className="gap-3.5">
-          <View accessibilityRole="tablist" style={{ backgroundColor: withAlpha(onBrand, 0.18) }} className="flex-row rounded-[14px] p-1">
+          <View accessibilityRole="tablist" className="flex-row rounded-full bg-subtle p-[3px]">
             {TABS.map((t) => {
               const on = t.value === tab && !search.trim();
               const n = t.value === "COLLECTED" ? null : counts?.[t.value];
               return (
-                <Pressable key={t.value} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => { setSearch(""); setTab(t.value); }} className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${on ? "bg-white" : ""}`}>
-                  <Text style={{ color: on ? brandText : onBrand }} className={`text-sm ${on ? "font-bold" : "font-medium"}`}>{n ? `${t.label} (${n})` : t.label}</Text>
+                <Pressable key={t.value} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => { setSearch(""); setTab(t.value); }} className={`min-h-9 flex-1 items-center justify-center rounded-full px-3.5 ${on ? "bg-card" : ""}`}>
+                  <Text className={`text-[13px] ${on ? "font-bold text-ink" : "font-medium text-muted"}`}>{n ? `${t.label} (${n})` : t.label}</Text>
                 </Pressable>
               );
             })}
@@ -79,25 +77,25 @@ export default function ShopOrdersScreen() {
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
           ListEmptyComponent={<EmptyState icon="bag-handle-outline" title={search.trim() ? "No matching orders" : tab === "PLACED" ? "No new orders" : tab === "READY" ? "Nothing waiting to be collected" : "No collected orders yet"} />}
           renderItem={({ item: o }) => (
-            <View accessibilityLabel={`Order #${o.number}`} className="gap-2.5 rounded-[18px] bg-white p-3.5">
+            <View accessibilityLabel={`Order #${o.number}`} style={card} className="gap-2.5 rounded-[22px] bg-card p-3.5">
               <View className="flex-row items-center gap-3">
-                <IconSquare icon="bag-handle" background={TOPICS.shop.tint} color={TOPICS.shop.solid} size={40} />
+                <IconSquare icon="bag-handle" size={40} />
                 <View className="min-w-0 flex-1 gap-0.5">
-                  <Text numberOfLines={1} className="text-base font-bold text-zinc-900">{`#${o.number} · ${o.member.name}`}</Text>
-                  <Text className="text-[13px] text-zinc-600">{dateTime(o.placedAt, tz)}</Text>
+                  <Text numberOfLines={1} className="text-base font-bold text-ink">{`#${o.number} · ${o.member.name}`}</Text>
+                  <Text className="text-[13px] text-muted">{dateTime(o.placedAt, tz)}</Text>
                 </View>
                 <OrderStatusChip status={o.status} />
               </View>
-              <View className="gap-1 rounded-xl bg-zinc-100 px-3 py-2.5">
+              <View className="gap-1 rounded-xl bg-subtle px-3 py-2.5">
                 {o.items.map((i, n) => (
-                  <Text key={n} className="text-sm text-zinc-700">
+                  <Text key={n} className="text-sm text-muted">
                     {`${i.quantity} × ${i.name}${i.option ? ` (${i.option})` : ""}`}
                   </Text>
                 ))}
-                {o.note ? <Text className="text-sm italic text-zinc-600">{`“${o.note}”`}</Text> : null}
+                {o.note ? <Text className="text-sm italic text-muted">{`“${o.note}”`}</Text> : null}
               </View>
               <View className="flex-row items-center gap-2.5">
-                <Text accessibilityLabel={`Total ${money(o.totalMinor, o.currency)}`} className="flex-1 text-lg font-bold text-zinc-900">
+                <Text accessibilityLabel={`Total ${money(o.totalMinor, o.currency)}`} className="flex-1 text-lg font-bold tabular-nums text-ink">
                   {wholeMoney(o.totalMinor, o.currency)}
                 </Text>
                 {o.status === "PLACED" || o.status === "READY" ? (
@@ -137,10 +135,10 @@ export default function ShopOrdersScreen() {
 function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-zinc-900/55" />
-      <View className="gap-4 rounded-t-[28px] bg-white px-5 pb-10 pt-2.5">
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1 w-10 self-center rounded-full bg-zinc-300" />
-        <Text accessibilityRole="header" className="text-[21px] font-bold text-zinc-900">
+      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-scrim" />
+      <View className="gap-4 rounded-t-[28px] bg-card px-5 pb-10 pt-2.5">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1 w-10 self-center rounded-full bg-subtle" />
+        <Text accessibilityRole="header" className="text-[22px] font-extrabold text-ink">
           {title}
         </Text>
         {children}
@@ -154,7 +152,7 @@ function CollectSheet({ order, busy, onClose, onConfirm }: { order: StaffShopOrd
   const [reference, setReference] = useState("");
   return (
     <Sheet visible={!!order} onClose={onClose} title={order ? `Collect order #${order.number}` : ""}>
-      {order ? <Text className="text-base text-zinc-700">{`Take ${money(order.totalMinor, order.currency)} from ${order.member.name}.`}</Text> : null}
+      {order ? <Text className="text-base text-muted">{`Take ${money(order.totalMinor, order.currency)} from ${order.member.name}.`}</Text> : null}
       <ChipGroup label="Paid by" options={METHODS} value={method} onChange={setMethod} />
       <TextField label="Reference (optional)" value={reference} onChangeText={setReference} maxLength={100} autoCorrect={false} />
       <Button label="Mark collected" loading={busy} onPress={() => onConfirm(method, reference.trim())} />

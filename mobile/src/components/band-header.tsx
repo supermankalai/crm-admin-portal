@@ -6,7 +6,6 @@ import { APP_FONT, Text } from "@/components/text";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { onColor } from "@/lib/colors";
-import { withAlpha } from "@/lib/palette";
 import { leaveGym } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { GymLogo, ROLE_LABEL } from "./gym-header";
@@ -20,17 +19,6 @@ import { Button } from "./ui";
 
 /** @deprecated The first card no longer overlaps the header. */
 export const OVERLAP = 0;
-
-/** @deprecated Decoration from the old band; the sign-in screens stop using it. */
-export function Rings({ color }: { color: string }) {
-  const ring = withAlpha(color, 0.08);
-  return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0">
-      <View style={{ position: "absolute", width: 220, height: 220, borderRadius: 110, borderWidth: 28, borderColor: ring, top: -90, right: -70 }} />
-      <View style={{ position: "absolute", width: 120, height: 120, borderRadius: 60, borderWidth: 18, borderColor: ring, top: 40, right: 110 }} />
-    </View>
-  );
-}
 
 /**
  * A tab screen's header: the gym monogram (or `avatar`, the member's own picture) with the gym and

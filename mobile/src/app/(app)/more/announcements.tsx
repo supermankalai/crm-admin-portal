@@ -3,7 +3,7 @@ import { FlatList, View } from "react-native";
 import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
 import { BandTail } from "@/components/band-header";
-import { EmptyState, FormError, Skeleton } from "@/components/ui";
+import { EmptyState, FormError, Skeleton, useCardStyle } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
@@ -16,7 +16,8 @@ import { useAnnouncements } from "@/lib/inbox-queries";
  */
 export default function AnnouncementsScreen() {
   const { gym } = useSession();
-  const { brand } = useBrand();
+  const { mark } = useBrand();
+  const card = useCardStyle();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const tz = gym?.timezone ?? "UTC";
   const q = useAnnouncements();
@@ -31,7 +32,7 @@ export default function AnnouncementsScreen() {
 
   if (q.isPending) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail />
         <View className="gap-3 p-4">
           {[0, 1].map((i) => (
@@ -44,7 +45,7 @@ export default function AnnouncementsScreen() {
   if (!q.data) return <FormError message={errorMessage(q.error)} />;
 
   return (
-    <View className="flex-1 bg-zinc-100">
+    <View className="flex-1 bg-page">
       <BandTail />
       <FlatList
         ref={list}
@@ -61,17 +62,17 @@ export default function AnnouncementsScreen() {
             accessible
             accessibilityLabel={`${a.title}. ${dateTime(a.publishedAt, tz)}. ${a.body}`}
             accessibilityState={{ selected: a.id === id }}
-            style={a.id === id ? { borderColor: brand, borderWidth: 2 } : undefined}
-            className="gap-1 rounded-2xl border-l-4 border-sky-500 bg-white p-4"
+            style={a.id === id ? { ...card, borderColor: mark, borderWidth: 2 } : card}
+            className="gap-1 rounded-[22px] bg-card p-4"
           >
-            <Text accessibilityRole="header" className="text-lg font-bold text-zinc-900">
+            <Text accessibilityRole="header" className="text-lg font-bold text-ink">
               {a.title}
             </Text>
-            <Text className="text-xs font-semibold text-sky-700">
+            <Text className="text-xs font-semibold text-muted">
               {dateTime(a.publishedAt, tz)}
               {gym?.role !== "MEMBER" && a.audience === "STAFF" ? " · Staff only" : ""}
             </Text>
-            <Text className="mt-1 text-base text-zinc-700">{a.body}</Text>
+            <Text className="mt-1 text-base text-ink">{a.body}</Text>
           </View>
         )}
       />

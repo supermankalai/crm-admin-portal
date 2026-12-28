@@ -7,12 +7,13 @@ import { BandPill, BandSearch } from "@/components/band-header";
 import { InitialsAvatar } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
-import { EmptyState, FormError, Skeleton } from "@/components/ui";
+import { EmptyState, FormError, Skeleton, useCardStyle } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useTrainerClients } from "@/lib/fitness-queries";
 import { dayLabel, time } from "@/lib/format";
 import { MEMBER_STATUS } from "@/lib/staff";
+import { useTheme } from "@/lib/theme";
 
 /** The trainer's assigned clients, with their plan and next session at a glance. */
 export default function ClientsTab() {
@@ -20,6 +21,8 @@ export default function ClientsTab() {
   const { gym } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const q = useTrainerClients();
+  const t = useTheme();
+  const card = useCardStyle();
   const [text, setText] = useState("");
   const search = useDeferredValue(text.trim().toLowerCase());
   const clients = (q.data?.clients ?? []).filter((c) => !search || c.name.toLowerCase().includes(search) || c.memberNumber.includes(search));
@@ -46,16 +49,17 @@ export default function ClientsTab() {
               accessibilityRole="button"
               accessibilityLabel={`${c.name}, ${s.label}${c.activePlan ? `, plan ${c.activePlan}` : ", no active plan"}${c.nextSession ? `, next session ${dayLabel(c.nextSession, tz)} ${time(c.nextSession, tz)}` : ""}`}
               onPress={() => router.push({ pathname: "/clients/[memberId]", params: { memberId: c.memberId } })}
-              className="flex-row items-center gap-3 rounded-2xl bg-white p-3.5 active:opacity-80"
+              style={card}
+              className="flex-row items-center gap-3 rounded-[22px] bg-card p-3.5 active:opacity-80"
             >
               <InitialsAvatar name={c.name} />
               <View className="flex-1 gap-0.5">
-                <Text className="text-base font-bold text-zinc-900">{c.name}</Text>
-                <Text className="text-sm text-zinc-600">{c.activePlan ?? "No active plan"}</Text>
+                <Text className="text-base font-bold text-ink">{c.name}</Text>
+                <Text className="text-sm text-muted">{c.activePlan ?? "No active plan"}</Text>
                 {c.nextSession ? (
-                  <View className="mt-0.5 flex-row items-center gap-1 self-start rounded-full bg-violet-100 px-2 py-0.5">
-                    <Ionicons name="time-outline" size={12} color="#6d28d9" />
-                    <Text className="text-xs font-semibold text-violet-800">
+                  <View className="mt-0.5 flex-row items-center gap-1 self-start rounded-full bg-subtle px-2 py-0.5">
+                    <Ionicons name="time-outline" size={12} color={t.muted} />
+                    <Text className="text-xs font-semibold tabular-nums text-ink">
                       Next PT: {dayLabel(c.nextSession, tz)} {time(c.nextSession, tz)}
                     </Text>
                   </View>

@@ -55,7 +55,7 @@ export default function BookSession() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail>
         <BandText className="text-xl font-bold">With {name}</BandText>
         <BandText faint className="text-sm">
@@ -63,7 +63,7 @@ export default function BookSession() {
         </BandText>
       </BandTail>
       <View className="gap-4 p-4">
-        <FormCard icon="calendar" topic="checkins" title="When">
+        <FormCard title="When">
           <View className="flex-row gap-3">
             <View className="flex-1">
               <TextField label="Date" value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={whenError} />
@@ -74,10 +74,10 @@ export default function BookSession() {
           </View>
           <ChipGroup label="Length" options={DURATIONS} value={minutes} onChange={setMinutes} />
         </FormCard>
-        <FormCard icon="person" topic="followUps" title="Session">
+        <FormCard title="Session">
           {/* Only when the gym's plan includes live sessions. */}
           {gym?.liveSessions ? <ChipGroup label="Where" options={WHERE} value={where} onChange={setWhere} /> : null}
-          {where === "ONLINE" ? <Text className="text-sm text-zinc-600">{name} joins from the app. You can both join 10 minutes before the start.</Text> : null}
+          {where === "ONLINE" ? <Text className="text-sm text-muted">{name} joins from the app. You can both join 10 minutes before the start.</Text> : null}
           <TextField label="Focus (optional)" value={focus} onChangeText={setFocus} placeholder="e.g. Squat technique" maxLength={120} />
         </FormCard>
         <FormError message={error} />

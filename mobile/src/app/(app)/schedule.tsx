@@ -4,7 +4,7 @@ import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BandPill } from "@/components/band-header";
-import { IconSquare, SectionHeading } from "@/components/blocks";
+import { Section } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, FormError, Skeleton } from "@/components/ui";
@@ -15,7 +15,7 @@ import { hasStarted, PT_STATUS, scheduleSubtitle, scheduleTitle } from "@/lib/fi
 import { JoinLiveButton } from "@/components/live-join";
 import { useTrainerSchedule, useUpdateSession, type ScheduleItem } from "@/lib/fitness-queries";
 import { dayLabel, localDay, time } from "@/lib/format";
-import { withAlpha } from "@/lib/palette";
+import { useTheme } from "@/lib/theme";
 
 /** The trainer's next 7 days: classes they teach, personal training sessions and shifts. */
 export default function ScheduleTab() {
@@ -25,6 +25,7 @@ export default function ScheduleTab() {
   const tz = gym?.timezone ?? "UTC";
   const q = useTrainerSchedule();
   const update = useUpdateSession();
+  const t = useTheme();
 
   const days = useMemo(() => {
     const groups = new Map<string, ScheduleItem[]>();
@@ -61,46 +62,52 @@ export default function ScheduleTab() {
         <EmptyState icon="calendar-outline" title="Nothing scheduled this week" description="Your classes, PT sessions and shifts for the next 7 days appear here." />
       ) : (
         days.map(([day, items]) => (
-          <View key={day} className="gap-2">
-            <SectionHeading icon="calendar" topic="checkins" title={dayLabel(items[0].startsAt, tz)} />
+          <Section key={day} title={dayLabel(items[0].startsAt, tz)}>
             {items.map((item) => {
               const pt = item.kind === "pt" ? PT_STATUS[item.status as keyof typeof PT_STATUS] : null;
               const onPress =
                 item.kind === "class" ? () => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: item.id } }) : item.kind === "pt" ? () => openPt(item) : undefined;
               const live = item.kind !== "shift" && item.status === "SCHEDULED" ? item : null;
               return (
-                <View key={`${item.kind}-${item.id}`} className="gap-2">
-                <Pressable
-                  accessibilityRole={onPress ? "button" : "text"}
-                  accessibilityLabel={`${time(item.startsAt, tz)} to ${time(item.endsAt, tz)}, ${scheduleTitle(item)}. ${scheduleSubtitle(item)}`}
-                  onPress={onPress}
-                  disabled={!onPress}
-                  style={item.kind === "class" ? { backgroundColor: withAlpha(item.color, 0.14) } : undefined}
-                  className={`flex-row items-center gap-3 rounded-2xl p-3.5 ${item.kind === "shift" ? "border border-dashed border-zinc-300" : item.kind === "pt" ? "bg-violet-100 active:opacity-80" : "active:opacity-80"}`}
-                >
-                  {item.kind === "class" ? (
-                    <IconSquare icon="people" background={item.color} size={40} />
-                  ) : item.kind === "pt" ? (
-                    <IconSquare icon="person" topic="followUps" size={40} />
-                  ) : (
-                    <IconSquare icon="time" topic="neutral" size={40} />
-                  )}
-                  <View className="flex-1 gap-0.5">
-                    <Text className="text-base font-bold text-zinc-900">{scheduleTitle(item)}</Text>
-                    <Text className="text-sm text-zinc-700">{scheduleSubtitle(item)}</Text>
-                  </View>
-                  <View className="items-end">
-                    <Text className="text-base font-bold text-zinc-900">{time(item.startsAt, tz)}</Text>
-                    <Text className="text-xs text-zinc-600">{time(item.endsAt, tz)}</Text>
-                  </View>
-                  {pt && item.kind === "pt" && item.status !== "SCHEDULED" ? <StatusChip label={pt.label} tone={pt.tone} /> : null}
-                  {onPress ? <Ionicons name="chevron-forward" size={18} color="#71717a" /> : null}
-                </Pressable>
-                {live ? <JoinLiveButton link={{ kind: live.kind, sessionId: live.id }} mode={live.deliveryMode} startsAt={live.startsAt} endsAt={live.endsAt} timeZone={tz} label={live.kind === "class" ? "Host the online class" : "Join the online session"} /> : null}
+                <View key={`${item.kind}-${item.id}`}>
+                  <Pressable
+                    accessibilityRole={onPress ? "button" : "text"}
+                    accessibilityLabel={`${time(item.startsAt, tz)} to ${time(item.endsAt, tz)}, ${scheduleTitle(item)}. ${scheduleSubtitle(item)}`}
+                    onPress={onPress}
+                    disabled={!onPress}
+                    className={`min-h-16 flex-row items-start gap-3 px-4 py-3.5 ${onPress ? "active:bg-subtle" : ""}`}
+                  >
+                    <View className="w-[68px]">
+                      <Text className="text-[15px] font-bold tabular-nums text-ink">{time(item.startsAt, tz)}</Text>
+                      <Text className="text-xs tabular-nums text-muted">{time(item.endsAt, tz)}</Text>
+                    </View>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <View className="flex-row items-center gap-2">
+                        {item.kind === "class" ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.color }} /> : <Ionicons name={item.kind === "pt" ? "person-outline" : "time-outline"} size={14} color={t.muted} />}
+                        <Text numberOfLines={1} className={`shrink text-base font-semibold ${item.kind === "shift" ? "text-muted" : "text-ink"}`}>
+                          {scheduleTitle(item)}
+                        </Text>
+                      </View>
+                      <Text numberOfLines={2} className="text-sm text-muted">
+                        {scheduleSubtitle(item)}
+                      </Text>
+                      {pt && item.kind === "pt" && item.status !== "SCHEDULED" ? (
+                        <View className="mt-1">
+                          <StatusChip label={pt.label} tone={pt.tone} />
+                        </View>
+                      ) : null}
+                    </View>
+                    {onPress ? <Ionicons name="chevron-forward" size={18} color={t.muted} style={{ marginTop: 2 }} /> : null}
+                  </Pressable>
+                  {live ? (
+                    <View className="px-4 pb-3.5">
+                      <JoinLiveButton link={{ kind: live.kind, sessionId: live.id }} mode={live.deliveryMode} startsAt={live.startsAt} endsAt={live.endsAt} timeZone={tz} label={live.kind === "class" ? "Host the online class" : "Join the online session"} />
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
-          </View>
+          </Section>
         ))
       )}
     </Screen>

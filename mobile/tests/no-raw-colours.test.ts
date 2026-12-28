@@ -11,30 +11,6 @@ const ROOT = path.join(__dirname, "..");
 
 const ALLOW = ["src/app/live/[kind]/[sessionId].tsx", "src/components/live-join.tsx", "src/components/studio/clip-player.tsx", "src/app/(app)/progress/photo.tsx", "src/components/home/avatar.tsx"];
 
-/** Not restyled yet (a path ending in "/" covers a folder). Each restyle task removes its own. */
-const PENDING = [
-  "src/app/(app)/more/announcements.tsx",
-  "src/app/(app)/more/attendance.tsx",
-  "src/app/(app)/more/delete-account.tsx",
-  "src/app/(app)/more/devices.tsx",
-  "src/app/(app)/more/invoice/",
-  "src/app/(app)/more/notification-settings.tsx",
-  "src/app/(app)/more/notifications.tsx",
-  "src/app/(app)/more/password.tsx",
-  "src/app/(app)/more/payments.tsx",
-  "src/app/(app)/more/profile.tsx",
-  "src/app/(app)/more/security.tsx",
-  "src/app/(app)/more/shop-orders.tsx",
-  "src/app/(app)/more/shop-products/",
-  "src/app/(app)/schedule.tsx",
-  "src/app/(app)/clients/",
-  "src/app/(app)/plans/",
-  "src/app/(auth)/",
-  "src/app/select-gym.tsx",
-  "src/app/app/",
-  "src/app/index.tsx",
-];
-
 const RULES: { name: string; re: RegExp }[] = [
   { name: "fixed colour class", re: /(?<![\w-])(?:active:)?(?:bg|text|border|divide)-(?:white|black|zinc|gray|neutral|slate|stone|red|amber|yellow|orange|green|emerald|lime|teal|cyan|sky|blue|indigo|violet|purple|pink|rose)(?:-\d{2,3})?(?![\w-])/ },
   { name: "hex colour", re: /["'`]#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})["'`]/ },
@@ -50,17 +26,15 @@ function files(dir: string): string[] {
   });
 }
 
-const pending = (file: string) => PENDING.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p));
-
 describe("theme colours only", () => {
   it("restyled screens and components use no fixed colours", () => {
     const hits: string[] = [];
     for (const file of [...files("src/app"), ...files("src/components")]) {
-      if (ALLOW.includes(file) || pending(file)) continue;
+      if (ALLOW.includes(file)) continue;
       fs.readFileSync(path.join(ROOT, file), "utf8")
         .split(/\r?\n/)
         .forEach((line, i) => {
-          // Old helpers kept for screens not restyled yet; removed with the old colour system.
+          // Old helpers kept until the old colour system is removed.
           if (line.includes("// @deprecated")) return;
           for (const rule of RULES) {
             const m = rule.re.exec(line);
@@ -71,7 +45,7 @@ describe("theme colours only", () => {
     expect(hits).toEqual([]);
   });
 
-  it("pending list only names real paths", () => {
-    for (const p of [...PENDING, ...ALLOW]) expect([p, fs.existsSync(path.join(ROOT, p))]).toEqual([p, true]);
+  it("allow list only names real paths", () => {
+    for (const p of ALLOW) expect([p, fs.existsSync(path.join(ROOT, p))]).toEqual([p, true]);
   });
 });

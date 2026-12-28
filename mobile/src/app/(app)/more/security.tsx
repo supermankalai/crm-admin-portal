@@ -23,7 +23,7 @@ export default function SecurityScreen() {
   const [support, setSupport] = useState<BiometricSupport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const label = support?.label ?? "biometrics";
-  const { brandText } = useBrand();
+  const { accent } = useBrand();
 
   useEffect(() => {
     void secure.getPrefs().then(setPrefs);
@@ -50,14 +50,13 @@ export default function SecurityScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
       <BandTail />
       <View className="gap-4 p-4">
         {support && !support.available ? <FormError message="Set up Face ID or a fingerprint in your phone settings to use this." /> : null}
         <Card className="p-0">
           <ListRow
             icon="finger-print"
-            topic="members"
             title={`Unlock with ${label}`}
             subtitle="Ask for it when you open the app"
             right={<BrandSwitch accessibilityLabel={`Unlock with ${label}`} value={prefs.biometrics} disabled={!support?.available} onValueChange={(v) => void toggle(v)} />}
@@ -66,20 +65,20 @@ export default function SecurityScreen() {
         <FormError message={error} />
         {prefs.biometrics ? (
           <>
-            <SectionHeading icon="lock-closed" topic="neutral" title="Lock the app when I leave it" />
+            <SectionHeading title="Lock the app when I leave it" />
             <Card className="p-0">
               {TIMEOUTS.map((t) => (
                 <ListRow
                   key={t.minutes}
                   title={t.label}
                   onPress={() => void save({ ...prefs, lockAfterMinutes: t.minutes })}
-                  right={prefs.lockAfterMinutes === t.minutes ? <Ionicons accessibilityLabel="Selected" name="checkmark-circle" size={22} color={brandText} /> : <View />}
+                  right={prefs.lockAfterMinutes === t.minutes ? <Ionicons accessibilityLabel="Selected" name="checkmark-circle" size={22} color={accent} /> : <View />}
                 />
               ))}
             </Card>
           </>
         ) : null}
-        <Text className="px-1 text-sm text-zinc-500">Your face or fingerprint never leaves this phone. GymPilot only learns whether the check passed.</Text>
+        <Text className="px-1 text-sm text-muted">Your face or fingerprint never leaves this phone. GymPilot only learns whether the check passed.</Text>
       </View>
     </ScrollView>
   );

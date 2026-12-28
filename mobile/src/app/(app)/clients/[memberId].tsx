@@ -5,12 +5,11 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import { progressSummary, seriesFor } from "@fitcrm/shared/domain/progress";
-import { BandTail, BandText, OVERLAP } from "@/components/band-header";
-import { Section, Stat, StatStrip } from "@/components/blocks";
+import { BandTail, BandText } from "@/components/band-header";
+import { InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
 import { ProgressChart } from "@/components/progress-chart";
 import { StatusChip } from "@/components/status-chip";
 import { Button, EmptyState, FormError, ListRow, Skeleton, TextField } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { absoluteUrl } from "@/lib/config";
@@ -18,7 +17,6 @@ import { errorMessage } from "@/lib/errors";
 import { changeText, formatValue, PT_STATUS } from "@/lib/fitness";
 import { useAddNote, useTrainerClient } from "@/lib/fitness-queries";
 import { date, dateTime, dayLabel, time } from "@/lib/format";
-import { initials } from "@/lib/palette";
 import { MEMBER_STATUS } from "@/lib/staff";
 
 /**
@@ -37,11 +35,10 @@ export default function ClientDetail() {
   const addNote = useAddNote(memberId);
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<{ url: string; takenOn: string } | null>(null);
-  const { brandText } = useBrand();
 
   if (q.isPending) {
     return (
-      <View className="flex-1 bg-zinc-100">
+      <View className="flex-1 bg-page">
         <BandTail>
           <View className="h-20" />
         </BandTail>
@@ -62,14 +59,10 @@ export default function ClientDetail() {
   const activePlans = c.plans.filter((p) => p.status === "ACTIVE").length;
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
-      <BandTail overlap>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+      <BandTail>
         <View className="flex-row items-center gap-3.5">
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-[68px] w-[68px] items-center justify-center rounded-full bg-white">
-            <Text style={{ color: brandText }} className="text-2xl font-bold">
-              {initials(c.member.name)}
-            </Text>
-          </View>
+          <InitialsAvatar name={c.member.name} size={68} />
           <View className="min-w-0 flex-1 gap-1">
             <BandText header className="text-2xl font-bold">
               {c.member.name}
@@ -90,15 +83,15 @@ export default function ClientDetail() {
         </View>
       </BandTail>
 
-      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
+      <View className="gap-4 px-4 pt-3">
         <StatStrip>
           <Stat value={String(c.visits.last30Days)} label="visits, 30 days" />
           <Stat value={String(activePlans)} label={activePlans === 1 ? "active plan" : "active plans"} divider />
           <Stat value={String(upcoming.length)} label={upcoming.length === 1 ? "PT booked" : "PTs booked"} />
         </StatStrip>
         {!c.isMyClient ? (
-          <View className="rounded-2xl bg-zinc-200/70 p-3">
-            <Text className="text-sm text-zinc-700">You&apos;re viewing as a manager. Progress photos are visible to the client&apos;s own trainers only.</Text>
+          <View className="rounded-2xl bg-subtle p-3">
+            <Text className="text-sm text-muted">You&apos;re viewing as a manager. Progress photos are visible to the client&apos;s own trainers only.</Text>
           </View>
         ) : null}
 
@@ -114,15 +107,15 @@ export default function ClientDetail() {
         ) : null}
         {c.member.phone ? <Button label={`Call ${c.member.phone}`} variant="ghost" icon="call-outline" onPress={() => Linking.openURL(`tel:${c.member.phone}`)} /> : null}
 
-        <Section icon="trending-up" topic="visits" title="Progress">
+        <Section title="Progress">
           {summary.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">No measurements logged yet.</Text>
+            <Text className="p-4 text-base text-muted">No measurements logged yet.</Text>
           ) : (
             <View className="gap-3 p-4">
               {summary.map((m) => (
-                <Text key={m.key} className="text-base text-zinc-800">
+                <Text key={m.key} className="text-base text-ink">
                   {m.label}: <Text className="font-semibold">{formatValue(m.key, m.latest)}</Text>
-                  {m.change !== null ? <Text className="text-zinc-500">{`  (${changeText(m.key, m.change)} since ${date(m.since)})`}</Text> : null}
+                  {m.change !== null ? <Text className="text-muted">{`  (${changeText(m.key, m.change)} since ${date(m.since)})`}</Text> : null}
                 </Text>
               ))}
               {weight.length > 1 ? <ProgressChart points={weight} unit="kg" label="Weight" /> : null}
@@ -131,21 +124,21 @@ export default function ClientDetail() {
         </Section>
 
         {c.photos?.length ? (
-          <Section icon="images" topic="shop" title="Photos">
+          <Section title="Photos">
             <View className="flex-row flex-wrap gap-2 p-3">
               {c.photos.map((p) => (
-                <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`Progress photo from ${date(p.takenOn)}`} onPress={() => setPhoto(p)} className="w-[31%] overflow-hidden rounded-xl bg-zinc-100">
+                <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`Progress photo from ${date(p.takenOn)}`} onPress={() => setPhoto(p)} className="w-[31%] overflow-hidden rounded-xl bg-subtle">
                   <Image source={{ uri: absoluteUrl(p.url)! }} style={{ width: "100%", aspectRatio: 3 / 4 }} contentFit="cover" cachePolicy="memory" accessibilityIgnoresInvertColors />
-                  <Text className="px-1.5 py-1 text-xs text-zinc-600">{date(p.takenOn)}</Text>
+                  <Text className="px-1.5 py-1 text-xs text-muted">{date(p.takenOn)}</Text>
                 </Pressable>
               ))}
             </View>
           </Section>
         ) : null}
 
-        <Section icon="clipboard" topic="members" title="Workout plans">
+        <Section title="Workout plans">
           {c.plans.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">No plans yet.</Text>
+            <Text className="p-4 text-base text-muted">No plans yet.</Text>
           ) : (
             c.plans.map((p) => (
               <ListRow
@@ -159,17 +152,17 @@ export default function ClientDetail() {
           )}
         </Section>
 
-        <Section icon="checkmark-done" topic="money" title="Workouts done">
+        <Section title="Workouts done">
           {c.completions.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">None logged yet.</Text>
+            <Text className="p-4 text-base text-muted">None logged yet.</Text>
           ) : (
-            c.completions.map((x) => <ListRow key={x.id} icon="checkmark-done-outline" topic="money" title={`${x.plan} · ${x.day}`} subtitle={`${dateTime(x.completedAt, tz)}${x.note ? ` — “${x.note}”` : ""}`} />)
+            c.completions.map((x) => <ListRow key={x.id} icon="checkmark-done-outline" title={`${x.plan} · ${x.day}`} subtitle={`${dateTime(x.completedAt, tz)}${x.note ? ` — “${x.note}”` : ""}`} />)
           )}
         </Section>
 
-        <Section icon="person" topic="followUps" title="PT sessions">
+        <Section title="PT sessions">
           {c.sessions.length === 0 ? (
-            <Text className="p-4 text-base text-zinc-500">No sessions in the last 30 days.</Text>
+            <Text className="p-4 text-base text-muted">No sessions in the last 30 days.</Text>
           ) : (
             [...upcoming, ...past].map((x) => (
               <ListRow
@@ -182,13 +175,13 @@ export default function ClientDetail() {
           )}
         </Section>
 
-        <Section icon="lock-closed" topic="expiring" title="Private notes">
+        <Section title="Private notes">
           <View className="gap-3 p-4">
-            <Text className="text-sm text-zinc-500">Only you and the gym&apos;s managers can read these — never the client.</Text>
+            <Text className="text-sm text-muted">Only you and the gym&apos;s managers can read these — never the client.</Text>
             {c.notes.map((n) => (
-              <View key={n.id} className="gap-0.5 rounded-xl bg-amber-50 p-3">
-                <Text className="text-base text-zinc-900">{n.body}</Text>
-                <Text className="text-xs text-zinc-500">
+              <View key={n.id} className="gap-0.5 rounded-xl bg-subtle p-3">
+                <Text className="text-base text-ink">{n.body}</Text>
+                <Text className="text-xs text-muted">
                   {n.mine ? "You" : n.author} · {dateTime(n.createdAt, tz)}
                 </Text>
               </View>
@@ -205,9 +198,9 @@ export default function ClientDetail() {
 
         <Modal visible={!!photo} animationType="fade" onRequestClose={() => setPhoto(null)}>
           {photo ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhoto(null)} className="flex-1 bg-black p-4">
+            <Pressable accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhoto(null)} style={{ backgroundColor: "black" }} className="flex-1 p-4">
               <Image source={{ uri: absoluteUrl(photo.url)! }} style={{ flex: 1 }} contentFit="contain" cachePolicy="memory" accessibilityIgnoresInvertColors />
-              <Text className="py-3 text-center text-base text-white">{date(photo.takenOn)} · tap to close</Text>
+              <Text style={{ color: "white" }} className="py-3 text-center text-base">{date(photo.takenOn)} · tap to close</Text>
             </Pressable>
           ) : null}
         </Modal>

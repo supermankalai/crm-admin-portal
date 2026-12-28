@@ -41,14 +41,14 @@ export default function PasswordScreen() {
   );
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail>
         <BandText faint className="text-[15px]">
           After changing it you will be signed out on every device, including this one.
         </BandText>
       </BandTail>
       <View className="gap-4 p-4">
-        <FormCard icon="key" topic="members" title="Password">
+        <FormCard title="Password">
           {field("currentPassword", "Current password")}
           {field("newPassword", "New password", "At least 10 characters with upper and lower case letters and a number.")}
           {field("confirmPassword", "Confirm new password")}

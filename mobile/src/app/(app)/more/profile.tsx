@@ -20,7 +20,7 @@ export default function ProfileScreen() {
   const q = useMemberProfile();
   if (q.isPending) {
     return (
-      <View className="flex-1 gap-3 bg-zinc-100 p-4">
+      <View className="flex-1 gap-3 bg-subtle p-4">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-64 w-full" />
       </View>
@@ -70,12 +70,10 @@ function ProfileForm({ profile }: { profile: MemberProfile }) {
   );
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail>
         <View className="flex-row items-center gap-3">
-          <View className="rounded-full bg-white p-0.5">
-            <InitialsAvatar name={profile.name} size={56} />
-          </View>
+          <InitialsAvatar name={profile.name} size={56} />
           <View className="flex-1">
             <BandText header className="text-xl font-bold">
               {profile.name}
@@ -87,45 +85,41 @@ function ProfileForm({ profile }: { profile: MemberProfile }) {
         </View>
       </BandTail>
       <View className="gap-4 p-4">
-        <FormCard icon="call" topic="checkins" title="Contact details">
+        <FormCard title="Contact details">
           {field("phone", "Mobile number", { keyboardType: "phone-pad", autoComplete: "tel", hint: "With country code, e.g. +91 98765 43210" })}
           {field("email", "Email", { keyboardType: "email-address", autoCapitalize: "none", autoComplete: "email", hint: "Where the gym sends receipts. Your sign-in stays the same." })}
           {field("address", "Address", { autoComplete: "street-address", multiline: true })}
         </FormCard>
-        <FormCard icon="medkit" topic="dues" title="Emergency contact">
+        <FormCard title="Emergency contact">
           {field("emergencyContact.name", "Name", { autoCapitalize: "words" })}
           {field("emergencyContact.phone", "Phone", { keyboardType: "phone-pad" })}
           {field("emergencyContact.relation", "Relation", { placeholder: "e.g. Spouse" })}
         </FormCard>
         <FormError message={error} />
         {saved ? (
-          <View accessibilityRole="alert" className="rounded-2xl bg-emerald-100 p-4">
-            <Text className="text-base font-medium text-emerald-900">Saved.</Text>
+          <View accessibilityRole="alert" className="rounded-2xl bg-good-soft p-4">
+            <Text className="text-base font-medium text-ink">Saved.</Text>
           </View>
         ) : null}
         {!online ? <FormError message="You're offline. Saving needs a connection." /> : null}
         {writable ? <Button label="Save changes" onPress={submit} loading={save.isPending} disabled={!online} /> : null}
 
         <View className="pt-2">
-          <SectionHeading icon="person-circle" title="Your account" />
+          <SectionHeading title="Your account" />
         </View>
         {request?.status === "REQUESTED" ? (
-          <View className="overflow-hidden rounded-2xl">
-            <Banner tone="info" icon="time-outline">
-              You asked for your account to be deleted on {dateTime(request.requestedAt, gym?.timezone ?? "UTC")}. The gym will handle it soon.
-            </Banner>
-          </View>
+          <Banner tone="info" icon="time-outline" inline>
+            You asked for your account to be deleted on {dateTime(request.requestedAt, gym?.timezone ?? "UTC")}. The gym will handle it soon.
+          </Banner>
         ) : (
           <>
             {request?.status === "REJECTED" ? (
-              <View className="overflow-hidden rounded-2xl">
-                <Banner tone="warning" icon="alert-circle-outline">
-                  The gym couldn&apos;t delete your account yet{request.note ? `: ${request.note}` : "."}
-                </Banner>
-              </View>
+              <Banner tone="warning" icon="alert-circle-outline" inline>
+                The gym couldn&apos;t delete your account yet{request.note ? `: ${request.note}` : "."}
+              </Banner>
             ) : null}
             <Card className="p-0">
-              <ListRow icon="trash-outline" topic="dues" title="Delete my account" subtitle="Ask the gym to delete your app account and personal data" destructive onPress={() => router.push("/more/delete-account")} />
+              <ListRow icon="trash-outline" title="Delete my account" subtitle="Ask the gym to delete your app account and personal data" destructive onPress={() => router.push("/more/delete-account")} />
             </Card>
           </>
         )}

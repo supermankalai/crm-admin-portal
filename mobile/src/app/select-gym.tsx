@@ -4,18 +4,14 @@ import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { OVERLAP, Rings } from "@/components/band-header";
 import { GymLogo, ROLE_LABEL } from "@/components/gym-header";
-import { Button, EmptyState, FormError, LIFT } from "@/components/ui";
-import { useBrand } from "@/hooks/use-brand";
+import { Button, EmptyState, FormError, useCardStyle } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
+import { FALLBACK_BRAND } from "@/lib/colors";
 import { errorMessage } from "@/lib/errors";
-import { withAlpha } from "@/lib/palette";
+import { useTheme } from "@/lib/theme";
 import { api, selectGym, signOut, updateGyms, type GymSummary } from "@/lib/session";
-
-/** A gym's own colour for its card, or grey when it isn't a plain hex colour. */
-const gymColour = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? hex : "#52525B");
 
 /** Pick which gym to use — a person can be staff in one gym and a member in another. */
 export default function SelectGymScreen() {
@@ -24,7 +20,8 @@ export default function SelectGymScreen() {
   const { user, gyms, gymNotice } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(gymNotice);
-  const { brand, onBrand } = useBrand();
+  const card = useCardStyle();
+  const t = useTheme();
 
   // Refresh the list (roles, plans and logos may have changed); the cached list shows meanwhile.
   useQuery({
@@ -51,17 +48,17 @@ export default function SelectGymScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
-      <View style={{ backgroundColor: brand, paddingTop: insets.top + 28, paddingBottom: 24 + OVERLAP, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }} className="gap-1 overflow-hidden px-5">
-        <Rings color={onBrand} />
-        <Text accessibilityRole="header" style={{ color: onBrand }} className="text-[26px] font-bold">
+    <ScrollView className="flex-1 bg-page" contentContainerStyle={{ paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }}>
+      <View className="gap-1 px-5 pb-5">
+        <View className="mb-2">
+          <GymLogo name="GymPilot" logoUrl={null} brandColor={FALLBACK_BRAND} size={56} />
+        </View>
+        <Text accessibilityRole="header" className="text-[28px] font-extrabold leading-[34px] tracking-[-0.56px] text-ink">
           {user ? `Hi ${user.name.split(" ")[0]}` : "Choose a gym"}
         </Text>
-        <Text style={{ color: withAlpha(onBrand, 0.85) }} className="text-base">
-          Choose the gym you want to use.
-        </Text>
+        <Text className="text-base text-muted">Choose the gym you want to use.</Text>
       </View>
-      <View className="gap-3 px-4" style={{ marginTop: -OVERLAP }}>
+      <View className="gap-3 px-4">
         <FormError message={error} />
         {gyms.length === 0 ? (
           <EmptyState icon="business-outline" title="No gyms yet" description="Your account isn't connected to any gym. Ask your gym for an invite." />
@@ -76,19 +73,18 @@ export default function SelectGymScreen() {
                 accessibilityState={{ disabled, busy: busy === g.slug }}
                 disabled={disabled || !!busy}
                 onPress={() => choose(g)}
-                style={LIFT}
-                className={`flex-row items-center gap-3 overflow-hidden rounded-[20px] bg-white p-4 ${disabled ? "opacity-60" : "active:opacity-80"}`}
+                style={card}
+                className={`flex-row items-center gap-3 rounded-[22px] bg-card p-4 ${disabled ? "opacity-60" : "active:opacity-80"}`}
               >
-                <View style={{ backgroundColor: gymColour(g.brandColor) }} className="absolute bottom-0 left-0 top-0 w-1.5" />
                 <GymLogo name={g.name} logoUrl={g.logoUrl} brandColor={g.brandColor} size={48} />
                 <View className="flex-1 gap-1">
-                  <Text className="text-lg font-bold text-zinc-900">{g.name}</Text>
-                  <View style={{ backgroundColor: withAlpha(gymColour(g.brandColor), 0.14) }} className="self-start rounded-full px-2.5 py-0.5">
-                    <Text className="text-xs font-semibold text-zinc-800">{ROLE_LABEL[g.role]}</Text>
+                  <Text className="text-lg font-bold text-ink">{g.name}</Text>
+                  <View className="self-start rounded-full bg-subtle px-2.5 py-0.5">
+                    <Text className="text-xs font-semibold text-ink">{ROLE_LABEL[g.role]}</Text>
                   </View>
-                  {!g.appAccess.allowed ? <Text className="mt-1 text-sm text-amber-700">This gym&apos;s plan doesn&apos;t include the app yet.</Text> : null}
+                  {!g.appAccess.allowed ? <Text className="mt-1 text-sm text-warn">This gym&apos;s plan doesn&apos;t include the app yet.</Text> : null}
                 </View>
-                <Ionicons name={busy === g.slug ? "hourglass-outline" : "chevron-forward"} size={20} color="#a1a1aa" />
+                <Ionicons name={busy === g.slug ? "hourglass-outline" : "chevron-forward"} size={20} color={t.muted} />
               </Pressable>
             );
           })
