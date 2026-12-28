@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useBrand } from "@/hooks/use-brand";
 import { authenticate, biometricSupport } from "@/lib/biometrics";
+import { withAlpha } from "@/lib/palette";
 import { signOut, unlocked } from "@/lib/session";
 import { Button } from "./ui";
 
@@ -10,6 +12,7 @@ export function LockScreen() {
   const [label, setLabel] = useState("Biometrics");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { brand, brandText } = useBrand();
 
   const tryUnlock = useCallback(async () => {
     setBusy(true);
@@ -37,12 +40,14 @@ export function LockScreen() {
   }, []);
 
   return (
-    <View accessibilityViewIsModal className="flex-1 items-center justify-center gap-6 bg-white px-8 dark:bg-zinc-950">
-      <Ionicons name="lock-closed" size={48} color="#71717a" />
-      <Text accessibilityRole="header" className="text-center text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+    <View accessibilityViewIsModal className="flex-1 items-center justify-center gap-6 bg-zinc-100 px-8">
+      <View style={{ backgroundColor: withAlpha(brand, 0.14) }} className="h-24 w-24 items-center justify-center rounded-[32px]">
+        <Ionicons name="lock-closed" size={44} color={brandText} />
+      </View>
+      <Text accessibilityRole="header" className="text-center text-2xl font-bold text-zinc-900">
         GymPilot is locked
       </Text>
-      <Text className="text-center text-base text-zinc-600 dark:text-zinc-400">{failed ? `${label} didn't work. Try again, or sign out and sign in with your password.` : `Use ${label} to continue.`}</Text>
+      <Text className="text-center text-base text-zinc-600">{failed ? `${label} didn't work. Try again, or sign out and sign in with your password.` : `Use ${label} to continue.`}</Text>
       <View className="w-full gap-3">
         <Button label={`Unlock with ${label}`} icon="finger-print" onPress={tryUnlock} loading={busy} />
         <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />

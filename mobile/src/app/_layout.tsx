@@ -47,11 +47,11 @@ export default function RootLayout() {
 
   if (!apiConfig.ok) {
     return (
-      <View className="flex-1 items-center justify-center bg-white p-8 dark:bg-zinc-950">
-        <Text accessibilityRole="header" className="mb-2 text-xl font-bold text-zinc-900 dark:text-zinc-50">
+      <View className="flex-1 items-center justify-center bg-white p-8">
+        <Text accessibilityRole="header" className="mb-2 text-xl font-bold text-zinc-900">
           App not configured
         </Text>
-        <Text className="text-center text-base text-zinc-600 dark:text-zinc-400">{apiConfig.error}</Text>
+        <Text className="text-center text-base text-zinc-600">{apiConfig.error}</Text>
       </View>
     );
   }
@@ -71,7 +71,7 @@ export default function RootLayout() {
           {/* Inside a gym the top of every screen is the gym colour. */}
           <StatusBar style={s.gym && !s.locked ? statusBarStyle(onBrand) : "dark"} />
           {s.phase === "booting" ? (
-            <View className="flex-1 bg-white dark:bg-zinc-950" />
+            <View className="flex-1 bg-white" />
           ) : s.locked ? (
             // Nothing behind the lock is mounted: no screens, modals, queries or token refresh.
             <LockScreen />
@@ -91,7 +91,7 @@ export default function RootLayout() {
               <Stack.Screen name="app/invite/[token]" />
             </Stack>
           )}
-          {covered && !s.locked ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 bg-white dark:bg-zinc-950" /> : null}
+          {covered && !s.locked ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 bg-white" /> : null}
         </ThemeProvider>
       </PersistQueryClientProvider>
     </SafeAreaProvider>

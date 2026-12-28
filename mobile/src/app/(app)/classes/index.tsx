@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { BandPill, BandText } from "@/components/band-header";
+import { IconSquare, SectionHeading } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { Card, EmptyState, FormError, Skeleton } from "@/components/ui";
@@ -11,6 +13,7 @@ import { useMemberClasses } from "@/lib/member-queries";
 import { classBadge, spotsText, type MemberClass } from "@/lib/classes";
 import { bookingText } from "@/lib/staff";
 import { useStaffClasses, type StaffClass } from "@/lib/staff-queries";
+import { withAlpha } from "@/lib/palette";
 
 function groupByDay<T extends { startsAt: string }>(items: T[], tz: string) {
   const groups = new Map<string, T[]>();
@@ -30,12 +33,17 @@ function MemberClasses() {
   const days = useMemo(() => groupByDay<MemberClass>(q.data?.classes ?? [], tz), [q.data, tz]);
 
   return (
-    <Screen title="Classes" onRefresh={() => q.refetch()}>
-      {q.data ? (
-        <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Book up to {q.data.rules.bookingDaysAhead} days ahead · cancel until {q.data.rules.cancelHoursBefore}h before
-        </Text>
-      ) : null}
+    <Screen
+      title="Classes"
+      onRefresh={() => q.refetch()}
+      hero={
+        q.data ? (
+          <BandText faint className="text-sm">
+            Book up to {q.data.rules.bookingDaysAhead} days ahead · cancel until {q.data.rules.cancelHoursBefore}h before
+          </BandText>
+        ) : undefined
+      }
+    >
       {q.isPending ? (
         [0, 1, 2].map((i) => (
           <Card key={i} className="gap-2">
@@ -50,9 +58,7 @@ function MemberClasses() {
       ) : (
         days.map(([day, classes]) => (
           <View key={day} className="gap-2">
-            <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {dayLabel(classes[0].startsAt, tz)}
-            </Text>
+            <SectionHeading icon="calendar" topic="checkins" title={dayLabel(classes[0].startsAt, tz)} />
             {classes.map((c) => {
               const badge = classBadge(c);
               return (
@@ -61,21 +67,21 @@ function MemberClasses() {
                   accessibilityRole="button"
                   accessibilityLabel={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${badge?.label ?? spotsText(c)}`}
                   onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.id } })}
-                  className="flex-row items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4 active:opacity-80 dark:border-zinc-800 dark:bg-zinc-900"
+                  style={{ backgroundColor: withAlpha(c.classColor, 0.14) }}
+                  className="flex-row items-center gap-3 rounded-2xl p-3.5 active:opacity-80"
                 >
-                  <View className="w-16">
-                    <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{time(c.startsAt, tz)}</Text>
-                    <Text className="text-xs text-zinc-500 dark:text-zinc-400">{Math.round((new Date(c.endsAt).getTime() - new Date(c.startsAt).getTime()) / 60000)} min</Text>
-                  </View>
-                  <View style={{ backgroundColor: c.classColor }} className="h-10 w-1 rounded-full" />
+                  <IconSquare icon="people" background={c.classColor} size={40} />
                   <View className="flex-1 gap-0.5">
-                    <Text className={`text-base font-semibold text-zinc-900 dark:text-zinc-50 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">
+                    <Text className={`text-base font-bold text-zinc-900 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
+                    <Text className="text-sm text-zinc-700">
                       {c.trainer} · {c.room}
                     </Text>
-                    {!badge ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">{spotsText(c)}</Text> : null}
+                    {!badge ? <Text className="text-sm text-zinc-700">{spotsText(c)}</Text> : <StatusChip label={badge.label} tone={badge.tone} />}
                   </View>
-                  {badge ? <StatusChip label={badge.label} tone={badge.tone} /> : null}
+                  <View className="items-end">
+                    <Text className="text-base font-bold text-zinc-900">{time(c.startsAt, tz)}</Text>
+                    <Text className="text-xs text-zinc-600">{Math.round((new Date(c.endsAt).getTime() - new Date(c.startsAt).getTime()) / 60000)} min</Text>
+                  </View>
                 </Pressable>
               );
             })}
@@ -95,8 +101,7 @@ function StaffClasses() {
   const days = useMemo(() => groupByDay<StaffClass>(q.data?.classes ?? [], tz), [q.data, tz]);
 
   return (
-    <Screen title="Classes" onRefresh={() => q.refetch()}>
-      {gym?.role === "TRAINER" ? <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">Your classes for the next 7 days</Text> : <Text className="px-1 text-sm text-zinc-500 dark:text-zinc-400">Next 7 days</Text>}
+    <Screen title="Classes" onRefresh={() => q.refetch()} hero={<BandPill>{gym?.role === "TRAINER" ? "Your classes for the next 7 days" : "Next 7 days"}</BandPill>}>
       {q.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)
       ) : q.error && !q.data ? (
@@ -106,9 +111,7 @@ function StaffClasses() {
       ) : (
         days.map(([day, classes]) => (
           <View key={day} className="gap-2">
-            <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {dayLabel(classes[0].startsAt, tz)}
-            </Text>
+            <SectionHeading icon="calendar" topic="checkins" title={dayLabel(classes[0].startsAt, tz)} />
             {classes.map((c) => {
               const full = c.booked >= c.capacity;
               return (
@@ -117,18 +120,19 @@ function StaffClasses() {
                   accessibilityRole="button"
                   accessibilityLabel={`${c.className}, ${time(c.startsAt, tz)}, with ${c.trainer}. ${bookingText(c)}${c.status === "CANCELLED" ? ", cancelled" : full ? ", full" : ""}`}
                   onPress={() => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: c.id } })}
-                  className="flex-row items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4 active:opacity-80 dark:border-zinc-800 dark:bg-zinc-900"
+                  style={{ backgroundColor: withAlpha(c.classColor, 0.14) }}
+                  className="flex-row items-center gap-3 rounded-2xl p-3.5 active:opacity-80"
                 >
-                  <Text className="w-16 text-base font-semibold text-zinc-900 dark:text-zinc-50">{time(c.startsAt, tz)}</Text>
-                  <View style={{ backgroundColor: c.classColor }} className="h-10 w-1 rounded-full" />
+                  <IconSquare icon="people" background={c.classColor} size={40} />
                   <View className="flex-1 gap-0.5">
-                    <Text className={`text-base font-semibold text-zinc-900 dark:text-zinc-50 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">
+                    <Text className={`text-base font-bold text-zinc-900 ${c.status === "CANCELLED" ? "line-through" : ""}`}>{c.className}</Text>
+                    <Text className="text-sm text-zinc-700">
                       {c.trainer} · {c.room}
                     </Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">{bookingText(c)}</Text>
+                    <Text className="text-sm text-zinc-700">{bookingText(c)}</Text>
+                    {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : full ? <StatusChip label="Full" tone="amber" /> : null}
                   </View>
-                  {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : full ? <StatusChip label="Full" tone="amber" /> : null}
+                  <Text className="text-base font-bold text-zinc-900">{time(c.startsAt, tz)}</Text>
                 </Pressable>
               );
             })}

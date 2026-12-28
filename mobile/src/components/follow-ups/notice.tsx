@@ -18,9 +18,9 @@ export function Notice({ text }: { text: string }) {
   if (!shown) return null;
   return (
     <View pointerEvents="none" className="absolute inset-x-4 bottom-4">
-      <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2 rounded-2xl bg-zinc-900 px-4 py-3 dark:bg-zinc-100">
+      <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2 rounded-2xl bg-zinc-900 px-4 py-3">
         <Ionicons name="checkmark-circle" size={20} color="#4ade80" />
-        <Text className="flex-1 text-base text-white dark:text-zinc-900">{text}</Text>
+        <Text className="flex-1 text-base text-white">{text}</Text>
       </View>
     </View>
   );

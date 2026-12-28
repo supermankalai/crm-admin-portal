@@ -12,7 +12,7 @@ import { GymLogo, ROLE_LABEL } from "./gym-header";
 export const OVERLAP = 30;
 
 /** Two faint rings in the band's corner. Decoration only. */
-function Rings({ color }: { color: string }) {
+export function Rings({ color }: { color: string }) {
   const ring = withAlpha(color, 0.08);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0">

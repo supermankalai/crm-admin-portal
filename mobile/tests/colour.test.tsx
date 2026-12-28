@@ -114,4 +114,11 @@ describe("shared pieces", () => {
     const light = await renderHook(() => useStackHeader());
     expect(light.result.current.headerTintColor).toBe("#111111");
   });
+
+  it("before a gym is chosen (sign-in screens) headers use GymPilot orange", async () => {
+    await act(async () => __setSessionForTests({ phase: "signedOut", gym: null, gyms: [] }));
+    const { result } = await renderHook(() => useStackHeader());
+    expect(result.current.headerStyle).toEqual({ backgroundColor: "#ea580c" });
+    expect(result.current.headerTintColor).toBe("#111111");
+  });
 });

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { BandTail, BandText, OVERLAP } from "@/components/band-header";
+import { IconSquare, SectionHeading } from "@/components/blocks";
 import { JoinLiveButton } from "@/components/live-join";
 import { StatusChip } from "@/components/status-chip";
 import { Banner, Button, Card, EmptyState, FormError, ListRow } from "@/components/ui";
@@ -14,6 +17,31 @@ import { bookingText } from "@/lib/staff";
 import { useStaffClass } from "@/lib/staff-queries";
 import { useMarkAttendance } from "@/lib/fitness-queries";
 import { tabsFor } from "@/nav/tabs";
+
+/** The class's name and time on the band, over a stack screen. */
+function ClassBand({ name, when }: { name: string; when: string }) {
+  return (
+    <BandTail overlap>
+      <View className="gap-1">
+        <BandText className="text-2xl font-bold">
+          <Text accessibilityRole="header">{name}</Text>
+        </BandText>
+        <BandText faint className="text-[15px]">
+          {when}
+        </BandText>
+      </View>
+    </BandTail>
+  );
+}
+
+function Fact({ icon, children }: { icon: keyof typeof Ionicons.glyphMap; children: React.ReactNode }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Ionicons name={icon} size={16} color="#71717a" />
+      <Text className="flex-1 text-base text-zinc-700">{children}</Text>
+    </View>
+  );
+}
 
 const BOOKING_STATUS: Record<string, { label: string; tone: "green" | "amber" | "red" | "zinc" | "sky" }> = {
   BOOKED: { label: "Booked", tone: "sky" },
@@ -54,6 +82,8 @@ function StaffClassDetail() {
     return (
       <View key={b.bookingId}>
         <ListRow
+          icon="person"
+          topic="members"
           title={b.name}
           subtitle={`#${b.memberNumber}`}
           right={chip}
@@ -62,10 +92,10 @@ function StaffClassDetail() {
         {markable && confirmed ? (
           <View className="flex-row gap-2 px-4 pb-3">
             <View className="flex-1">
-              <Button label="Attended" variant={b.status === "ATTENDED" ? "primary" : "secondary"} icon="checkmark-outline" onPress={() => attendance.mutate({ bookingId: b.bookingId, attended: true })} disabled={attendance.isPending} accessibilityHint={`Marks ${b.name} as attended`} />
+              <Button label="Attended" variant={b.status === "ATTENDED" ? "primary" : "soft"} icon="checkmark-outline" onPress={() => attendance.mutate({ bookingId: b.bookingId, attended: true })} disabled={attendance.isPending} accessibilityHint={`Marks ${b.name} as attended`} />
             </View>
             <View className="flex-1">
-              <Button label="No-show" variant={b.status === "NO_SHOW" ? "danger" : "secondary"} icon="close-outline" onPress={() => attendance.mutate({ bookingId: b.bookingId, attended: false })} disabled={attendance.isPending} accessibilityHint={`Marks ${b.name} as a no-show`} />
+              <Button label="No-show" variant={b.status === "NO_SHOW" ? "danger" : "soft"} icon="close-outline" onPress={() => attendance.mutate({ bookingId: b.bookingId, attended: false })} disabled={attendance.isPending} accessibilityHint={`Marks ${b.name} as a no-show`} />
             </View>
           </View>
         ) : null}
@@ -74,36 +104,31 @@ function StaffClassDetail() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4 pb-10">
-      <Card className="gap-2">
-        <Text accessibilityRole="header" className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          {c.className}
-        </Text>
-        <Text className="text-base text-zinc-600 dark:text-zinc-400">
-          {dayLabel(c.startsAt, tz)} · {time(c.startsAt, tz)}–{time(c.endsAt, tz)}
-        </Text>
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">
-          {c.trainer} · {c.room === "Online" ? "Online" : `${c.room}, ${c.location}`}
-        </Text>
-        <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{bookingText(c)}</Text>
-        {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : null}
-        {c.canMarkAttendance ? <Text className="text-sm text-zinc-500 dark:text-zinc-400">Mark who came — open from 30 minutes before the class until a day after.</Text> : null}
-      </Card>
-      <FormError message={attendance.error ? errorMessage(attendance.error) : null} />
-      <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Booked ({booked.length})
-      </Text>
-      <View className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        {booked.length ? booked.map((b, i) => row(b, `booking-status-${i}`)) : <Text className="p-4 text-base text-zinc-500 dark:text-zinc-400">No bookings yet.</Text>}
+    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+      <ClassBand name={c.className} when={`${dayLabel(c.startsAt, tz)} · ${time(c.startsAt, tz)}–${time(c.endsAt, tz)}`} />
+      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
+        <Card lifted className="gap-2.5">
+          <View className="flex-row items-center gap-3">
+            <IconSquare icon="people" background={c.classColor} size={40} />
+            <Text className="flex-1 text-base font-bold text-zinc-900">{bookingText(c)}</Text>
+            {c.status === "CANCELLED" ? <StatusChip label="Cancelled" tone="zinc" /> : null}
+          </View>
+          <Fact icon="person-outline">{c.trainer}</Fact>
+          <Fact icon="location-outline">{c.room === "Online" ? "Online" : `${c.room}, ${c.location}`}</Fact>
+          {c.canMarkAttendance ? <Text className="text-sm text-zinc-500">Mark who came — open from 30 minutes before the class until a day after.</Text> : null}
+        </Card>
+        <FormError message={attendance.error ? errorMessage(attendance.error) : null} />
+        <SectionHeading icon="checkmark-circle" topic="checkins" title={`Booked (${booked.length})`} />
+        <View className="overflow-hidden rounded-2xl bg-white">
+          {booked.length ? booked.map((b, i) => row(b, `booking-status-${i}`)) : <Text className="p-4 text-base text-zinc-500">No bookings yet.</Text>}
+        </View>
+        {waiting.length ? (
+          <>
+            <SectionHeading icon="time" topic="expiring" title={`Waitlist (${waiting.length})`} />
+            <View className="overflow-hidden rounded-2xl bg-white">{waiting.map((b, i) => row(b, `waitlist-status-${i}`))}</View>
+          </>
+        ) : null}
       </View>
-      {waiting.length ? (
-        <>
-          <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-            Waitlist ({waiting.length})
-          </Text>
-          <View className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">{waiting.map((b, i) => row(b, `waitlist-status-${i}`))}</View>
-        </>
-      ) : null}
     </ScrollView>
   );
 }
@@ -150,53 +175,49 @@ function MemberClassDetail() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerClassName="gap-4 p-4">
-      <Card className="gap-2">
-        <View className="flex-row items-start justify-between gap-2">
-          <View className="flex-1">
-            <Text accessibilityRole="header" className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-              {c.className}
+    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
+      <ClassBand name={c.className} when={`${dayLabel(c.startsAt, tz)} · ${time(c.startsAt, tz)}–${time(c.endsAt, tz)}`} />
+      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
+        <Card lifted className="gap-2.5">
+          <View className="flex-row items-center gap-3">
+            <IconSquare icon="people" background={c.classColor} size={40} />
+            <Text className="flex-1 text-base font-bold text-zinc-900">
+              {spotsText(c)}
+              {c.waitlisted ? ` · ${c.waitlisted} on the waitlist` : ""}
             </Text>
-            <Text className="text-base text-zinc-600 dark:text-zinc-400">
-              {dayLabel(c.startsAt, tz)} · {time(c.startsAt, tz)}–{time(c.endsAt, tz)}
-            </Text>
+            {badge ? <StatusChip label={badge.label} tone={badge.tone} /> : null}
           </View>
-          {badge ? <StatusChip label={badge.label} tone={badge.tone} /> : null}
-        </View>
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">With {c.trainer}</Text>
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">
-          {c.deliveryMode === "ONLINE" ? "Online (live video in the app)" : c.deliveryMode === "HYBRID" ? `${c.room}, ${c.location} · or join online` : `${c.room}, ${c.location}`}
-        </Text>
-        <Text className="text-base text-zinc-700 dark:text-zinc-300">
-          {spotsText(c)}
-          {c.waitlisted ? ` · ${c.waitlisted} on the waitlist` : ""}
-        </Text>
-        {c.description ? <Text className="mt-1 text-base text-zinc-600 dark:text-zinc-400">{c.description}</Text> : null}
-      </Card>
+          <Fact icon="person-outline">With {c.trainer}</Fact>
+          <Fact icon={c.deliveryMode === "ONLINE" ? "videocam-outline" : "location-outline"}>
+            {c.deliveryMode === "ONLINE" ? "Online (live video in the app)" : c.deliveryMode === "HYBRID" ? `${c.room}, ${c.location} · or join online` : `${c.room}, ${c.location}`}
+          </Fact>
+          {c.description ? <Text className="mt-1 text-base text-zinc-600">{c.description}</Text> : null}
+        </Card>
 
-      {c.status === "CANCELLED" ? (
-        <View className="overflow-hidden rounded-2xl">
-          <Banner tone="info" icon="close-circle-outline">
-            This class was cancelled by the gym.
-          </Banner>
-        </View>
-      ) : null}
-      {result ? (
-        <View accessibilityRole="alert" className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-950">
-          <Text className="text-base text-emerald-900 dark:text-emerald-200">{result}</Text>
-        </View>
-      ) : null}
-      <FormError message={error ? errorMessage(error) : null} />
-      {!online ? <FormError message="You're offline. Booking and cancelling need a connection." /> : null}
+        {c.status === "CANCELLED" ? (
+          <View className="overflow-hidden rounded-2xl">
+            <Banner tone="info" icon="close-circle-outline">
+              This class was cancelled by the gym.
+            </Banner>
+          </View>
+        ) : null}
+        {result ? (
+          <View accessibilityRole="alert" className="rounded-2xl bg-emerald-100 p-4">
+            <Text className="text-base font-medium text-emerald-900">{result}</Text>
+          </View>
+        ) : null}
+        <FormError message={error ? errorMessage(error) : null} />
+        {!online ? <FormError message="You're offline. Booking and cancelling need a connection." /> : null}
 
-      {c.status === "SCHEDULED" && (c.my?.status === "BOOKED" || c.my?.status === "ATTENDED") ? (
-        <JoinLiveButton link={{ kind: "class", sessionId: c.id }} mode={c.deliveryMode} startsAt={c.startsAt} endsAt={c.endsAt} timeZone={tz} label="Join the online class" />
-      ) : null}
-      {c.canBook ? <Button label={full ? "Join the waitlist" : "Book this class"} icon={full ? "time-outline" : "checkmark-circle-outline"} onPress={doBook} loading={book.isPending} disabled={!online || busy} /> : null}
-      {c.my && c.canCancel ? <Button label={c.my.status === "WAITLISTED" ? "Leave the waitlist" : "Cancel booking"} variant="danger" onPress={doCancel} loading={cancel.isPending} disabled={!online || busy} /> : null}
-      {c.my?.status === "BOOKED" && !c.canCancel && new Date(c.startsAt).getTime() > openedAt ? (
-        <Text className="text-center text-sm text-zinc-500 dark:text-zinc-400">Cancellation closed at {dateTime(c.cancelDeadline, tz)}. Please contact the gym if you can&apos;t make it.</Text>
-      ) : null}
+        {c.status === "SCHEDULED" && (c.my?.status === "BOOKED" || c.my?.status === "ATTENDED") ? (
+          <JoinLiveButton link={{ kind: "class", sessionId: c.id }} mode={c.deliveryMode} startsAt={c.startsAt} endsAt={c.endsAt} timeZone={tz} label="Join the online class" />
+        ) : null}
+        {c.canBook ? <Button label={full ? "Join the waitlist" : "Book this class"} icon={full ? "time-outline" : "checkmark-circle-outline"} onPress={doBook} loading={book.isPending} disabled={!online || busy} /> : null}
+        {c.my && c.canCancel ? <Button label={c.my.status === "WAITLISTED" ? "Leave the waitlist" : "Cancel booking"} variant="danger" onPress={doCancel} loading={cancel.isPending} disabled={!online || busy} /> : null}
+        {c.my?.status === "BOOKED" && !c.canCancel && new Date(c.startsAt).getTime() > openedAt ? (
+          <Text className="text-center text-sm text-zinc-500">Cancellation closed at {dateTime(c.cancelDeadline, tz)}. Please contact the gym if you can&apos;t make it.</Text>
+        ) : null}
+      </View>
     </ScrollView>
   );
 }

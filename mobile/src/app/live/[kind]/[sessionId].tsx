@@ -3,6 +3,7 @@ import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-nati
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { AudioSession, isTrackReference, LiveKitRoom, registerGlobals, useLocalParticipant, useRoomContext, useTracks, VideoTrack, type TrackReferenceOrPlaceholder } from "@livekit/react-native";
 import { Track, type LocalVideoTrack } from "livekit-client";
 import { Button, FormError } from "@/components/ui";
@@ -41,6 +42,8 @@ export default function LiveCallScreen() {
   if (!link) {
     return (
       <SafeAreaView className="flex-1 items-center justify-center gap-4 bg-zinc-950 p-6">
+        {/* The call screens are dark whatever the gym colour: light status bar icons. */}
+        <StatusBar style="light" />
         <Text className="text-lg text-white">This call link isn&apos;t valid.</Text>
         <Button label="Back" variant="secondary" onPress={leave} />
       </SafeAreaView>
@@ -50,6 +53,7 @@ export default function LiveCallScreen() {
   if (joined) {
     return (
       <SafeAreaView className="flex-1 bg-black" edges={["top", "bottom"]}>
+        <StatusBar style="light" />
         <LiveKitRoom serverUrl={joined.url} token={joined.token} connect audio={mic} video={camera} options={{ adaptiveStream: true, dynacast: true }} onDisconnected={leave}>
           <InCall title={joined.title} onLeave={leave} />
         </LiveKitRoom>
@@ -67,6 +71,7 @@ export default function LiveCallScreen() {
 
   return (
     <SafeAreaView className="flex-1 gap-6 bg-zinc-950 p-6">
+      <StatusBar style="light" />
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={leave} className="h-12 w-12 items-center justify-center self-end">
         <Ionicons name="close" size={28} color="white" />
       </Pressable>
