@@ -1,12 +1,15 @@
 import { useEffect } from "react";
 import { Tabs, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useBrand } from "@/hooks/use-brand";
+import { TabIcon } from "@/components/tab-icon";
+import { Text } from "@/components/text";
 import { useSession } from "@/hooks/use-session";
+import { onColor } from "@/lib/colors";
 import { useUnreadCount } from "@/lib/inbox-queries";
 import { liveHref } from "@/lib/live";
 import { firstTimeHandled, gymOfResponse, liveOfResponse, onAlertTapped, registerForPush, type NotificationResponse } from "@/lib/push";
 import { selectGym, session } from "@/lib/session";
+import { useTheme } from "@/lib/theme";
 import { ALL_TABS, routesFor, TAB_META, tabScreenExtras, tabsFor } from "@/nav/tabs";
 import { openInMore } from "@/nav/more-links";
 
@@ -16,7 +19,7 @@ import { openInMore } from "@/nav/more-links";
  */
 export default function AppTabs() {
   const { gym } = useSession();
-  const { brand } = useBrand();
+  const t = useTheme();
   const router = useRouter();
   const visible = tabsFor(gym?.role, gym);
   const allowed = routesFor(gym?.role, gym);
@@ -43,7 +46,15 @@ export default function AppTabs() {
     return onAlertTapped((r) => void open(r));
   }, [router, slug]);
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: brand, tabBarLabelStyle: { fontSize: 12 } }}>
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: t.ink,
+        tabBarInactiveTintColor: t.muted,
+        tabBarStyle: { backgroundColor: t.tabbar, borderTopColor: t.line },
+        tabBarBadgeStyle: { backgroundColor: t.badge, color: onColor(t.badge), fontSize: 11, fontWeight: "700" },
+      }}
+    >
       {ALL_TABS.map((key) => (
         <Tabs.Protected key={key} guard={allowed.includes(key)}>
           <Tabs.Screen
@@ -55,8 +66,9 @@ export default function AppTabs() {
               href: visible.includes(key) ? undefined : null,
               tabBarAccessibilityLabel: key === "more" && unread ? `${TAB_META[key].title}, ${unread} unread notifications` : TAB_META[key].title,
               tabBarBadge: key === "more" && unread ? (unread > 99 ? "99+" : unread) : undefined,
-              tabBarIcon: ({ color, focused, size }) => (
-                <Ionicons name={(focused ? TAB_META[key].iconActive : TAB_META[key].icon) as keyof typeof Ionicons.glyphMap} size={size} color={color} />
+              tabBarIcon: ({ focused }) => <TabIcon name={(focused ? TAB_META[key].iconActive : TAB_META[key].icon) as keyof typeof Ionicons.glyphMap} focused={focused} />,
+              tabBarLabel: ({ focused, children }) => (
+                <Text style={{ fontSize: 12, marginTop: 2, fontWeight: focused ? "800" : "600", color: focused ? t.ink : t.muted }}>{children}</Text>
               ),
             }}
           />

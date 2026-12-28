@@ -69,11 +69,3 @@ export function navigationThemeFor(name: ThemeName): Theme {
   const base = name === "dark" ? DarkTheme : DefaultTheme;
   return { ...base, dark: name === "dark", colors: { ...base.colors, background: t.page, card: t.card, text: t.ink, border: t.line, primary: t.ink, notification: t.badge } };
 }
-
-/** @deprecated Replaced by applyTheme/loadTheme in the root layout (Task 5). */
-export const navigationTheme = DefaultTheme;
-
-/** @deprecated Replaced by applyTheme/loadTheme in the root layout (Task 5). */
-export function forceLightTheme() {
-  colorScheme.set("light");
-}
