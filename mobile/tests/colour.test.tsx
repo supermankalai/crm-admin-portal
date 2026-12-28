@@ -1,7 +1,7 @@
 import { Text } from "react-native";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import { BandHeader } from "@/components/band-header";
-import { SectionHeading, StatTile } from "@/components/blocks";
+import { SectionHeading, Stat, StatStrip, StatTile } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
 import { useStackHeader } from "@/hooks/use-stack-header";
 import { avatarColors, AVATAR_COLORS, initials, statusBarStyle, withAlpha } from "@/lib/palette";
@@ -60,6 +60,17 @@ describe("shared pieces", () => {
     await render(<StatTile icon="people" topic="members" value="128" label="Active members" sub="+6 this month" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "128 Active members, +6 this month" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("each number in a stat strip reads as one item with its label", async () => {
+    await render(
+      <StatStrip>
+        <Stat value="12" label="visits, 30 days" />
+        <Stat value="2" label="active plans" divider />
+      </StatStrip>,
+    );
+    expect(screen.getByLabelText("12 visits, 30 days")).toBeTruthy();
+    expect(screen.getByLabelText("2 active plans")).toBeTruthy();
   });
 
   it("a stat tile without an action is not a button", async () => {

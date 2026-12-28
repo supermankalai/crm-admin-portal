@@ -1,6 +1,9 @@
 import { useMemo } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { BandPill } from "@/components/band-header";
+import { IconSquare, SectionHeading } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { EmptyState, FormError, Skeleton } from "@/components/ui";
@@ -11,6 +14,7 @@ import { hasStarted, PT_STATUS, scheduleSubtitle, scheduleTitle } from "@/lib/fi
 import { JoinLiveButton } from "@/components/live-join";
 import { useTrainerSchedule, useUpdateSession, type ScheduleItem } from "@/lib/fitness-queries";
 import { dayLabel, localDay, time } from "@/lib/format";
+import { withAlpha } from "@/lib/palette";
 
 /** The trainer's next 7 days: classes they teach, personal training sessions and shifts. */
 export default function ScheduleTab() {
@@ -46,7 +50,7 @@ export default function ScheduleTab() {
   };
 
   return (
-    <Screen title="Schedule" onRefresh={() => q.refetch()}>
+    <Screen title="Schedule" onRefresh={() => q.refetch()} hero={<BandPill>Next 7 days</BandPill>}>
       <FormError message={update.error ? errorMessage(update.error) : null} />
       {q.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)
@@ -57,9 +61,7 @@ export default function ScheduleTab() {
       ) : (
         days.map(([day, items]) => (
           <View key={day} className="gap-2">
-            <Text accessibilityRole="header" className="px-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              {dayLabel(items[0].startsAt, tz)}
-            </Text>
+            <SectionHeading icon="calendar" topic="checkins" title={dayLabel(items[0].startsAt, tz)} />
             {items.map((item) => {
               const pt = item.kind === "pt" ? PT_STATUS[item.status as keyof typeof PT_STATUS] : null;
               const onPress =
@@ -72,18 +74,26 @@ export default function ScheduleTab() {
                   accessibilityLabel={`${time(item.startsAt, tz)} to ${time(item.endsAt, tz)}, ${scheduleTitle(item)}. ${scheduleSubtitle(item)}`}
                   onPress={onPress}
                   disabled={!onPress}
-                  className={`flex-row items-center gap-3 rounded-2xl border p-4 ${item.kind === "shift" ? "border-dashed border-zinc-300 dark:border-zinc-700" : "border-zinc-200 bg-white active:opacity-80 dark:border-zinc-800 dark:bg-zinc-900"}`}
+                  style={item.kind === "class" ? { backgroundColor: withAlpha(item.color, 0.14) } : undefined}
+                  className={`flex-row items-center gap-3 rounded-2xl p-3.5 ${item.kind === "shift" ? "border border-dashed border-zinc-300" : item.kind === "pt" ? "bg-violet-100 active:opacity-80" : "active:opacity-80"}`}
                 >
-                  <View className="w-16">
-                    <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{time(item.startsAt, tz)}</Text>
-                    <Text className="text-xs text-zinc-500 dark:text-zinc-400">{time(item.endsAt, tz)}</Text>
-                  </View>
-                  <View style={{ backgroundColor: item.kind === "class" ? item.color : item.kind === "pt" ? "#71717a" : "transparent" }} className="h-10 w-1 rounded-full" />
+                  {item.kind === "class" ? (
+                    <IconSquare icon="people" background={item.color} size={40} />
+                  ) : item.kind === "pt" ? (
+                    <IconSquare icon="person" topic="followUps" size={40} />
+                  ) : (
+                    <IconSquare icon="time" topic="neutral" size={40} />
+                  )}
                   <View className="flex-1 gap-0.5">
-                    <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-50">{scheduleTitle(item)}</Text>
-                    <Text className="text-sm text-zinc-500 dark:text-zinc-400">{scheduleSubtitle(item)}</Text>
+                    <Text className="text-base font-bold text-zinc-900">{scheduleTitle(item)}</Text>
+                    <Text className="text-sm text-zinc-700">{scheduleSubtitle(item)}</Text>
+                  </View>
+                  <View className="items-end">
+                    <Text className="text-base font-bold text-zinc-900">{time(item.startsAt, tz)}</Text>
+                    <Text className="text-xs text-zinc-600">{time(item.endsAt, tz)}</Text>
                   </View>
                   {pt && item.kind === "pt" && item.status !== "SCHEDULED" ? <StatusChip label={pt.label} tone={pt.tone} /> : null}
+                  {onPress ? <Ionicons name="chevron-forward" size={18} color="#71717a" /> : null}
                 </Pressable>
                 {live ? <JoinLiveButton link={{ kind: live.kind, sessionId: live.id }} mode={live.deliveryMode} startsAt={live.startsAt} endsAt={live.endsAt} timeZone={tz} label={live.kind === "class" ? "Host the online class" : "Join the online session"} /> : null}
                 </View>

@@ -3,9 +3,9 @@ import { Alert, Linking, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { diffDays } from "@fitcrm/shared/domain/dates";
 import { BandPill, BandTail, BandText, OVERLAP } from "@/components/band-header";
-import { Section } from "@/components/blocks";
+import { Section, Stat, StatStrip } from "@/components/blocks";
 import { MEMBERSHIP_STATE, StatusChip } from "@/components/status-chip";
-import { Button, EmptyState, FormError, LIFT, ListRow, Skeleton } from "@/components/ui";
+import { Button, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
@@ -87,11 +87,11 @@ export default function MemberProfile() {
       </BandTail>
 
       <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
-        <View style={LIFT} className="flex-row rounded-[20px] bg-white px-1.5 py-3.5">
+        <StatStrip>
           <Stat value={String(p.visits.last30Days)} label="visits, 30 days" />
           <Stat value={String(p.visits.total)} label="visits in total" divider />
           <Stat value={daysLeft === null ? "–" : daysLeft === 1 ? "1 day" : `${daysLeft} days`} label={daysLeft === null ? "no active plan" : "plan left"} />
-        </View>
+        </StatStrip>
 
         <View className="gap-2">
           {p.can.sellMembership ? <Button label={p.status === "none" ? "Sell a membership" : "Renew / sell membership"} icon="card-outline" onPress={() => router.push({ pathname: "/members/sell", params: { memberId } })} disabled={!online} /> : null}
@@ -181,14 +181,5 @@ export default function MemberProfile() {
         </Section>
       </View>
     </ScrollView>
-  );
-}
-
-function Stat({ value, label, divider = false }: { value: string; label: string; divider?: boolean }) {
-  return (
-    <View accessible accessibilityLabel={`${value} ${label}`} className={`flex-1 items-center gap-0.5 px-1 ${divider ? "border-x border-zinc-100" : ""}`}>
-      <Text className="text-[22px] font-bold text-zinc-900">{value}</Text>
-      <Text className="text-center text-xs text-zinc-600">{label}</Text>
-    </View>
   );
 }

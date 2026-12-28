@@ -174,3 +174,22 @@ export function FilterChips<T extends string | undefined>({ label, options, valu
     </ScrollView>
   );
 }
+
+/** A lifted white strip of two or three numbers (visits, days left), usually over the band. */
+export function StatStrip({ children }: { children: ReactNode }) {
+  return (
+    <View style={LIFT} className="flex-row rounded-[20px] bg-white px-1.5 py-3.5">
+      {children}
+    </View>
+  );
+}
+
+/** One number in a StatStrip; the middle one gets dividers. */
+export function Stat({ value, label, divider = false }: { value: string; label: string; divider?: boolean }) {
+  return (
+    <View accessible accessibilityLabel={`${value} ${label}`} className={`flex-1 items-center gap-0.5 px-1 ${divider ? "border-x border-zinc-100" : ""}`}>
+      <Text className="text-[22px] font-bold text-zinc-900">{value}</Text>
+      <Text className="text-center text-xs text-zinc-600">{label}</Text>
+    </View>
+  );
+}
