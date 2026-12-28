@@ -144,7 +144,7 @@ function Hero({ d }: { d: Dashboard }) {
   const value = d.revenue ? wholeMoney(d.revenue.todayMinor, d.currency) : String(d.checkInsToday);
   return (
     <View className="gap-3.5">
-      <View>
+      <View accessible accessibilityLabel={`${label}, ${value}`}>
         <BandText faint className="text-sm">
           {label}
         </BandText>
@@ -157,13 +157,25 @@ function Hero({ d }: { d: Dashboard }) {
 
 function Tiles({ d, toAlerts }: { d: Dashboard; toAlerts?: () => void }) {
   const expiring = <StatTile icon="hourglass" topic="expiring" value={String(d.expiring.length)} label="Expiring in 7 days" onPress={toAlerts} />;
+  // Dues come to anyone allowed to see payments, with or without the money totals.
+  const dues = d.overdue ? (
+    <StatTile icon="wallet" topic="dues" value={String(d.overdue.count)} label="Dues pending" sub={d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined} onPress={toAlerts} />
+  ) : null;
   if (!d.revenue) {
     // Check-ins and active members are on the band already.
     return (
-      <TileRow>
-        <StatTile icon="person-add" topic="members" value={String(d.newThisMonth)} label="New this month" />
-        {expiring}
-      </TileRow>
+      <View className="gap-3">
+        <TileRow>
+          <StatTile icon="person-add" topic="members" value={String(d.newThisMonth)} label="New this month" />
+          {expiring}
+        </TileRow>
+        {dues ? (
+          <TileRow>
+            {dues}
+            <View className="flex-1" />
+          </TileRow>
+        ) : null}
+      </View>
     );
   }
   return (
@@ -174,11 +186,7 @@ function Tiles({ d, toAlerts }: { d: Dashboard; toAlerts?: () => void }) {
       </TileRow>
       <TileRow>
         {expiring}
-        {d.overdue ? (
-          <StatTile icon="wallet" topic="dues" value={String(d.overdue.count)} label="Dues pending" sub={d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined} onPress={toAlerts} />
-        ) : (
-          <View className="flex-1" />
-        )}
+        {dues ?? <View className="flex-1" />}
       </TileRow>
     </View>
   );

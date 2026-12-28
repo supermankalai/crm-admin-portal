@@ -122,7 +122,7 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
           </View>
         ) : null}
         <FormCard icon="cash" topic="money" title="Payment">
-          <Controller control={form.control} name="payNow" render={({ field: f }) => <ChipGroup options={PAY_NOW} value={f.value} onChange={f.onChange} />} />
+          <Controller control={form.control} name="payNow" render={({ field: f }) => <ChipGroup a11yLabel="Payment" options={PAY_NOW} value={f.value} onChange={f.onChange} />} />
           {payNow === "partial" ? (
             <Controller
               control={form.control}

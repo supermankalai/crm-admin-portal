@@ -76,7 +76,9 @@ function ProfileForm({ profile }: { profile: MemberProfile }) {
             <InitialsAvatar name={profile.name} size={56} />
           </View>
           <View className="flex-1">
-            <BandText className="text-xl font-bold">{profile.name}</BandText>
+            <BandText header className="text-xl font-bold">
+              {profile.name}
+            </BandText>
             <BandText faint className="text-sm">
               Member {profile.memberNumber} · to change your name, ask at the front desk
             </BandText>

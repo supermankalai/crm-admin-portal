@@ -26,8 +26,8 @@ export default function PlanDetailScreen() {
     <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
       <BandTail overlap>
         <View className="gap-1">
-          <BandText className="text-2xl font-bold">
-            <Text accessibilityRole="header">{p.title}</Text>
+          <BandText header className="text-2xl font-bold">
+            {p.title}
           </BandText>
           <BandText faint className="text-sm">
             {p.member ? `For ${p.member.name}` : "Template"} · by {p.trainer}

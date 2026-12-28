@@ -183,12 +183,13 @@ export function ListRow({ title, subtitle, icon, topic = "neutral", onPress, rig
  * A single-choice row of chips (filters, payment method, location). The chosen chip is in the gym
  * colour; an option with a tone (an outcome, a status) shows that tone instead.
  */
-export function ChipGroup<T extends string | undefined>({ label, options, value, onChange }: { label?: string; options: readonly { value: T; label: string; tone?: Tone }[]; value: T; onChange: (v: T) => void }) {
+/** `a11yLabel` names the group for screen readers when a card title already labels it on screen. */
+export function ChipGroup<T extends string | undefined>({ label, a11yLabel, options, value, onChange }: { label?: string; a11yLabel?: string; options: readonly { value: T; label: string; tone?: Tone }[]; value: T; onChange: (v: T) => void }) {
   const { brand, onBrand } = useBrand();
   return (
     <View className="gap-1.5">
       {label ? <Text className="text-[13px] font-medium text-zinc-700">{label}</Text> : null}
-      <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row flex-wrap gap-2">
+      <View accessibilityRole="radiogroup" accessibilityLabel={label ?? a11yLabel} className="flex-row flex-wrap gap-2">
         {options.map((o) => {
           const on = o.value === value;
           const tone = o.tone ? TONES[o.tone] : null;

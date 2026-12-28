@@ -44,7 +44,13 @@ export default function MemberProfile() {
   const p = q.data;
   const s = MEMBER_STATUS[p.status];
   const current = p.memberships.find((m) => m.state === "active");
+  const frozen = !current && p.memberships.some((m) => m.state === "frozen");
   const daysLeft = current ? Math.max(0, diffDays(localDay(new Date().toISOString(), tz), current.endDate)) : null;
+  const planStat = frozen
+    ? { value: "Frozen", label: "plan paused" }
+    : daysLeft === null
+      ? { value: "–", label: "no active plan" }
+      : { value: daysLeft === 1 ? "1 day" : `${daysLeft} days`, label: "plan left" };
 
   const sendInvite = (channel: "EMAIL" | "SMS" | "CODE") => {
     setInviteResult(null);
@@ -72,8 +78,8 @@ export default function MemberProfile() {
             </Text>
           </View>
           <View className="min-w-0 flex-1 gap-1">
-            <BandText className="text-2xl font-bold">
-              <Text accessibilityRole="header">{p.member.name}</Text>
+            <BandText header className="text-2xl font-bold">
+              {p.member.name}
             </BandText>
             <BandText faint className="text-sm">
               #{p.member.memberNumber} · joined {date(p.member.joinedAt.slice(0, 10))}
@@ -90,7 +96,7 @@ export default function MemberProfile() {
         <StatStrip>
           <Stat value={String(p.visits.last30Days)} label="visits, 30 days" />
           <Stat value={String(p.visits.total)} label="visits in total" divider />
-          <Stat value={daysLeft === null ? "–" : daysLeft === 1 ? "1 day" : `${daysLeft} days`} label={daysLeft === null ? "no active plan" : "plan left"} />
+          <Stat value={planStat.value} label={planStat.label} />
         </StatStrip>
 
         <View className="gap-2">

@@ -4,17 +4,17 @@
  * tones say how something stands, and always come with words.
  */
 
-/** Solid colour (icon squares, bars) and its tint (tile and card backgrounds). */
+/** Solid colour (icons, icon squares, bars), its tint (tile and card backgrounds) and a dark ink for words on the tint. */
 export const TOPICS = {
-  money: { solid: "#059669", tint: "#D1FAE5" },
-  members: { solid: "#4F46E5", tint: "#E0E7FF" },
-  checkins: { solid: "#0284C7", tint: "#E0F2FE" },
-  followUps: { solid: "#7C3AED", tint: "#EDE9FE" },
-  expiring: { solid: "#D97706", tint: "#FEF3C7" },
-  dues: { solid: "#E11D48", tint: "#FFE4E6" },
-  shop: { solid: "#DB2777", tint: "#FCE7F3" },
-  visits: { solid: "#0D9488", tint: "#CCFBF1" },
-  neutral: { solid: "#52525B", tint: "#F4F4F5" },
+  money: { solid: "#059669", tint: "#D1FAE5", ink: "#065F46" },
+  members: { solid: "#4F46E5", tint: "#E0E7FF", ink: "#3730A3" },
+  checkins: { solid: "#0284C7", tint: "#E0F2FE", ink: "#075985" },
+  followUps: { solid: "#7C3AED", tint: "#EDE9FE", ink: "#5B21B6" },
+  expiring: { solid: "#D97706", tint: "#FEF3C7", ink: "#92400E" },
+  dues: { solid: "#E11D48", tint: "#FFE4E6", ink: "#9F1239" },
+  shop: { solid: "#DB2777", tint: "#FCE7F3", ink: "#9D174D" },
+  visits: { solid: "#0D9488", tint: "#CCFBF1", ink: "#115E59" },
+  neutral: { solid: "#52525B", tint: "#F4F4F5", ink: "#3F3F46" },
 } as const;
 export type Topic = keyof typeof TOPICS;
 

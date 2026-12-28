@@ -23,8 +23,8 @@ function ClassBand({ name, when }: { name: string; when: string }) {
   return (
     <BandTail overlap>
       <View className="gap-1">
-        <BandText className="text-2xl font-bold">
-          <Text accessibilityRole="header">{name}</Text>
+        <BandText header className="text-2xl font-bold">
+          {name}
         </BandText>
         <BandText faint className="text-[15px]">
           {when}

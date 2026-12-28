@@ -90,7 +90,7 @@ export default function ProgressTab() {
               const topic = TOPICS[TILE_TOPICS[i % TILE_TOPICS.length]!];
               return (
                 <View key={s.key} accessible style={{ backgroundColor: topic.tint }} className="w-[47%] grow gap-0.5 rounded-[18px] p-3.5">
-                  <Text style={{ color: topic.solid }} className="text-[13px] font-bold">
+                  <Text style={{ color: topic.ink }} className="text-[13px] font-bold">
                     {s.label}
                   </Text>
                   <Text className="text-[22px] font-bold text-zinc-900">{formatValue(s.key, s.latest)}</Text>

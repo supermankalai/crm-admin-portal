@@ -1,8 +1,9 @@
 import { Text } from "react-native";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import { BandHeader } from "@/components/band-header";
+import { BandHeader, BandText } from "@/components/band-header";
 import { SectionHeading, Stat, StatStrip, StatTile } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
+import { ChipGroup } from "@/components/ui";
 import { useStackHeader } from "@/hooks/use-stack-header";
 import { avatarColors, AVATAR_COLORS, initials, statusBarStyle, withAlpha } from "@/lib/palette";
 import { __resetSessionForTests, __setSessionForTests, session } from "@/lib/session";
@@ -73,6 +74,21 @@ describe("shared pieces", () => {
     expect(screen.getByLabelText("2 active plans")).toBeTruthy();
   });
 
+  it("band text can be the screen's heading, on the text a screen reader actually reads", async () => {
+    await render(
+      <BandText header className="text-2xl font-bold">
+        Kavya Raman
+      </BandText>,
+    );
+    const heading = screen.getByRole("header", { name: "Kavya Raman" });
+    expect(textAncestors(heading)).toBe(0);
+  });
+
+  it("a chip group with no visible label still names its group for screen readers", async () => {
+    await render(<ChipGroup a11yLabel="Payment" options={[{ value: "full", label: "Paid in full" }]} value="full" onChange={() => {}} />);
+    expect(screen.getByLabelText("Payment").props.accessibilityRole).toBe("radiogroup");
+  });
+
   it("a stat tile without an action is not a button", async () => {
     await render(<StatTile icon="log-in" topic="checkins" value="42" label="Check-ins" />);
     expect(screen.getByText("42")).toBeTruthy();
@@ -122,3 +138,10 @@ describe("shared pieces", () => {
     expect(result.current.headerTintColor).toBe("#111111");
   });
 });
+
+/** How many Text elements wrap this one. A role on a nested Text is lost on the phone. */
+function textAncestors(el: { type: unknown; parent: unknown }): number {
+  let n = 0;
+  for (let p = el.parent as { type: unknown; parent: unknown } | null; p; p = p.parent as { type: unknown; parent: unknown } | null) if (p.type === "Text") n++;
+  return n;
+}

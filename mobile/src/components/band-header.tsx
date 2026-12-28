@@ -164,10 +164,10 @@ export function BandPill({ children }: { children: ReactNode }) {
 }
 
 /** Text on the band, in the colour that reads on the gym colour. */
-export function BandText({ children, className = "", faint = false }: { children: ReactNode; className?: string; faint?: boolean }) {
+export function BandText({ children, className = "", faint = false, header = false }: { children: ReactNode; className?: string; faint?: boolean; header?: boolean }) {
   const { onBrand } = useBrand();
   return (
-    <Text style={{ color: faint ? withAlpha(onBrand, 0.85) : onBrand }} className={className}>
+    <Text accessibilityRole={header ? "header" : undefined} style={{ color: faint ? withAlpha(onBrand, 0.85) : onBrand }} className={className}>
       {children}
     </Text>
   );

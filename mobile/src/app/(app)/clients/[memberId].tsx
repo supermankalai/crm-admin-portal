@@ -70,8 +70,8 @@ export default function ClientDetail() {
             </Text>
           </View>
           <View className="min-w-0 flex-1 gap-1">
-            <BandText className="text-2xl font-bold">
-              <Text accessibilityRole="header">{c.member.name}</Text>
+            <BandText header className="text-2xl font-bold">
+              {c.member.name}
             </BandText>
             <BandText faint className="text-sm">
               #{c.member.memberNumber}

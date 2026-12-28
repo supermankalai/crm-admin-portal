@@ -21,11 +21,12 @@ const PLAN_TYPE = {
   CLASS_PACK: "Class pack",
 } as const;
 
-function Fact({ icon, text, color }: { icon: keyof typeof Ionicons.glyphMap; text: string; color?: string }) {
+/** `color` tints the icon; words stay dark (`ink` for a darker shade of the same colour). */
+function Fact({ icon, text, color, ink }: { icon: keyof typeof Ionicons.glyphMap; text: string; color?: string; ink?: string }) {
   return (
     <View className="flex-row items-center gap-2">
       <Ionicons name={icon} size={16} color={color ?? "#71717a"} />
-      <Text style={color ? { color } : undefined} className="flex-1 text-base text-zinc-700">
+      <Text style={ink ? { color: ink } : undefined} className="flex-1 text-base text-zinc-700">
         {text}
       </Text>
     </View>
@@ -49,7 +50,7 @@ function MembershipCard({ m, emphasise }: { m: MembershipView; emphasise?: boole
       </View>
       {running ? (
         <View style={{ backgroundColor: days.tint }} className="flex-row items-baseline gap-1.5 self-start rounded-xl px-3 py-2">
-          <Text style={{ color: days.solid }} className="text-[13px] font-bold">
+          <Text style={{ color: days.ink }} className="text-[13px] font-bold">
             {m.daysRemaining} days left
           </Text>
         </View>
@@ -58,7 +59,7 @@ function MembershipCard({ m, emphasise }: { m: MembershipView; emphasise?: boole
       {m.classCreditsRemaining !== null ? <Fact icon="people-outline" text={`Classes left: ${m.classCreditsRemaining}`} color={TOPICS.checkins.solid} /> : null}
       {m.frozen ? (
         <View style={{ backgroundColor: TOPICS.checkins.tint }} className="rounded-xl p-3">
-          <Fact icon="snow-outline" color={TOPICS.checkins.solid} text={`${m.state === "frozen" ? "Frozen" : "Freeze planned"}: ${date(m.frozen.from)} – ${date(m.frozen.to)}`} />
+          <Fact icon="snow-outline" color={TOPICS.checkins.solid} ink={TOPICS.checkins.ink} text={`${m.state === "frozen" ? "Frozen" : "Freeze planned"}: ${date(m.frozen.from)} – ${date(m.frozen.to)}`} />
         </View>
       ) : null}
     </Card>

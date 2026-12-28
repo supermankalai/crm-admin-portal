@@ -289,6 +289,7 @@ describe("dashboard", () => {
     expect(await screen.findByText("Collected today")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Good morning, Arun" })).toBeTruthy();
     expect(screen.getByText("₹12,400")).toBeTruthy();
+    expect(screen.getByLabelText("Collected today, ₹12,400")).toBeTruthy();
     expect(screen.getByText("This month ₹3,24,500")).toBeTruthy();
     expect(screen.getByText("Check-ins today")).toBeTruthy();
     expect(screen.getByText("+6 this month")).toBeTruthy();
@@ -309,6 +310,15 @@ describe("dashboard", () => {
     // No Alerts tab for the front desk: the tile is just a number.
     expect(screen.getByText("Expiring in 7 days")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "0 Expiring in 7 days" })).toBeNull();
+  });
+
+  it("a front desk allowed to see payments still sees dues pending, as a plain number", async () => {
+    __setSessionForTests({ user: { id: "u", name: "Nisha" }, gym: { ...deskGym, permissions: ["leads.manage", "payments.view"] } });
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: null, overdue: { count: 2, totalMinor: 400000 } };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("Dues pending")).toBeTruthy();
+    expect(screen.getByText("₹4,000 due")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "2 Dues pending, ₹4,000 due" })).toBeNull();
   });
 
   it("lists who is expiring soon with how many days are left", async () => {
