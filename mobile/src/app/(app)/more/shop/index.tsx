@@ -7,7 +7,7 @@ import { SHOP_CATEGORIES, SHOP_CATEGORY_LABELS, type ShopCategory } from "@fitcr
 import { BandTail, BandText } from "@/components/band-header";
 import { FilterChips } from "@/components/blocks";
 import { OptionSheet, ProductCard, type ShopProduct } from "@/components/shop/shop-ui";
-import { EmptyState, FormError, LIFT, Skeleton } from "@/components/ui";
+import { EmptyState, FormError, Skeleton } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useCart } from "@/lib/cart";
 import { errorMessage } from "@/lib/errors";
@@ -33,7 +33,7 @@ export function ShopBandLine() {
  */
 export function ShopCatalog({ tail = false }: { tail?: boolean }) {
   const router = useRouter();
-  const { brand, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
   const q = useShopCatalog();
   const cart = useCart();
   const [category, setCategory] = useState<ShopCategory | undefined>(undefined);
@@ -45,7 +45,7 @@ export function ShopCatalog({ tail = false }: { tail?: boolean }) {
   const inCart = (id: string) => cart.lines.filter((l) => l.productId === id).reduce((n, l) => n + l.quantity, 0);
 
   return (
-    <View className="flex-1 bg-zinc-100">
+    <View className="flex-1 bg-page">
       <ScrollView contentContainerClassName="gap-4 pb-28">
         {tail ? (
           <BandTail>
@@ -91,11 +91,12 @@ export function ShopCatalog({ tail = false }: { tail?: boolean }) {
           accessibilityRole="button"
           accessibilityLabel={`Cart, ${cart.count} ${cart.count === 1 ? "item" : "items"}`}
           onPress={() => router.push("/more/shop/cart")}
-          style={[LIFT, { backgroundColor: brand }]}
-          className="absolute bottom-6 left-4 right-4 min-h-14 flex-row items-center justify-center gap-2 rounded-2xl px-4"
+          // Floats over the list, so it carries its own shadow on both themes.
+          style={{ backgroundColor: fill, boxShadow: "0 8px 24px rgba(0,0,0,0.28)" }}
+          className="absolute bottom-6 left-4 right-4 min-h-14 flex-row items-center justify-center gap-2 rounded-full px-4"
         >
-          <Ionicons name="cart" size={20} color={onBrand} />
-          <Text style={{ color: onBrand }} className="text-base font-bold">
+          <Ionicons name="cart" size={20} color={onFill} />
+          <Text style={{ color: onFill }} className="text-base font-bold">
             {`View cart · ${cart.count} ${cart.count === 1 ? "item" : "items"}`}
           </Text>
         </Pressable>

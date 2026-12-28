@@ -1,7 +1,7 @@
 import { Alert, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";
 import { useLocalSearchParams } from "expo-router";
-import { BandTail, OVERLAP } from "@/components/band-header";
+import { BandTail } from "@/components/band-header";
 import { IconSquare, SectionHeading } from "@/components/blocks";
 import { OrderStatusChip, StatusTracker } from "@/components/shop/shop-ui";
 import { Banner, Button, Card, FormError, Skeleton } from "@/components/ui";
@@ -25,9 +25,9 @@ export default function ShopOrderScreen() {
     ]);
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10">
-      <BandTail overlap />
-      <View className="gap-4 px-4" style={{ marginTop: -OVERLAP }}>
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10">
+      <BandTail />
+      <View className="mt-3 gap-4 px-4">
         {q.isPending ? (
           <Card className="gap-2">
             <Skeleton className="h-6 w-1/2" />
@@ -38,50 +38,50 @@ export default function ShopOrderScreen() {
           <FormError message={errorMessage(q.error)} />
         ) : (
           <>
-            <Card lifted className="flex-row items-start gap-3">
-              <IconSquare icon="bag-handle" topic="shop" size={44} />
+            <Card className="flex-row items-start gap-3">
+              <IconSquare icon="bag-handle-outline" size={44} />
               <View className="flex-1 gap-1">
                 <View className="flex-row items-start justify-between gap-2">
-                  <Text accessibilityRole="header" className="text-xl font-bold text-zinc-900">
+                  <Text accessibilityRole="header" className="text-xl font-bold text-ink">
                     {`Order #${o.number}`}
                   </Text>
                   <OrderStatusChip status={o.status} />
                 </View>
-                <Text className="text-sm text-zinc-500">{`Placed ${dateTime(o.placedAt, tz)}`}</Text>
+                <Text className="text-sm text-muted">{`Placed ${dateTime(o.placedAt, tz)}`}</Text>
               </View>
             </Card>
 
             {o.status === "CANCELLED" ? (
-              <Banner tone="warning" icon="close-circle-outline">
+              <Banner tone="warning" icon="close-circle-outline" inline>
                 {o.cancelledBy === "MEMBER" ? "You cancelled this order." : `The gym cancelled this order${o.cancelReason ? `: ${o.cancelReason}` : "."}`}
               </Banner>
             ) : (
               <Card className="gap-3">
-                <SectionHeading icon="navigate" topic="checkins" title="Where it is" />
+                <SectionHeading title="Where it is" />
                 <StatusTracker status={o.status} />
-                {o.status === "READY" ? <Text className="mt-3 text-base text-zinc-700">Show this order at the front desk and pay there: cash, UPI or card.</Text> : null}
-                {o.status === "PLACED" ? <Text className="mt-3 text-base text-zinc-700">{"The gym will let you know when it's ready to collect."}</Text> : null}
+                {o.status === "READY" ? <Text className="mt-3 text-base text-muted">Show this order at the front desk and pay there: cash, UPI or card.</Text> : null}
+                {o.status === "PLACED" ? <Text className="mt-3 text-base text-muted">{"The gym will let you know when it's ready to collect."}</Text> : null}
               </Card>
             )}
 
             <Card className="gap-2">
-              <SectionHeading icon="list" topic="shop" title="Items" />
+              <SectionHeading title="Items" />
               {o.items.map((i, n) => (
                 <View key={n} className="flex-row justify-between gap-3">
                   <View className="flex-1">
-                    <Text className="text-base text-zinc-900">
+                    <Text className="text-base text-ink">
                       {`${i.quantity} × ${i.name}`}
                     </Text>
-                    {i.option ? <Text className="text-sm text-zinc-500">{i.option}</Text> : null}
+                    {i.option ? <Text className="text-sm text-muted">{i.option}</Text> : null}
                   </View>
-                  <Text className="text-base tabular-nums text-zinc-900">{money(i.lineTotalMinor, o.currency)}</Text>
+                  <Text className="text-base tabular-nums text-ink">{money(i.lineTotalMinor, o.currency)}</Text>
                 </View>
               ))}
-              <View className="mt-1 flex-row items-center justify-between rounded-xl bg-emerald-100 px-3 py-2.5">
-                <Text className="text-base font-bold text-emerald-900">Total</Text>
-                <Text className="text-lg font-bold tabular-nums text-emerald-900">{money(o.totalMinor, o.currency)}</Text>
+              <View className="mt-1 flex-row items-center justify-between rounded-xl bg-subtle px-3 py-2.5">
+                <Text className="text-base font-bold text-ink">Total</Text>
+                <Text className="text-lg font-bold tabular-nums text-ink">{money(o.totalMinor, o.currency)}</Text>
               </View>
-              {o.note ? <Text className="text-sm text-zinc-500">{`Your note: ${o.note}`}</Text> : null}
+              {o.note ? <Text className="text-sm text-muted">{`Your note: ${o.note}`}</Text> : null}
             </Card>
 
             {cancel.error ? <FormError message={errorMessage(cancel.error)} /> : null}

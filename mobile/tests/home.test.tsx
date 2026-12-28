@@ -1,9 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import HomeScreen from "@/app/(app)/home";
 import AnnouncementsScreen from "@/app/(app)/more/announcements";
 import MoreScreen from "@/app/(app)/more/index";
+import { planCardColours } from "@/components/home/member-card";
+import { __resetMotionForTests } from "@/components/motion";
+import { contrastRatio } from "@/lib/colors";
 import { __resetCartForTests } from "@/lib/cart";
 import { weeklyVisits } from "@/lib/home";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
@@ -78,6 +82,7 @@ beforeEach(async () => {
   mockParams = {};
   await AsyncStorage.clear();
   __resetCartForTests();
+  __resetMotionForTests();
   __resetSessionForTests();
   __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym() });
   baseRoutes();
@@ -87,7 +92,7 @@ beforeEach(async () => {
 describe("member home", () => {
   it("shows the member card from summary", async () => {
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.getByText("14 visits this month")).toBeTruthy();
     expect(screen.getByText(/Morning Yoga/)).toBeTruthy();
     expect(screen.getByText("Quarterly")).toBeTruthy();
@@ -139,7 +144,7 @@ describe("member home", () => {
   it("a failing banners request still shows announcements and the card", async () => {
     routes["GET /member/home/banners"] = { status: 500, body: { error: { code: "server_error", message: "Something went wrong" } } };
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(await screen.findByText("Pongal hours")).toBeTruthy();
     expect(screen.getByLabelText("See all announcements")).toBeTruthy();
     expect(screen.getByLabelText("Track progress")).toBeTruthy();
@@ -155,7 +160,7 @@ describe("member home", () => {
   it("cart icon hidden when the gym has no shop", async () => {
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false, shopOrders: false }) });
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByLabelText(/^Cart/)).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Notifications, 2 unread")).toBeTruthy());
   });
@@ -166,6 +171,33 @@ describe("member home", () => {
     expect(await screen.findByLabelText(/Weight chart/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Visits"));
     expect(screen.getByLabelText("Visits").props.accessibilityState).toMatchObject({ selected: true });
+  });
+});
+
+describe("plan card", () => {
+  it("plan card: days left counts up once and is labelled", async () => {
+    const first = await show();
+    // Screen readers hear the whole line while the number counts up to the real value.
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
+    expect(await screen.findByText("18")).toBeTruthy();
+    await first.unmount();
+    // Back on Home in the same session: no second count.
+    await show();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
+    expect(screen.getByText("18")).toBeTruthy();
+  });
+
+  it("plan card text and Renew button are readable on the gym colour", async () => {
+    for (const base of ["#E0CE3A", "#0A3D12", "#EA580C", "#4338CA"]) {
+      const c = planCardColours(base);
+      // Readable on the gym colour and on the darker end of the gradient.
+      expect([base, "text", contrastRatio(c.text, base) >= 4.5, contrastRatio(c.text, c.end) >= 4.5]).toEqual([base, "text", true, true]);
+      expect([base, "renew", contrastRatio(c.pillText, c.pill) >= 4.5]).toEqual([base, "renew", true]);
+    }
+    __setSessionForTests({ gym: gym({ brandColor: "#E0CE3A" }) });
+    await show();
+    const renew = await screen.findByText("Renew plan");
+    expect((StyleSheet.flatten(renew.props.style) as { color?: string }).color).toBe(planCardColours("#E0CE3A").pillText);
   });
 });
 
@@ -279,14 +311,14 @@ describe("new Home: profile picture and shop", () => {
   it("hides the products when the shop has none, and when the gym has no shop", async () => {
     routes["GET /member/shop/products"] = { body: { products: [] } };
     const { unmount } = await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gym shop" })).toBeNull();
     await unmount();
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false }) });
     baseRoutes();
     sent.length = 0;
     await show();
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByText("Protein bar")).toBeNull();
     expect(sent.some((r) => r.key === "GET /member/shop/products")).toBe(false);
   });

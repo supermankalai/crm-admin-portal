@@ -16,17 +16,17 @@ export default function CardScreen() {
   const state = membership ? MEMBERSHIP_STATE[membership.state] : null;
 
   return (
-    <Screen title="Membership" onRefresh={() => card.refetch()} overlap>
-      <Card lifted className="items-center gap-2 py-6">
+    <Screen title="Membership" onRefresh={() => card.refetch()}>
+      <Card className="items-center gap-2 py-6">
         {card.isPending ? (
           <Skeleton className="h-14 w-48" />
         ) : card.data ? (
           <>
             <InitialsAvatar name={card.data.member.name} size={64} />
-            <Text accessibilityRole="header" className="text-2xl font-bold text-zinc-900">
+            <Text accessibilityRole="header" className="text-2xl font-extrabold text-ink">
               {card.data.member.name}
             </Text>
-            <Text className="font-mono text-base text-zinc-500">{card.data.member.memberNumber}</Text>
+            <Text className="text-base tabular-nums text-muted">{card.data.member.memberNumber}</Text>
           </>
         ) : null}
       </Card>
@@ -36,13 +36,13 @@ export default function CardScreen() {
       {membership && state ? (
         <Card className="gap-3">
           <View className="flex-row items-center gap-3">
-            <IconSquare icon="card" topic="members" />
-            <Text className="flex-1 text-lg font-bold text-zinc-900">{membership.planName}</Text>
+            <IconSquare icon="card-outline" />
+            <Text className="flex-1 text-lg font-bold text-ink">{membership.planName}</Text>
             <StatusChip label={state.label} tone={state.tone} />
           </View>
-          <Text className="text-base text-zinc-700">{membership.state === "frozen" && membership.frozen ? `Frozen until ${date(membership.frozen.to)}` : `Valid until ${date(membership.endDate)}`}</Text>
+          <Text className="text-base text-muted">{membership.state === "frozen" && membership.frozen ? `Frozen until ${date(membership.frozen.to)}` : `Valid until ${date(membership.endDate)}`}</Text>
           {membership.classCreditsRemaining !== null ? (
-            <Text className="text-base text-zinc-700">
+            <Text className="text-base text-muted">
               {membership.classCreditsRemaining} class{membership.classCreditsRemaining === 1 ? "" : "es"} left
             </Text>
           ) : null}

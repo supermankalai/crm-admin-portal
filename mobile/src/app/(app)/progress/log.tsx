@@ -51,21 +51,21 @@ export default function LogProgress() {
     ]);
 
   return (
-    <ScrollView className="flex-1 bg-zinc-100" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
+    <ScrollView className="flex-1 bg-page" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled">
       <BandTail>
         <BandText faint className="text-[15px]">
           Fill in what you measured — leave the rest empty. Only you and your trainer can see these.
         </BandText>
       </BandTail>
       <View className="gap-4 p-4">
-        <FormCard icon="calendar" topic="members" title="Day">
+        <FormCard title="Day">
           <Controller
             control={form.control}
             name="recordedOn"
             render={({ field: f, fieldState }) => <TextField label="Date" value={f.value} onChangeText={f.onChange} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={fieldState.error?.message} editable={!existing} />}
           />
         </FormCard>
-        <FormCard icon="body" topic="visits" title="Measurements">
+        <FormCard title="Measurements">
           <View className="flex-row flex-wrap gap-3">
             {MEASUREMENTS.map((m) => (
               <View key={m.key} className="w-[47%] grow">

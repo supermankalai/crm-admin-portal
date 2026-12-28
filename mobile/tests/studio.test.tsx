@@ -179,19 +179,19 @@ describe("Home Studio row", () => {
     expect(screen.getByText("Free with longer plans")).toBeTruthy();
   });
 
-  it("is a light card, not a black block (the app is light only)", async () => {
+  it("is a plain theme card, not a coloured or black block", async () => {
     await show(<HomeScreen />);
     const card = await screen.findByTestId("studio-card");
     // NativeWind doesn't compile classes under jest, so check the classes themselves.
     const classes = String(card.props.className ?? "");
-    expect(classes).toMatch(/\bbg-amber-100\b/);
-    expect(classes).not.toMatch(/bg-zinc-9\d\d|bg-black/);
+    expect(classes).toMatch(/\bbg-card\b/);
+    expect(classes).not.toMatch(/bg-(zinc|amber|black)/);
   });
 
   it("hides the row when the gym doesn't", async () => {
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ studio: false }) });
     await show(<HomeScreen />);
-    expect(await screen.findByText("18 days left")).toBeTruthy();
+    expect(await screen.findByLabelText("18 days left")).toBeTruthy();
     expect(screen.queryByLabelText(/^GymPilot Studio/)).toBeNull();
   });
 });

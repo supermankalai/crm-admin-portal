@@ -4,15 +4,18 @@ import { Image } from "expo-image";
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from "react-native-svg";
 import type { Gender } from "@fitcrm/shared/domain/gender";
 import { absoluteUrl } from "@/lib/config";
+import { useTheme } from "@/lib/theme";
 
 /**
  * The member's round picture: their profile photo, or, without one, a drawn avatar picked by
  * gender (male, female, or a neutral one when gender isn't set or is "Other"). The drawings are
  * bundled, so they show offline. The photo link is short-lived and can come back stale from the
- * phone's cache: if it fails to load, the drawing shows until a fresh link arrives.
+ * phone's cache: if it fails to load, the drawing shows until a fresh link arrives. The drawing's
+ * figure keeps its own colours (it is a picture); its circle is the theme's `subtle`.
  */
 export function Avatar({ photoUrl, gender, size = 64 }: { photoUrl: string | null; gender: Gender | null; size?: number }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const t = useTheme();
   if (photoUrl && photoUrl !== failedUrl) {
     return (
       <Image
@@ -36,7 +39,7 @@ export function Avatar({ photoUrl, gender, size = 64 }: { photoUrl: string | nul
           </ClipPath>
         </Defs>
         <G clipPath="url(#round)">
-          <Rect width="64" height="64" fill={kind === "female" ? "#fde7ef" : kind === "male" ? "#e0ecff" : "#ececf1"} />
+          <Rect width="64" height="64" fill={t.subtle} />
           {kind === "female" ? <Path d="M14 40c0-17 7-27 18-27s18 10 18 27v8H14z" fill="#3f2a20" /> : null}
           {/* Shoulders */}
           <Path d="M8 64c0-13 10.7-20 24-20s24 7 24 20z" fill={kind === "female" ? "#e1567c" : kind === "male" ? "#2f6fdf" : "#8a8a96"} />

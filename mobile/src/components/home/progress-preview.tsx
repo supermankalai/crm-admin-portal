@@ -18,7 +18,7 @@ type Metric = "weight" | "visits";
 /** Weight over time, or visits per week for the last 8 weeks. */
 export function ProgressPreview() {
   const router = useRouter();
-  const { brand, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
   const { gym } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const [metric, setMetric] = useState<Metric>("weight");
@@ -40,7 +40,7 @@ export function ProgressPreview() {
 
   return (
     <View className="gap-2.5">
-      <SectionHeader icon="trending-up" topic="visits" title="Your progress" action="Track" actionLabel="Track progress" onAction={() => router.push("/progress")} />
+      <SectionHeader title="Your progress" action="Track" actionLabel="Track progress" onAction={() => router.push("/progress")} />
       <Card>
         <View accessibilityRole="radiogroup" className="mb-3 flex-row gap-2">
           {(["weight", "visits"] as const).map((m) => {
@@ -52,10 +52,10 @@ export function ProgressPreview() {
                 accessibilityLabel={m === "weight" ? "Weight" : "Visits"}
                 accessibilityState={{ selected: on }}
                 onPress={() => setMetric(m)}
-                style={on ? { backgroundColor: brand } : undefined}
-                className={`min-h-11 justify-center rounded-full px-4 ${on ? "" : "border border-zinc-200 bg-white"}`}
+                style={on ? { backgroundColor: fill } : undefined}
+                className={`min-h-11 justify-center rounded-full px-4 ${on ? "" : "border border-line bg-card"}`}
               >
-                <Text style={on ? { color: onBrand } : undefined} className={`text-[15px] ${on ? "font-bold" : "font-medium text-zinc-800"}`}>
+                <Text style={on ? { color: onFill } : undefined} className={`text-[15px] ${on ? "font-bold" : "font-medium text-ink"}`}>
                   {m === "weight" ? "Weight" : "Visits"}
                 </Text>
               </Pressable>
@@ -66,14 +66,14 @@ export function ProgressPreview() {
           <Skeleton className="h-40 w-full rounded-xl" />
         ) : failed ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Couldn't load your progress. Try again" onPress={() => shown.refetch()} className="min-h-11 justify-center">
-            <Text className="text-base text-red-700">{errorMessage(shown.error)} Tap to try again.</Text>
+            <Text className="text-base text-bad">{errorMessage(shown.error)} Tap to try again.</Text>
           </Pressable>
         ) : metric === "weight" ? (
           weights.length ? (
             <ProgressChart points={weights} unit="kg" label="Weight" />
           ) : (
             <View className="items-start gap-3">
-              <Text className="text-base text-zinc-600">Log your weight every week or two to see it here.</Text>
+              <Text className="text-base text-muted">Log your weight every week or two to see it here.</Text>
               <Button label="Log your weight" variant="soft" icon="add" onPress={() => router.push("/progress/log")} />
             </View>
           )

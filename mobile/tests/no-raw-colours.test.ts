@@ -4,11 +4,12 @@ import path from "path";
 /**
  * Screens and components draw with the theme's named colours (bg-page, text-ink…, useTheme,
  * useBrand), never fixed greys, white or hex values, which would stay light in Dark (or the
- * other way round). Live video and the clip player are always dark, so they may keep fixed colours.
+ * other way round). Live video, the clip player and the full-screen progress photo are always dark,
+ * and the drawn member avatar is a picture, so they may keep fixed colours.
  */
 const ROOT = path.join(__dirname, "..");
 
-const ALLOW = ["src/app/live/[kind]/[sessionId].tsx", "src/components/live-join.tsx", "src/components/studio/clip-player.tsx"];
+const ALLOW = ["src/app/live/[kind]/[sessionId].tsx", "src/components/live-join.tsx", "src/components/studio/clip-player.tsx", "src/app/(app)/progress/photo.tsx", "src/components/home/avatar.tsx"];
 
 /** Not restyled yet (a path ending in "/" covers a folder). Each restyle task removes its own. */
 const PENDING = [
@@ -23,18 +24,8 @@ const PENDING = [
   "src/app/(app)/more/payments.tsx",
   "src/app/(app)/more/profile.tsx",
   "src/app/(app)/more/security.tsx",
-  "src/app/(app)/more/shop/",
   "src/app/(app)/more/shop-orders.tsx",
   "src/app/(app)/more/shop-products/",
-  "src/app/(app)/more/studio/",
-  "src/app/(app)/home.tsx",
-  "src/components/home/",
-  "src/app/(app)/card/",
-  "src/app/(app)/workouts.tsx",
-  "src/app/(app)/progress/",
-  "src/app/(app)/shop.tsx",
-  "src/components/shop/",
-  "src/components/studio/",
   "src/app/(app)/schedule.tsx",
   "src/app/(app)/clients/",
   "src/app/(app)/plans/",

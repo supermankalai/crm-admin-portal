@@ -91,12 +91,15 @@ describe("words on coloured backgrounds stay dark enough to read", () => {
     expect(contrastRatio(colourOf(freeze), TOPICS.checkins.tint)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("progress tiles: the measurement name on its coloured tile", async () => {
+  it("progress numbers: measurement names use the theme's text colours, not coloured tiles", async () => {
     routes["GET /member/progress"] = { entries: [{ id: "e1", recordedOn: "2026-12-01", values: { weightKg: 72 } }, { id: "e2", recordedOn: "2026-12-15", values: { weightKg: 71 } }], photos: [] };
     await show(<ProgressScreen />);
     const labels = (await screen.findAllByText("Weight")) as unknown as Host[];
-    const onTile = labels.filter((l) => backgroundOf(l) !== "#ffffff");
-    expect(onTile.length).toBeGreaterThan(0);
-    for (const l of onTile) expect(contrastRatio(colourOf(l), backgroundOf(l))).toBeGreaterThanOrEqual(4.5);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) {
+      // No colour of its own (the class gives ink or muted) and no tinted tile behind it.
+      expect((StyleSheet.flatten(l.props.style as never) as { color?: string } | undefined)?.color).toBeUndefined();
+      expect((StyleSheet.flatten(l.parent?.props.style as never) as { backgroundColor?: string } | undefined)?.backgroundColor).toBeUndefined();
+    }
   });
 });

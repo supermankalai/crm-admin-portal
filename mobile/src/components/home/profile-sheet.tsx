@@ -13,7 +13,7 @@ import { useSetGender, useUploadProfilePhoto } from "@/lib/member-queries";
  * removed by the server), and say your gender, which picks the default picture when there's no photo.
  */
 export function ProfileSheet({ open, gender, onClose }: { open: boolean; gender: Gender | null; onClose: () => void }) {
-  const { brand, onBrand } = useBrand();
+  const { fill, onFill } = useBrand();
   const upload = useUploadProfilePhoto();
   const setGender = useSetGender();
 
@@ -40,10 +40,10 @@ export function ProfileSheet({ open, gender, onClose }: { open: boolean; gender:
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-zinc-900/55" />
-      <View className="gap-4 rounded-t-[28px] bg-white p-5 pb-10">
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="-mt-2 mb-1 h-1 w-10 self-center rounded-full bg-zinc-300" />
-        <Text accessibilityRole="header" className="text-[21px] font-bold text-zinc-900">
+      <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-scrim" />
+      <View className="gap-4 rounded-t-[28px] bg-card p-5 pb-10">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="-mt-2 mb-1 h-1 w-10 self-center rounded-full bg-subtle" />
+        <Text accessibilityRole="header" className="text-[22px] font-extrabold text-ink">
           Profile photo
         </Text>
         <View className="gap-2">
@@ -51,8 +51,8 @@ export function ProfileSheet({ open, gender, onClose }: { open: boolean; gender:
           <Button label="Choose from library" variant="secondary" icon="images-outline" disabled={upload.isPending} onPress={() => void pick("library")} />
         </View>
         <View className="gap-2">
-          <Text className="text-[15px] font-bold text-zinc-900">I am</Text>
-          <Text className="text-sm text-zinc-500">Picks your picture when you haven&apos;t added a photo.</Text>
+          <Text className="text-[15px] font-bold text-ink">I am</Text>
+          <Text className="text-sm text-muted">Picks your picture when you haven&apos;t added a photo.</Text>
           <View className="flex-row gap-2">
             {GENDERS.map((g) => {
               const selected = g === gender;
@@ -63,11 +63,11 @@ export function ProfileSheet({ open, gender, onClose }: { open: boolean; gender:
                   accessibilityLabel={GENDER_LABELS[g]}
                   accessibilityState={{ selected }}
                   onPress={() => choose(g)}
-                  style={selected ? { backgroundColor: brand, borderColor: brand } : undefined}
-                  className="min-h-11 flex-1 flex-row items-center justify-center gap-1 rounded-full border border-zinc-200 bg-zinc-100 px-3"
+                  style={selected ? { backgroundColor: fill, borderColor: fill } : undefined}
+                  className="min-h-11 flex-1 flex-row items-center justify-center gap-1 rounded-full border border-line bg-subtle px-3"
                 >
-                  {selected ? <Ionicons name="checkmark" size={16} color={onBrand} /> : null}
-                  <Text style={selected ? { color: onBrand } : undefined} className="text-base font-medium text-zinc-900">
+                  {selected ? <Ionicons name="checkmark" size={16} color={onFill} /> : null}
+                  <Text style={selected ? { color: onFill } : undefined} className="text-base font-medium text-ink">
                     {GENDER_LABELS[g]}
                   </Text>
                 </Pressable>

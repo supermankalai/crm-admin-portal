@@ -13,7 +13,6 @@ import { exerciseLine } from "@/lib/fitness";
 import { JoinLiveButton } from "@/components/live-join";
 import { useCompleteWorkout, useMemberSessions, useMemberWorkouts, type MemberWorkouts } from "@/lib/fitness-queries";
 import { dateTime, dayLabel, time } from "@/lib/format";
-import { TOPICS } from "@/lib/palette";
 
 type Day = MemberWorkouts["plans"][number]["days"][number];
 
@@ -40,13 +39,13 @@ export default function WorkoutsTab() {
     >
       {upcoming.length ? (
         <Card className="gap-3">
-          <SectionHeading icon="person" topic="followUps" title="Personal training" />
+          <SectionHeading title="Personal training" />
           {upcoming.map((s) => (
-            <View key={s.id} style={{ backgroundColor: TOPICS.followUps.tint }} className="gap-1 rounded-2xl p-3">
-              <Text className="text-base font-bold text-zinc-900">
+            <View key={s.id} className="gap-1 rounded-2xl bg-subtle p-3">
+              <Text className="text-base font-bold text-ink">
                 {dayLabel(s.startsAt, tz)} · {time(s.startsAt, tz)}
               </Text>
-              <Text className="text-sm text-zinc-700">
+              <Text className="text-sm text-muted">
                 With {s.trainer}
                 {s.focus ? ` · ${s.focus}` : ""}
                 {s.deliveryMode === "ONLINE" ? " · Online" : ""}
@@ -58,7 +57,7 @@ export default function WorkoutsTab() {
       ) : null}
 
       {q.isPending ? (
-        [0, 1].map((i) => <Skeleton key={i} className="h-40 w-full" />)
+        [0, 1].map((i) => <Skeleton key={i} className="h-40 w-full rounded-[22px]" />)
       ) : q.error && !q.data ? (
         <FormError message={errorMessage(q.error)} />
       ) : !q.data?.plans.length ? (
@@ -68,13 +67,13 @@ export default function WorkoutsTab() {
           {q.data.plans.map((p) => (
             <View key={p.id} className="gap-3">
               <View className="flex-row items-start gap-3 px-1">
-                <IconSquare icon="barbell" topic="members" size={40} />
+                <IconSquare icon="barbell-outline" size={40} />
                 <View className="flex-1">
-                  <Text accessibilityRole="header" className="text-xl font-bold text-zinc-900">
+                  <Text accessibilityRole="header" className="text-xl font-extrabold text-ink">
                     {p.title}
                   </Text>
-                  <Text className="text-sm text-zinc-500">From {p.trainer}</Text>
-                  {p.notes ? <Text className="mt-1 text-base text-zinc-700">{p.notes}</Text> : null}
+                  <Text className="text-sm text-muted">From {p.trainer}</Text>
+                  {p.notes ? <Text className="mt-1 text-base text-muted">{p.notes}</Text> : null}
                 </View>
               </View>
               {p.days.map((d) => (
@@ -112,27 +111,27 @@ function DayCard({ day, tz }: { day: Day; tz: string }) {
   return (
     <Card className="gap-3">
       <View className="flex-row items-start justify-between gap-2">
-        <Text className="flex-1 text-[17px] font-bold text-zinc-900">{day.title}</Text>
+        <Text className="flex-1 text-[17px] font-bold text-ink">{day.title}</Text>
         {day.timesCompleted ? <StatusChip label={`Done ${day.timesCompleted}×`} tone="green" /> : null}
       </View>
       {day.exercises.map((e, i) => (
         <View key={e.id} accessible className="flex-row gap-3">
-          <View style={{ backgroundColor: TOPICS.members.tint }} className="h-7 w-7 items-center justify-center rounded-full">
-            <Text style={{ color: TOPICS.members.solid }} className="text-[13px] font-bold">
+          <View className="h-7 w-7 items-center justify-center rounded-full bg-subtle">
+            <Text className="text-[13px] font-bold tabular-nums text-ink">
               {i + 1}
             </Text>
           </View>
           <View className="flex-1">
-            <Text className="text-base font-medium text-zinc-900">{e.name}</Text>
-            {exerciseLine(e) ? <Text className="text-sm text-zinc-500">{exerciseLine(e)}</Text> : null}
-            {e.notes ? <Text className="text-sm italic text-zinc-500">{e.notes}</Text> : null}
+            <Text className="text-base font-medium text-ink">{e.name}</Text>
+            {exerciseLine(e) ? <Text className="text-sm text-muted">{exerciseLine(e)}</Text> : null}
+            {e.notes ? <Text className="text-sm italic text-muted">{e.notes}</Text> : null}
           </View>
         </View>
       ))}
-      {day.lastCompletedAt ? <Text className="text-sm text-zinc-500">Last done {dateTime(day.lastCompletedAt, tz)}</Text> : null}
+      {day.lastCompletedAt ? <Text className="text-sm text-muted">Last done {dateTime(day.lastCompletedAt, tz)}</Text> : null}
       {done ? (
-        <View accessibilityRole="alert" className="flex-row items-center gap-2 rounded-xl bg-emerald-100 p-3">
-          <Text className="flex-1 text-base font-medium text-emerald-900">Nice work — logged.</Text>
+        <View accessibilityRole="alert" className="flex-row items-center gap-2 rounded-xl bg-good-soft p-3">
+          <Text className="flex-1 text-base font-medium text-ink">Nice work — logged.</Text>
         </View>
       ) : null}
       <FormError message={complete.error ? errorMessage(complete.error) : null} />

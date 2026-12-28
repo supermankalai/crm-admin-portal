@@ -33,11 +33,11 @@ export function Rings({ color }: { color: string }) {
 }
 
 /**
- * A tab screen's header: the gym monogram with the gym and role (tap to switch gym when there is
- * more than one), round buttons on the right, then an optional line above the title (the date),
- * the title itself, and optional controls or numbers under it (`hero`).
+ * A tab screen's header: the gym monogram (or `avatar`, the member's own picture) with the gym and
+ * role (tap to switch gym when there is more than one), round buttons on the right, then an optional
+ * line above the title (the date), the title itself, and optional controls or numbers under it (`hero`).
  */
-export function BandHeader({ title, right, hero, kicker }: { title: string; right?: ReactNode; hero?: ReactNode; kicker?: string; /** @deprecated */ overlap?: boolean }) {
+export function BandHeader({ title, right, hero, kicker, avatar }: { title: string; right?: ReactNode; hero?: ReactNode; kicker?: string; avatar?: ReactNode; /** @deprecated */ overlap?: boolean }) {
   const { gym, gyms } = useSession();
   const t = useTheme();
   const router = useRouter();
@@ -46,6 +46,7 @@ export function BandHeader({ title, right, hero, kicker }: { title: string; righ
   return (
     <View className="px-4 pb-1 pt-3">
       <View className="flex-row items-center gap-3">
+        {avatar}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${gym.name}, ${ROLE_LABEL[gym.role]}${canSwitch ? ". Switch gym" : ""}`}
@@ -56,7 +57,7 @@ export function BandHeader({ title, right, hero, kicker }: { title: string; righ
           }}
           className="min-h-11 flex-1 flex-row items-center gap-3"
         >
-          <GymLogo name={gym.name} logoUrl={gym.logoUrl} brandColor={gym.brandColor} size={44} round />
+          {avatar ? null : <GymLogo name={gym.name} logoUrl={gym.logoUrl} brandColor={gym.brandColor} size={44} round />}
           <View className="flex-1">
             <View className="flex-row items-center gap-1.5">
               <Text numberOfLines={1} className="shrink text-[15px] font-semibold text-ink">

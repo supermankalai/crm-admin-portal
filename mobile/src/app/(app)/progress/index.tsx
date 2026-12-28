@@ -7,7 +7,7 @@ import { useRouter } from "expo-router";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import { MEASUREMENTS, progressSummary, seriesFor, type MeasurementKey } from "@fitcrm/shared/domain/progress";
 import { BandAction } from "@/components/band-header";
-import { SectionHeading } from "@/components/blocks";
+import { Section, SectionHeading, StatGrid } from "@/components/blocks";
 import { ProgressChart } from "@/components/progress-chart";
 import { Screen } from "@/components/screen";
 import { Card, ChipGroup, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
@@ -18,10 +18,6 @@ import { errorMessage } from "@/lib/errors";
 import { changeText, formatValue } from "@/lib/fitness";
 import { useMemberProgress, useUploadPhoto } from "@/lib/fitness-queries";
 import { date, localDay } from "@/lib/format";
-import { TOPICS, type Topic } from "@/lib/palette";
-
-/** Each measurement tile gets its own colour, in a fixed order. */
-const TILE_TOPICS: readonly Topic[] = ["visits", "members", "checkins", "expiring", "followUps", "shop", "money", "dues"];
 
 /**
  * Measurements over time (chart + list) and progress photos. Photos are private: only the member
@@ -79,54 +75,39 @@ export default function ProgressTab() {
       <FormError message={upload.error ? errorMessage(upload.error) : null} />
 
       {q.isPending ? (
-        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-56 w-full rounded-[22px]" />
       ) : q.error && !q.data ? (
         <FormError message={errorMessage(q.error)} />
       ) : entries.length === 0 ? (
         <EmptyState icon="trending-up-outline" title="Start tracking" description="Log your weight and measurements every week or two to see your progress here." />
       ) : (
         <>
-          <View className="flex-row flex-wrap gap-3">
-            {summary.map((s, i) => {
-              const topic = TOPICS[TILE_TOPICS[i % TILE_TOPICS.length]!];
-              return (
-                <View key={s.key} accessible style={{ backgroundColor: topic.tint }} className="w-[47%] grow gap-0.5 rounded-[18px] p-3.5">
-                  <Text style={{ color: topic.ink }} className="text-[13px] font-bold">
-                    {s.label}
-                  </Text>
-                  <Text className="text-[22px] font-bold text-zinc-900">{formatValue(s.key, s.latest)}</Text>
-                  {s.change !== null ? <Text className="text-xs text-zinc-700">{`${changeText(s.key, s.change)} since ${date(s.since)}`}</Text> : null}
-                </View>
-              );
-            })}
-          </View>
+          <StatGrid cells={summary.map((s) => ({ icon: "trending-up-outline" as const, value: formatValue(s.key, s.latest), label: s.label, sub: s.change !== null ? `${changeText(s.key, s.change)} since ${date(s.since)}` : undefined }))} />
 
           <Card className="gap-3">
-            <SectionHeading icon="analytics" topic="visits" title={`${meta.label} (${meta.unit})`} />
+            <SectionHeading title={`${meta.label} (${meta.unit})`} />
             {tracked.length > 1 ? <ChipGroup options={tracked.map((m) => ({ value: m.key, label: m.label }))} value={shownMetric} onChange={setMetric} /> : null}
             <ProgressChart points={seriesFor(entries, shownMetric)} unit={meta.unit} label={meta.label} />
           </Card>
 
-          <SectionHeading icon="list" topic="members" title="Entries" />
-          <View className="overflow-hidden rounded-2xl bg-white">
+          <Section title="Entries">
             {[...entries].reverse().slice(0, 30).map((e) => (
               <ListRow
                 key={e.id}
                 title={date(e.recordedOn)}
                 icon="calendar-outline"
-                topic="members"
                 subtitle={MEASUREMENTS.filter((m) => e.values[m.key] !== undefined).map((m) => `${m.label} ${formatValue(m.key, e.values[m.key]!)}`).join(" · ")}
                 onPress={() => router.push({ pathname: "/progress/log", params: { recordedOn: e.recordedOn, entryId: e.id } })}
                 accessibilityHint="Edit or delete this entry"
               />
             ))}
-          </View>
+          </Section>
         </>
       )}
 
       {q.data?.photos.length ? (
         <>
-          <SectionHeading icon="images" topic="shop" title="Photos" />
+          <SectionHeading title="Photos" />
           <View className="flex-row flex-wrap gap-2">
             {q.data.photos.map((p) => (
               <Pressable
@@ -134,10 +115,10 @@ export default function ProgressTab() {
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Progress photo from ${date(p.takenOn)}`}
                 onPress={() => router.push({ pathname: "/progress/photo", params: { id: p.id, takenOn: p.takenOn } })}
-                className="w-[31%] overflow-hidden rounded-2xl bg-white"
+                className="w-[31%] overflow-hidden rounded-[18px] bg-card"
               >
                 <Image source={{ uri: absoluteUrl(p.url)! }} style={{ width: "100%", aspectRatio: 3 / 4 }} contentFit="cover" cachePolicy="memory" accessibilityIgnoresInvertColors />
-                <Text className="px-2 py-1.5 text-xs font-medium text-zinc-700">{date(p.takenOn)}</Text>
+                <Text className="px-2 py-1.5 text-xs font-medium text-muted">{date(p.takenOn)}</Text>
               </Pressable>
             ))}
           </View>

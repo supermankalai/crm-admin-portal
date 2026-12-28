@@ -23,6 +23,7 @@ export function Screen({
   right,
   hero,
   kicker,
+  avatar,
 }: {
   title: string;
   children: ReactNode;
@@ -38,6 +39,8 @@ export function Screen({
   hero?: ReactNode;
   /** A short line above the title (the date). */
   kicker?: string;
+  /** Replaces the gym monogram in the header (the member's own picture on Home). */
+  avatar?: ReactNode;
   /** @deprecated The first card no longer overlaps the header. */
   overlap?: boolean;
 }) {
@@ -49,7 +52,7 @@ export function Screen({
   const [refreshing, setRefreshing] = useState(false);
   const isMember = gym?.role === "MEMBER";
   const readOnly = gym && !gym.access.writable;
-  const band = header ? null : <BandHeader title={title} right={right} hero={hero} kicker={kicker} />;
+  const band = header ? null : <BandHeader title={title} right={right} hero={hero} kicker={kicker} avatar={avatar} />;
 
   const body = scroll ? (
     <ScrollView
