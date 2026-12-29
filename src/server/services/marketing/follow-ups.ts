@@ -14,6 +14,7 @@ import { localDueDate, markLostInTx, setFollowUpInTx } from "./leads";
 import { todayFor } from "../members/shared";
 import { addActivity, assertDueAhead, assertMarketing, findLead, fullName, leadCrypto, marketingAvailable, OPEN } from "./shared";
 import { bookTrialInTx } from "./trial";
+import { applyStop } from "../whatsapp/lead-automation";
 
 /**
  * Lead follow-ups on the phone (docs/superpowers/specs/2026-12-27-lead-follow-ups-design.md):
@@ -68,6 +69,8 @@ export async function recordCallOutcome(
         await addActivity(tx, ctx.gym.id, lead.id, "STAGE_CHANGED", { staffId: ctx.staffId, body: `${LEAD_STAGE_LABELS.NEW} → ${LEAD_STAGE_LABELS.CONTACTED}` });
       }
       await setFollowUpInTx(tx, ctx, lead.id, dueAt!, input.note ?? OUTCOME_NOTES[outcome as keyof typeof OUTCOME_NOTES], meta);
+      // Someone answered the phone: the automatic WhatsApp reminders have done their job.
+      if (outcome === "TALKED" || outcome === "BUSY") await applyStop(tx, ctx.gym.id, lead.id, "TALKED", new Date());
     }
 
     const label = CALL_OUTCOME_LABELS[outcome];

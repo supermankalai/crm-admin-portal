@@ -22,7 +22,7 @@ import { gymAction } from "@/server/actions/gym-action";
 import { AppError } from "@/server/errors";
 import { metaGraph } from "@/server/meta/graph";
 import { getRequestMeta } from "@/server/security/request-meta";
-import { assignLead, createLead, deleteLead, linkMember, logActivity, markLost, moveStage, reopenLead, setFollowUp, updateLead } from "@/server/services/marketing/leads";
+import { assignLead, createLead, deleteLead, linkMember, logActivity, markLost, moveStage, reopenLead, resumeAutomatic, setFollowUp, stopAutomatic, updateLead } from "@/server/services/marketing/leads";
 import { datasetChoices, disconnectMeta, saveConnection, setDataset } from "@/server/services/marketing/meta/connect";
 import { refreshSpend } from "@/server/services/marketing/meta/spend";
 import { leadFormOptions } from "@/server/services/marketing/queries";
@@ -68,6 +68,17 @@ export const markLostAction = gymAction({ permission: "leads.manage", schema: ma
 
 export const reopenLeadAction = gymAction({ permission: "leads.manage", schema: leadIdSchema, write: true }, async (ctx, input) => {
   await reopenLead(ctx, input, await getRequestMeta());
+  refresh(ctx.gym.slug);
+});
+
+/** "Stop automatic messages" / "Turn back on" on the lead page (follow-ups part 2). */
+export const stopAutomaticAction = gymAction({ permission: "leads.manage", schema: leadIdSchema, write: true }, async (ctx, input) => {
+  await stopAutomatic(ctx, input, await getRequestMeta());
+  refresh(ctx.gym.slug);
+});
+
+export const resumeAutomaticAction = gymAction({ permission: "leads.manage", schema: leadIdSchema, write: true }, async (ctx, input) => {
+  await resumeAutomatic(ctx, input, await getRequestMeta());
   refresh(ctx.gym.slug);
 });
 

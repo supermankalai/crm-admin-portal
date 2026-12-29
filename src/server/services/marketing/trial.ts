@@ -10,7 +10,8 @@ import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/ten
 import type { TenantContext } from "@/server/tenant/types";
 import { newCheckInCode } from "../members/commands";
 import { memberCrypto, todayFor } from "../members/shared";
-import { optInFromLead } from "../whatsapp/consent";
+import { leadConsentSource, optInFromLead } from "../whatsapp/consent";
+import { applyStop } from "../whatsapp/lead-automation";
 import { addActivity, assertMarketing, findLead, leadCrypto, membersWithPhone } from "./shared";
 
 /**
@@ -104,8 +105,10 @@ export async function bookTrialInTx(
   }
 
   if (!memberId) memberId = await createProspect(tx, ctx, lead);
-  // The join page's WhatsApp tick; no welcome while they are only a trial visitor.
-  if (lead.whatsappUpdates) await optInFromLead(tx, memberId);
+  // The lead's WhatsApp agreement, with where it came from; no welcome while they are only a trial visitor.
+  if (lead.whatsappUpdates) await optInFromLead(tx, memberId, leadConsentSource(lead.whatsappUpdatesSource));
+  // A booked trial ends the enquiry reminders (the trial messages take over).
+  await applyStop(tx, ctx.gym.id, lead.id, "TRIAL_BOOKED", new Date());
 
   const gym = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { trialDays: true } });
   const planId = await ensureTrialPlan(tx, ctx.gym.id);

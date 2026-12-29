@@ -15,7 +15,7 @@ import { submitJoinFormAction } from "./actions";
 
 type Values = z.input<typeof joinFormSchema>;
 
-export function JoinForm({ slug, src, campaign, color }: { slug: string; src: string; campaign: string; color: string | null }) {
+export function JoinForm({ slug, gymName, src, campaign, color }: { slug: string; gymName: string; src: string; campaign: string; color: string | null }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -87,7 +87,9 @@ export function JoinForm({ slug, src, campaign, color }: { slug: string; src: st
       </label>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-0.5 size-4" {...form.register("whatsappUpdates")} />
-        <span>Send me updates about my membership on WhatsApp (welcome, payment receipts, renewal reminders). Reply STOP to end them.</span>
+        <span>
+          Send me WhatsApp messages from {gymName} about my free trial and my membership (welcome, receipts, renewal reminders). Reply STOP to end them.
+        </span>
       </label>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <Button type="submit" size="lg" disabled={pending} style={color ? { backgroundColor: color } : undefined}>

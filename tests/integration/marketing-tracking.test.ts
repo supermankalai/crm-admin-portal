@@ -157,6 +157,15 @@ describe("joining", () => {
     expect((await db().lead.findUniqueOrThrow({ where: { id: leadId } })).stage).toBe("JOINED");
   });
 
+  it("joining stops the automatic WhatsApp reminders", async () => {
+    const { leadId } = await createLead(desk, leadInputSchema.parse({ firstName: "Auto", lastName: "Join", phone: "95000 00004", source: "WALK_IN", whatsappAgreed: true }), meta);
+    await db().lead.update({ where: { id: leadId }, data: { autoStatus: "RUNNING", autoStartedAt: new Date() } });
+    const person = memberSchema.parse({ firstName: "Auto", lastName: "Join", dateOfBirth: "", healthNotes: "", email: "", phone: "+91 95000 00004", address: "", emergencyContact: { name: "", phone: "", relation: "" } });
+    const { id } = await createMember(owner, person, meta);
+    await sellMembership(desk, sale(id), meta);
+    expect(await db().lead.findUniqueOrThrow({ where: { id: leadId } })).toMatchObject({ stage: "JOINED", autoStatus: "STOPPED", autoEndReason: "JOINED" });
+  });
+
   it("a lost lead stays lost when its member checks in", async () => {
     await markLost(desk, { leadId: punchLead.leadId, reason: "PRICE", note: null }, meta);
     await db().checkIn.deleteMany({ where: { memberId: punchLead.memberId } });

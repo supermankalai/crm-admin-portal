@@ -1,6 +1,7 @@
 import "server-only";
 import { createId } from "@paralleldrive/cuid2";
 import { formatDateTime, localDateTime } from "@/domain/dates";
+import { resumeShiftDays } from "@/domain/lead-automation";
 import { canStaffMoveStage, isOpenStage, LEAD_STAGE_LABELS, LOST_REASON_LABELS, type LeadStage, type LostReason } from "@/domain/marketing";
 import type { LeadInput, LeadUpdateInput } from "@/lib/validation/marketing";
 import { recordAudit } from "@/server/audit/tenant-audit";
@@ -11,6 +12,8 @@ import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor } from "../members/shared";
+import { applyStop, leadAutomationFacts, leadAutomationSettings } from "../whatsapp/lead-automation";
+import { cancelQueued } from "../whatsapp/queue";
 import { hasPaidMembership } from "./tracking";
 import { addActivity, assertDueAhead, assertMarketing, findLead, fullName, leadCrypto, membersWithPhone, OPEN, whatsappUrl } from "./shared";
 
@@ -25,6 +28,10 @@ function guard(ctx: TenantContext, permission: "leads.manage" | "marketing.manag
   assertMarketing(ctx);
   assertWritable(ctx);
 }
+
+/** Staff ticked "Agreed to get WhatsApp messages": the four fields that record it. */
+const staffAgreement = (ctx: TenantContext, now: Date) => ({ whatsappUpdates: true, whatsappUpdatesAt: now, whatsappUpdatesSource: "STAFF" as const, whatsappUpdatesById: ctx.staffId ?? null });
+const NO_AGREEMENT = { whatsappUpdates: false, whatsappUpdatesAt: null, whatsappUpdatesSource: null, whatsappUpdatesById: null };
 
 const blindIndexOf = (ctx: TenantContext, phone: string) => {
   const bi = phoneBlindIndex(ctx.gym.id, phone);
@@ -68,6 +75,11 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
     });
     if (open) {
       await addActivity(tx, ctx.gym.id, open.id, "NOTE", { staffId: ctx.staffId, body: "Enquired again" });
+      // Their agreement goes on the open lead only if it has none (an earlier agreement keeps its time).
+      if (input.whatsappAgreed) {
+        const r = await tx.lead.updateMany({ where: { id: open.id, whatsappUpdatesAt: null }, data: staffAgreement(ctx, new Date()) });
+        if (r.count) await recordAudit(tx, ctx, { action: "lead.whatsapp_agreed", entityType: "Lead", entityId: open.id }, meta);
+      }
       if (followUp) await setFollowUpInTx(tx, ctx, open.id, followUp.dueAt, followUp.note, meta);
       return { leadId: open.id, existing: true };
     }
@@ -98,6 +110,7 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
         assignedToStaffId: assignee,
         marketingConsent: input.marketingConsent,
         consentAt: input.marketingConsent ? now : null,
+        ...(input.whatsappAgreed ? staffAgreement(ctx, now) : {}),
         memberId: linked?.id ?? null,
         // Nobody needs an alert about a lead they just added themselves.
         newNotifiedAt: assignee && assignee === ctx.staffId ? now : null,
@@ -108,6 +121,7 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
     await addActivity(tx, ctx.gym.id, id, "CREATED", { staffId: ctx.staffId, body: input.sourceDetail ? `From ${input.sourceDetail}` : null });
     if (linked) await addActivity(tx, ctx.gym.id, id, "MATCHED_MEMBER", { automatic: true, body: `Matched to member #${linked.memberNumber} by phone`, data: { memberId: linked.id } });
     await recordAudit(tx, ctx, { action: "lead.create", entityType: "Lead", entityId: id, changes: { source: input.source, assignedToStaffId: assignee } }, meta);
+    if (input.whatsappAgreed) await recordAudit(tx, ctx, { action: "lead.whatsapp_agreed", entityType: "Lead", entityId: id }, meta);
     if (followUp) await setFollowUpInTx(tx, ctx, id, followUp.dueAt, followUp.note, meta);
     return { leadId: id, existing: false };
   });
@@ -126,6 +140,10 @@ export async function updateLead(ctx: TenantContext, input: LeadUpdateInput, met
     await assertRefs(tx, input);
     const c = leadCrypto(ctx.gym.id, lead.id);
     const consentNow = input.marketingConsent && !lead.marketingConsent;
+    // WhatsApp agreement: judged by whatsappUpdatesAt, so an old join-page tick (flag only) is never withdrawn by an edit.
+    const agreed = lead.whatsappUpdatesAt !== null;
+    const now = new Date();
+    const whatsapp = input.whatsappAgreed === true && !agreed ? "agreed" : input.whatsappAgreed === false && agreed ? "withdrawn" : null;
     await tx.lead.update({
       where: { id: lead.id },
       data: {
@@ -144,10 +162,16 @@ export async function updateLead(ctx: TenantContext, input: LeadUpdateInput, met
         assignedToStaffId: input.assignedToStaffId,
         marketingConsent: input.marketingConsent,
         consentAt: input.marketingConsent ? (consentNow ? new Date() : lead.consentAt) : null,
+        ...(whatsapp === "agreed" ? staffAgreement(ctx, now) : whatsapp === "withdrawn" ? NO_AGREEMENT : {}),
       },
       select: { id: true },
     });
     await recordAudit(tx, ctx, { action: "lead.update", entityType: "Lead", entityId: lead.id }, meta);
+    if (whatsapp === "withdrawn") {
+      await applyStop(tx, ctx.gym.id, lead.id, "NO_CONSENT", now);
+      await cancelQueued(tx, ctx.gym.id, { leadId: lead.id }, "no_consent");
+    }
+    if (whatsapp) await recordAudit(tx, ctx, { action: `lead.whatsapp_${whatsapp}`, entityType: "Lead", entityId: lead.id }, meta);
     return { leadId: lead.id };
   });
 }
@@ -211,6 +235,7 @@ export async function markLostInTx(tx: Tx, ctx: TenantContext, lead: { id: strin
     select: { id: true },
   });
   await addActivity(tx, ctx.gym.id, lead.id, "LOST", { staffId: ctx.staffId, body: [LOST_REASON_LABELS[input.reason], input.note].filter(Boolean).join(": ") });
+  await applyStop(tx, ctx.gym.id, lead.id, "LOST", new Date());
   await recordAudit(tx, ctx, { action: "lead.lost", entityType: "Lead", entityId: lead.id, changes: { reason: input.reason } }, meta);
 }
 
@@ -221,6 +246,51 @@ export async function reopenLead(ctx: TenantContext, input: { leadId: string }, 
     if (lead.stage !== "LOST") throw new ValidationError("Only a lost lead can be reopened.");
     await reopenInTx(tx, ctx, lead, "CONTACTED");
     await recordAudit(tx, ctx, { action: "lead.reopen", entityType: "Lead", entityId: lead.id }, meta);
+  });
+}
+
+/**
+ * "Stop automatic messages for {name}" on the lead page: nothing automatic goes to this lead until staff
+ * turn it back on (a running enquiry sequence stops, queued messages are cancelled).
+ */
+export async function stopAutomatic(ctx: TenantContext, input: { leadId: string }, meta: RequestMeta) {
+  guard(ctx);
+  return inTenant(ctx, async (tx) => {
+    const lead = await findLead(tx, input.leadId);
+    if (lead.autoOffAt) return;
+    const now = new Date();
+    await tx.lead.update({ where: { id: lead.id }, data: { autoOffAt: now, autoOffById: ctx.staffId ?? null }, select: { id: true } });
+    await applyStop(tx, ctx.gym.id, lead.id, "STAFF", now);
+    await cancelQueued(tx, ctx.gym.id, { leadId: lead.id }, "stopped");
+    await addActivity(tx, ctx.gym.id, lead.id, "AUTO_STOPPED", { staffId: ctx.staffId, body: `Automatic messages stopped by ${ctx.user.name}` });
+    await recordAudit(tx, ctx, { action: "lead.auto_stopped", entityType: "Lead", entityId: lead.id }, meta);
+  });
+}
+
+/**
+ * "Turn back on": a sequence that staff stopped resumes from its next step, at that step's next 10:00
+ * that isn't in the past (missed steps aren't sent). A sequence that ended for another reason stays ended.
+ */
+export async function resumeAutomatic(ctx: TenantContext, input: { leadId: string }, meta: RequestMeta) {
+  guard(ctx);
+  return inTenant(ctx, async (tx) => {
+    const lead = await findLead(tx, input.leadId);
+    if (!lead.autoOffAt) return;
+    const now = new Date();
+    const restart = lead.autoStatus === "STOPPED" && lead.autoEndReason === "STAFF" && isOpenStage(lead.stage);
+    let autoShiftDays = lead.autoShiftDays;
+    if (restart) {
+      const [facts, settings] = await Promise.all([leadAutomationFacts(tx, ctx.gym.id, [lead.id], now), leadAutomationSettings(tx, ctx.gym.id)]);
+      const f = facts.get(lead.id);
+      if (f) autoShiftDays = resumeShiftDays({ ...f, autoOffAt: null }, settings, now, ctx.gym.timezone);
+    }
+    await tx.lead.update({
+      where: { id: lead.id },
+      data: { autoOffAt: null, autoOffById: null, ...(restart ? { autoStatus: "RUNNING", autoEndReason: null, autoEndedAt: null, autoShiftDays } : {}) },
+      select: { id: true },
+    });
+    await addActivity(tx, ctx.gym.id, lead.id, "AUTO_STOPPED", { staffId: ctx.staffId, body: "Automatic messages turned back on" });
+    await recordAudit(tx, ctx, { action: "lead.auto_resumed", entityType: "Lead", entityId: lead.id, changes: { restarted: restart, autoShiftDays } }, meta);
   });
 }
 

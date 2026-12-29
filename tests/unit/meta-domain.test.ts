@@ -18,7 +18,7 @@ describe("mapMetaLead", () => {
         f("best_time_to_call", "Evening"),
         f("anything_else", "knee injury"),
       ])
-    ).toEqual({ firstName: "Priya", lastName: "Raman", phone: "+919876543210", email: "p@x.in", goal: "WEIGHT_LOSS", preferredTime: "EVENING", consent: false, note: "anything else: knee injury", test: false });
+    ).toEqual({ firstName: "Priya", lastName: "Raman", phone: "+919876543210", email: "p@x.in", goal: "WEIGHT_LOSS", preferredTime: "EVENING", consent: false, whatsapp: false, note: "anything else: knee injury", test: false });
   });
 
   it("prefers first and last name fields over the full name", () => {
@@ -38,6 +38,22 @@ describe("mapMetaLead", () => {
   it("reads consent from a ticked custom disclaimer", () => {
     expect(mapMetaLead([f("full_name", "A B")], [{ checkbox_key: "c1", is_checked: "1" }]).consent).toBe(true);
     expect(mapMetaLead([f("full_name", "A B")], [{ checkbox_key: "c1", is_checked: "" }]).consent).toBe(false);
+  });
+
+  it("reads the WhatsApp agreement from a ticked WhatsApp disclaimer or a yes to a WhatsApp question", () => {
+    expect(mapMetaLead([], [{ checkbox_key: "whatsapp_ok", is_checked: "1" }]).whatsapp).toBe(true);
+    expect(mapMetaLead([], [{ checkbox_key: "WhatsApp_Updates", is_checked: true }]).whatsapp).toBe(true);
+    expect(mapMetaLead([], [{ checkbox_key: "whatsapp_ok", is_checked: "" }]).whatsapp).toBe(false);
+    const asked = mapMetaLead([f("full_name", "A B"), f("can_we_whatsapp_you", "Yes")]);
+    expect(asked.whatsapp).toBe(true);
+    expect(asked.note).toBeNull();
+    expect(mapMetaLead([f("whatsapp_updates?", "checked")]).whatsapp).toBe(true);
+    expect(mapMetaLead([f("can_we_whatsapp_you", "No")])).toMatchObject({ whatsapp: false, note: "can we whatsapp you: No" });
+  });
+
+  it("a checked terms box is consent for offers, not WhatsApp", () => {
+    expect(mapMetaLead([], [{ checkbox_key: "terms", is_checked: "1" }])).toMatchObject({ consent: true, whatsapp: false });
+    expect(mapMetaLead([f("phone_number", "+911234567890")]).whatsapp).toBe(false);
   });
 });
 
