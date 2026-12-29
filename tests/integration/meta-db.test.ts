@@ -21,12 +21,12 @@ const store = (leadgen: string, page = "p-a") =>
   anon((tx) => tx.$queryRaw<{ id: string | null }[]>`SELECT app_meta_webhook_store(${page}, ${leadgen}, '900', '501', now()) AS id`).then((r) => r[0].id);
 const claim = (eventId: string) => anon((tx) => tx.$queryRaw<{ gym_id: string; page_token_enc: string; leadgen_id: string; via_import: boolean }[]>`SELECT * FROM app_meta_event_claim(${eventId})`);
 
-function create(eventId: string, over: Partial<{ phoneBi: string; created: Date; test: boolean; platform: string }> = {}) {
-  const o = { phoneBi: "bi-1", created: new Date(), test: false, platform: "fb", ...over };
+function create(eventId: string, over: Partial<{ phoneBi: string; created: Date; test: boolean; platform: string; whatsapp: boolean }> = {}) {
+  const o = { phoneBi: "bi-1", created: new Date(), test: false, platform: "fb", whatsapp: false, ...over };
   return anon((tx) =>
     tx.$queryRaw<{ r: string }[]>`
       SELECT app_meta_lead_create(${eventId}, ${createId()}, 'Priya', 'Raman', 'v1.x.y.z', ${o.phoneBi}, NULL, 'WEIGHT_LOSS', NULL, false, NULL,
-                                  ${o.platform}, '900', '501', '401', '301', 'New year offer', ${o.test}, ${o.created}, false) AS r`
+                                  ${o.platform}, '900', '501', '401', '301', 'New year offer', ${o.test}, ${o.created}, false, ${o.whatsapp}) AS r`
   ).then((r) => r[0].r);
 }
 
@@ -133,6 +133,24 @@ describe("creating the lead", () => {
     await claim(id);
     await create(id);
     expect((await leadByMeta("1001")).newNotifiedAt).not.toBeNull();
+  });
+
+  it("records the WhatsApp agreement at Meta's lead time, so an old imported lead never starts messages", async () => {
+    const created = new Date(Date.now() - 3 * DAY);
+    await newLead("1001", { created, whatsapp: true });
+    expect(await leadByMeta("1001")).toMatchObject({ whatsappUpdates: true, whatsappUpdatesAt: created, whatsappUpdatesSource: "META_FORM" });
+    await newLead("1003", { phoneBi: "bi-3" });
+    expect(await leadByMeta("1003")).toMatchObject({ whatsappUpdates: false, whatsappUpdatesAt: null, whatsappUpdatesSource: null });
+  });
+
+  it("a repeat with the tick moves the agreement to the later time, never back", async () => {
+    const first = new Date(Date.now() - 3 * DAY);
+    await newLead("1001", { created: first, whatsapp: true });
+    await newLead("1002", { created: new Date(first.getTime() - DAY), whatsapp: true });
+    expect((await leadByMeta("1001")).whatsappUpdatesAt).toEqual(first);
+    const later = new Date(Date.now() - DAY);
+    await newLead("1004", { created: later, whatsapp: true });
+    expect((await leadByMeta("1001")).whatsappUpdatesAt).toEqual(later);
   });
 
   it("refuses an event that wasn't claimed", async () => {
