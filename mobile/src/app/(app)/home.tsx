@@ -56,7 +56,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen title={title} avatar={<MemberAvatar />} right={<HomeActions />} onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
+    <Screen title={title} neu avatar={<MemberAvatar />} right={<HomeActions />} onRefresh={() => qc.invalidateQueries({ queryKey: gymKey(gym?.slug ?? "none") })}>
       <Entrance index={0} playKey="home">
         <MemberCard onRenew={() => setRenewing(true)} />
       </Entrance>

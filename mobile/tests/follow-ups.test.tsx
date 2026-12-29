@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AppState, Linking } from "react-native";
+import { AppState, Linking, StyleSheet } from "react-native";
 import DashboardTab from "@/app/(app)/dashboard";
 import FollowUpsScreen from "@/app/(app)/followups";
 import { __resetMotionForTests } from "@/components/motion";
 import { markCallStarted, takeReturnedCall } from "@/lib/follow-up-queries";
 import { targetRoute } from "@/lib/inbox-queries";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
+import { NEU } from "@/lib/tokens";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
@@ -410,5 +411,16 @@ describe("dashboard", () => {
     expect(screen.getByText("In 2 days")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Meena Sundar, Quarterly, ends in 2 days" }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/members/[memberId]", params: { memberId: "m1" } });
+  });
+
+  it("sits on the soft surface: the hero raised, the month bar and class times pressed in", async () => {
+    const hiit = { id: "c1", className: "HIIT Blast", startsAt: "2026-12-27T12:30:00.000Z", trainer: "Divya", room: "Studio 1", booked: 18, capacity: 20, waitlisted: 0, status: "SCHEDULED", classColor: "#22c55e" };
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 1240000, monthMinor: 32450000 }, todaysClasses: [hiit] };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("HIIT Blast")).toBeTruthy();
+    const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style) as { boxShadow?: string };
+    expect(style("dash-hero").boxShadow).toBe(NEU.dark.raised);
+    expect(style("month-bar").boxShadow).toBe(NEU.dark.inset);
+    expect(style("class-time").boxShadow).toBe(NEU.dark.inset);
   });
 });

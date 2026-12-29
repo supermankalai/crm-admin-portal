@@ -7,6 +7,7 @@ import { initials } from "@/lib/palette";
 import { useTheme } from "@/lib/theme";
 import { toneColours, type Tone } from "@/lib/tones";
 import { CountUp, PressScale } from "./motion";
+import { useNeu, useRaisedStyle, useWellStyle } from "./neu";
 import { useCardStyle } from "./ui";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -14,12 +15,14 @@ type IconName = keyof typeof Ionicons.glyphMap;
 /** A neutral rounded square with an icon; a tone (good, attention, problem) tints it softly. */
 export function IconSquare({ icon, tone, color, size = 36 }: { icon: IconName; tone?: Tone; /** Icon colour, when it carries meaning. */ color?: string; size?: number }) {
   const t = useTheme();
+  const neu = useNeu();
+  const well = useWellStyle();
   const toned = tone ? toneColours(tone, t) : null;
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, borderRadius: size >= 36 ? 14 : Math.round(size * 0.36), ...(toned ? { backgroundColor: toned.bg } : null) }}
+      style={{ width: size, height: size, borderRadius: size >= 36 ? 14 : Math.round(size * 0.36), ...(toned ? { backgroundColor: toned.bg } : neu ? well : null) }}
       className={`items-center justify-center ${toned ? "" : "bg-subtle"}`}
     >
       <Ionicons name={icon} size={Math.round(size * 0.5)} color={color ?? toned?.fg ?? t.ink} />
@@ -112,11 +115,13 @@ export function ChoiceCards<T extends string>({ label, options, value, onChange 
 /** A circle with a person's initials. */
 export function InitialsAvatar({ name, size = 44 }: { name: string; size?: number }) {
   const t = useTheme();
+  const neu = useNeu();
+  const well = useWellStyle();
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, borderRadius: size / 2 }}
+      style={{ width: size, height: size, borderRadius: size / 2, ...(neu ? well : null) }}
       className="items-center justify-center bg-subtle"
     >
       <Text style={{ color: t.ink, fontSize: Math.round(size * 0.36), fontWeight: "700" }}>{initials(name)}</Text>
@@ -176,8 +181,26 @@ function StatGridCell({ cell }: { cell: StatCell }) {
 /** Numbers that belong together, two to a row in one card, split by hairlines (board A). */
 export function StatGrid({ cells }: { cells: StatCell[] }) {
   const card = useCardStyle();
+  const neu = useNeu();
+  const raised = useRaisedStyle();
   const rows: StatCell[][] = [];
   for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
+  if (neu) {
+    // On the soft surface each number is its own raised tile; an odd last one runs full width.
+    return (
+      <View className="gap-3">
+        {rows.map((row, r) => (
+          <View key={r} className="flex-row gap-3">
+            {row.map((cell) => (
+              <View key={cell.label} testID="stat-tile" className="flex-1 overflow-hidden rounded-[20px]" style={raised}>
+                <StatGridCell cell={cell} />
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
   return (
     <View className="overflow-hidden rounded-[22px] bg-card" style={card}>
       {rows.map((row, r) => (

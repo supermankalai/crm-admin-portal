@@ -7,6 +7,7 @@ import { autoSummaryText } from "@fitcrm/shared/domain/follow-ups";
 import { IconSquare } from "@/components/blocks";
 import { PressScale } from "@/components/motion";
 import { StatusChip } from "@/components/status-chip";
+import { Well } from "@/components/neu";
 import { useCardStyle } from "@/components/ui";
 import { useBrand } from "@/hooks/use-brand";
 import { useTheme } from "@/lib/theme";
@@ -46,9 +47,9 @@ export function FollowUpsCard({ data }: { data: FollowUpSummary }) {
         </View>
         {data.total > 0 ? (
           <View className="flex-row items-center gap-2.5">
-            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
-              <View style={{ width: `${Math.round((data.done / data.total) * 100)}%`, backgroundColor: mark }} className="h-full rounded-full" />
-            </View>
+            <Well className="h-1.5 flex-1 overflow-hidden rounded-full">
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: `${Math.round((data.done / data.total) * 100)}%`, backgroundColor: mark }} className="h-full rounded-full" />
+            </Well>
             <Text className="text-xs font-medium text-muted">{`${data.done} of ${data.total} done`}</Text>
           </View>
         ) : null}

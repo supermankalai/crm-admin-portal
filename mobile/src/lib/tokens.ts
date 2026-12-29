@@ -42,13 +42,13 @@ function withSoft(base: Omit<Tokens, "goodSoft" | "warnSoft" | "badSoft">, alpha
 export const TOKENS: Record<ThemeName, Tokens> = {
   dark: withSoft(
     {
-      page: "#0B0B0C",
-      card: "#161618",
-      subtle: "#222225",
-      line: "rgba(255,255,255,0.08)",
-      ink: "#F4F4F5",
-      muted: "#A1A1AA",
-      tabbar: "#111113",
+      page: "#1C1F26",
+      card: "#23262E",
+      subtle: "#16181D",
+      line: "rgba(255,255,255,0.06)",
+      ink: "#ECEEF2",
+      muted: "#A3A9B4",
+      tabbar: "#1C1F26",
       good: "#4ADE80",
       warn: "#FBBF24",
       bad: "#F87171",
@@ -74,6 +74,28 @@ export const TOKENS: Record<ThemeName, Tokens> = {
     },
     0.12
   ),
+};
+
+/**
+ * The soft surface of the Home screens (Dashboard, the trainer's Schedule, member Home): cards and
+ * buttons are the page colour raised with a light top-left edge and a deep bottom-right shadow;
+ * wells, bars and the chosen tab are pressed in. `rim` is the faint border on raised parts.
+ */
+export type Neu = { raised: string; raisedSmall: string; inset: string; rim: string };
+
+export const NEU: Record<ThemeName, Neu> = {
+  dark: {
+    raised: "-6px -6px 14px rgba(255,255,255,0.035), 8px 8px 20px rgba(0,0,0,0.55)",
+    raisedSmall: "-4px -4px 10px rgba(255,255,255,0.035), 5px 5px 12px rgba(0,0,0,0.5)",
+    inset: "inset 3px 3px 7px rgba(0,0,0,0.6), inset -3px -3px 7px rgba(255,255,255,0.03)",
+    rim: "rgba(255,255,255,0.04)",
+  },
+  light: {
+    raised: "-6px -6px 14px rgba(255,255,255,0.95), 8px 8px 20px rgba(23,23,26,0.1)",
+    raisedSmall: "-4px -4px 10px rgba(255,255,255,0.95), 5px 5px 12px rgba(23,23,26,0.1)",
+    inset: "inset 3px 3px 7px rgba(23,23,26,0.1), inset -3px -3px 7px rgba(255,255,255,0.9)",
+    rim: "rgba(255,255,255,0.6)",
+  },
 };
 
 /** The CSS variable behind each token; the class name is the variable without its dashes. */

@@ -9,6 +9,7 @@ import { deriveBrand } from "@/lib/colors";
 import { __resetSessionForTests, __setSessionForTests } from "@/lib/session";
 import { applyTheme } from "@/lib/theme";
 import { TOKENS } from "@/lib/tokens";
+import { toneColours } from "@/lib/tones";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 jest.mock("expo-image", () => ({ Image: () => null }));
@@ -52,8 +53,9 @@ describe("calm shared components", () => {
   });
 
   it("StatusChip uses status tokens", async () => {
+    // On the charcoal surface the red is lifted just enough to stay readable on its soft chip.
     const view = await render(<StatusChip label="Expired" tone="red" />);
-    expect(StyleSheet.flatten(screen.getByText("Expired").props.style).color).toBe(TOKENS.dark.bad);
+    expect(StyleSheet.flatten(screen.getByText("Expired").props.style).color).toBe(toneColours("red", TOKENS.dark).fg);
     await act(async () => applyTheme("light"));
     await view.rerender(<StatusChip label="Expired" tone="red" />);
     expect(StyleSheet.flatten(screen.getByText("Expired").props.style).color).toBe(TOKENS.light.bad);

@@ -7,6 +7,7 @@ import { useSession } from "@/hooks/use-session";
 import { Banner } from "./ui";
 import { useTheme } from "@/lib/theme";
 import { BandHeader } from "./band-header";
+import { NeuSurface } from "./neu";
 
 /**
  * Standard tab screen on the page colour: the header (gym, title, optional controls), offline /
@@ -24,6 +25,7 @@ export function Screen({
   hero,
   kicker,
   avatar,
+  neu = false,
 }: {
   title: string;
   children: ReactNode;
@@ -41,6 +43,8 @@ export function Screen({
   kicker?: string;
   /** Replaces the gym monogram in the header (the member's own picture on Home). */
   avatar?: ReactNode;
+  /** A Home screen: cards and header buttons raised, wells pressed in (see components/neu). */
+  neu?: boolean;
 }) {
   const online = useOnline();
   const { gym, offline } = useSession();
@@ -86,7 +90,7 @@ export function Screen({
     </>
   );
 
-  return (
+  const page = (
     <View className="flex-1 bg-page">
       {header ?? <View style={{ height: insets.top }} />}
       {!online || offline ? (
@@ -108,4 +112,5 @@ export function Screen({
       {body}
     </View>
   );
+  return neu ? <NeuSurface>{page}</NeuSurface> : page;
 }

@@ -41,9 +41,9 @@ describe("colour tokens", () => {
   });
 
   it("tokens: the exact values from the design", () => {
-    expect(SOLID.map((k) => TOKENS.dark[k])).toEqual(["#0B0B0C", "#161618", "#222225", "#F4F4F5", "#A1A1AA", "#111113", "#4ADE80", "#FBBF24", "#F87171", "#E11D48"]);
+    expect(SOLID.map((k) => TOKENS.dark[k])).toEqual(["#1C1F26", "#23262E", "#16181D", "#ECEEF2", "#A3A9B4", "#1C1F26", "#4ADE80", "#FBBF24", "#F87171", "#E11D48"]);
     expect(SOLID.map((k) => TOKENS.light[k])).toEqual(["#F5F5F2", "#FFFFFF", "#F0F0EC", "#17171A", "#6B6B70", "#FFFFFF", "#15803D", "#B45309", "#B91C1C", "#E11D48"]);
-    expect([TOKENS.dark.line, TOKENS.light.line]).toEqual(["rgba(255,255,255,0.08)", "#E8E8E3"]);
+    expect([TOKENS.dark.line, TOKENS.light.line]).toEqual(["rgba(255,255,255,0.06)", "#E8E8E3"]);
   });
 
   it("global.css matches TOKENS", () => {
@@ -96,8 +96,8 @@ describe("the gym colour", () => {
 
   it("deriveBrand matches the approved boards", () => {
     const green = deriveBrand("#0A3D12", "dark");
-    expect([green.accent.toLowerCase(), green.fill.toLowerCase()]).toEqual(["#19992d", "#157f25"]);
-    expect(deriveBrand("#4338CA", "dark").fill.toLowerCase()).toBe("#5a50d0");
+    expect([green.accent.toLowerCase(), green.fill.toLowerCase()]).toEqual(["#1ba631", "#178c29"]);
+    expect(deriveBrand("#4338CA", "dark").fill.toLowerCase()).toBe("#7168d7");
     // One step darker than the plan's #cd4d0b: Light links are measured against the page (darker than cards).
     expect(deriveBrand("#EA580C", "light").accent.toLowerCase()).toBe("#be480a");
   });

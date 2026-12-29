@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { MEASUREMENTS, type MeasurementKey } from "@fitcrm/shared/domain/progress";
 import type { WorkoutPlanFormValues } from "@fitcrm/shared/validation/fitness";
 import type { PlanDetail, ScheduleItem } from "./fitness-queries";
+import { dayLabel, localDay, time } from "./format";
 
 /** Display rules for workouts, progress and the trainer schedule (kept testable, out of screens). */
 
@@ -87,6 +88,25 @@ export function localToIso(day: string, hhmm: string, timeZone: string): string 
 }
 
 /** Has this session started? (For event handlers — reads the clock.) */
+/** The trainer's next class or PT session that hasn't ended (never a shift or a closed session). */
+export function upNext(items: ScheduleItem[], now = Date.now()): Exclude<ScheduleItem, { kind: "shift" }> | null {
+  let next: Exclude<ScheduleItem, { kind: "shift" }> | null = null;
+  for (const item of items) {
+    if (item.kind === "shift" || item.status !== "SCHEDULED" || new Date(item.endsAt).getTime() <= now) continue;
+    if (!next || new Date(item.startsAt).getTime() < new Date(next.startsAt).getTime()) next = item;
+  }
+  return next;
+}
+
+/** When the next session starts: "Now", "in 25 min" within the hour, else "Today, 4:30 pm" or the day and time. */
+export function upNextWhen(item: { startsAt: string; endsAt: string }, now: number, timeZone: string) {
+  const mins = Math.ceil((new Date(item.startsAt).getTime() - now) / 60_000);
+  if (mins <= 0) return "Now";
+  if (mins < 60) return `in ${mins} min`;
+  const today = localDay(new Date(now).toISOString(), timeZone) === localDay(item.startsAt, timeZone);
+  return `${today ? "Today" : dayLabel(item.startsAt, timeZone)}, ${time(item.startsAt, timeZone)}`;
+}
+
 export function hasStarted(iso: string, now = Date.now()) {
   return new Date(iso).getTime() <= now;
 }
