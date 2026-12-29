@@ -1,12 +1,13 @@
 /**
  * A member's referral code: the letters of their first name (upper case, up to 6) and their
  * member number, e.g. PRIYA42. Member numbers are unique per gym, so the code needs no column.
+ * Only A-Z count, exactly as app_join_form_submit() compares them in SQL.
  */
 
 const NAME_LETTERS = 6;
 
 export function referralCode(firstName: string, memberNumber: number): string {
-  const letters = firstName.normalize("NFKD").replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, NAME_LETTERS);
+  const letters = firstName.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, NAME_LETTERS);
   return `${letters || "GYM"}${memberNumber}`;
 }
 

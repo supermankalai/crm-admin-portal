@@ -95,3 +95,8 @@ REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."WhatsAppWebhookEvent" FROM 
 -- play records are append-only.
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."StudioClip" FROM gym_app;
 REVOKE UPDATE, DELETE ON "gym-admin-portal"."StudioPlay" FROM gym_app;
+
+-- Guest passes are written only by app_guest_pass_create() (and deleted with their lead);
+-- freeze requests are cancelled or decided, never deleted.
+REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."GuestPass" FROM gym_app;
+REVOKE DELETE ON "gym-admin-portal"."FreezeRequest" FROM gym_app;

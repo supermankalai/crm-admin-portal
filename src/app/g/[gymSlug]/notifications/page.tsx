@@ -1,7 +1,7 @@
 import { gymBase } from "@/lib/gym-url";
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Info, Megaphone, MessageCircle, ShoppingBag, UserX, Users, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BellOff, CalendarClock, CreditCard, Dumbbell, Fingerprint, Gauge, Gift, Info, Megaphone, MessageCircle, PauseCircle, ShoppingBag, UserX, Users, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { StatusDot } from "@/components/status-dot";
@@ -46,10 +46,14 @@ const ICON: Record<NotificationType, LucideIcon> = {
   SHOP_ORDER_CANCELLED: ShoppingBag,
   ONLINE_PAYMENT_RECEIVED: CreditCard,
   ONLINE_PAYMENT_ATTENTION: CreditCard,
+  FREEZE_REQUEST: PauseCircle,
   // Member-only kinds (never sent to staff), mapped for completeness.
   CLASS_REMINDER: CalendarClock,
   WAITLIST_PROMOTED: Users,
   PAYMENT_DUE: CreditCard,
+  FREEZE_APPROVED: PauseCircle,
+  FREEZE_DECLINED: PauseCircle,
+  REFERRAL_REWARD: Gift,
 };
 
 export default async function NotificationsPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ view?: string; page?: string }> }) {

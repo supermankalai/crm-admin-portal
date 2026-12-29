@@ -713,6 +713,9 @@ export const notificationTypeSchema = z.enum([
   "ONLINE_PAYMENT_ATTENTION",
 ]);
 
+/** Fixed for older APKs: newer kinds are sent as SYSTEM (src/server/services/app-inbox.ts). */
+export type AppNotificationType = z.infer<typeof notificationTypeSchema>;
+
 export const notificationIdParamsSchema = z.object({ notificationId: z.string().min(1).max(64) });
 
 export const notificationItemSchema = z.object({
