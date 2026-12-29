@@ -5,8 +5,8 @@ import { z } from "zod";
 import {
   cancelMembershipSchema,
   freezeSchema,
-  MEMBER_STATUS_FILTERS,
   memberIdSchema,
+  memberListQuerySchema,
   memberImportSchema,
   memberNoteSchema,
   memberSchema,
@@ -29,18 +29,9 @@ const refresh = (slug: string, memberId?: string) => {
   revalidatePath(`/g/${slug}/dashboard`);
 };
 
-/** The members list in the split view: same search, filters and visibility as the page. */
+/** The members table: same search, filters and visibility as the page. */
 export const listMembersAction = gymAction(
-  {
-    permission: "members.view",
-    schema: z.object({
-      q: z.string().trim().max(100).optional(),
-      status: z.enum(MEMBER_STATUS_FILTERS).optional(),
-      sort: z.enum(["recent", "name", "number"]).optional(),
-      page: z.number().int().min(1).max(100_000).optional(),
-    }),
-    write: false,
-  },
+  { permission: "members.view", schema: memberListQuerySchema, write: false },
   async (ctx, input) => browserList(ctx, input)
 );
 

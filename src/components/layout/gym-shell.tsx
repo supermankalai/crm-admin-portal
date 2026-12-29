@@ -429,7 +429,8 @@ export function GymShell({
               <Search />
             </Button>
             {headerActions}
-            {addMemberHref && (
+            {/* The members table has its own Add member beside Import and Export. */}
+            {addMemberHref && pathname !== `${base}/members` && (
               <Button asChild className="hidden md:inline-flex">
                 <Link href={addMemberHref}>
                   <Plus /> Add member

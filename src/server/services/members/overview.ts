@@ -96,3 +96,17 @@ export async function memberVisitDays(ctx: TenantContext, memberId: string): Pro
     return { days, hours: rows.map((r) => Number(localTime(r.checkedInAt, tz).slice(0, 2))) };
   });
 }
+
+/** The members list's Filter panel: plans by name, and trainers for staff who see every member. */
+export async function memberFilterOptions(ctx: TenantContext): Promise<{ plans: { id: string; name: string }[]; trainers: { id: string; name: string }[] }> {
+  assertCan(ctx, "members.view");
+  return inTenant(ctx, async (tx) => {
+    const plans = await tx.membershipPlan.findMany({ where: { deletedAt: null, type: { not: "TRIAL" } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    const trainers = ctx.permissions.has("members.viewAll")
+      ? (await tx.staffMember.findMany({ where: { status: "ACTIVE", role: "TRAINER" }, select: { id: true, user: { select: { name: true } } } }))
+          .map((t) => ({ id: t.id, name: t.user.name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+    return { plans, trainers };
+  });
+}
