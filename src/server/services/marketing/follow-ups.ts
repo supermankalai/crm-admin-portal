@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { addDays, dayBounds, toDateString, type DateString } from "@/domain/dates";
 import { CALL_OUTCOME_LABELS, CALL_OUTCOMES, defaultScope, NEW_ENQUIRY_NOTE, OUTCOME_NOTES, outcomesFor, type CallOutcome, type FollowUpDay, type FollowUpScope } from "@/domain/follow-ups";
 import { enquiryOf } from "@/domain/lead-automation";
+import { formatMemberNumber } from "@/domain/member-search";
 import { isOpenStage, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type LeadStage } from "@/domain/marketing";
 import { isEnquiryKind, isLeadKind, type WaLeadKind } from "@/domain/whatsapp";
 import type { CallOutcomeInput } from "@/lib/validation/marketing";
@@ -109,6 +110,8 @@ export type FollowUpLead = {
   repliedAt: string | null;
   /** The gym uses its WhatsApp number in the WhatsApp Business app too (coexistence), so staff can read replies there. */
   canReadReplies: boolean;
+  /** A member gave them a guest pass: whose guest, for which day, and when it was sent. */
+  guestOf: { memberName: string; memberNumber: string; visitDate: DateString; sentAt: string } | null;
 };
 export type DoneLead = {
   id: string;
@@ -198,6 +201,7 @@ const LEAD_SELECT = {
   createdAt: true,
   assignedToStaffId: true,
   waRepliedAt: true,
+  guestPass: { select: { visitDate: true, createdAt: true, member: { select: { firstName: true, lastName: true, memberNumber: true } } } },
 } satisfies Prisma.LeadSelect;
 
 /**
@@ -271,6 +275,9 @@ async function cardsFor(tx: Tx, ctx: TenantContext, leads: Prisma.LeadGetPayload
       autoWhatsApp: auto.get(l.id) ?? null,
       repliedAt: repliedAt(l),
       canReadReplies: conn?.coexistence ?? false,
+      guestOf: l.guestPass
+        ? { memberName: fullName(l.guestPass.member), memberNumber: formatMemberNumber(l.guestPass.member.memberNumber), visitDate: toDateString(l.guestPass.visitDate), sentAt: l.guestPass.createdAt.toISOString() }
+        : null,
     }))
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 }

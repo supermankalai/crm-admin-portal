@@ -1,6 +1,6 @@
 import "server-only";
 import { bannerStatus, defaultButtonText, type BannerAction, type BannerKind, type BannerTheme } from "@/domain/banners";
-import { monthBounds, toDateString } from "@/domain/dates";
+import { addDays, monthBounds, toDateString } from "@/domain/dates";
 import { currentMembership } from "@/domain/membership";
 import { signedFilePath } from "@/server/mobile/files";
 import { BANNER_SELECT, bannerTargetOk, loadBannerTargets, type BannerRow } from "@/server/services/banners/views";
@@ -71,6 +71,8 @@ export type MemberHomeSummary = {
   daysLeft: number | null;
   visitsThisMonth: number;
   nextClass: { name: string; startsAt: string } | null;
+  /** A freeze the member asked for that is waiting for the gym. */
+  freezeRequest: { id: string; startDate: string; days: number; newEndDate: string } | null;
 };
 
 /** How far ahead the home screen looks for the member's next booked class. */
@@ -85,14 +87,17 @@ export async function memberHomeSummary(ctx: MemberContext): Promise<MemberHomeS
 
   const month = monthBounds(day, ctx.gym.timezone);
   const now = new Date();
-  const { visits, schedule, booked } = await inMember(ctx, async (tx) => {
+  const { visits, schedule, booked, pending } = await inMember(ctx, async (tx) => {
+    const pending = current
+      ? await tx.freezeRequest.findFirst({ where: { membershipId: current.row.id, status: "PENDING" }, select: { id: true, startDate: true, days: true } })
+      : null;
     const visits = await tx.checkIn.count({ where: { memberId: ctx.memberId, checkedInAt: { gte: month.start, lt: month.end } } });
     const booked = await tx.booking.findMany({ where: { memberId: ctx.memberId, status: "BOOKED" }, select: { sessionId: true } });
     const schedule = booked.length
       ? await tx.$queryRaw<{ id: string; starts_at: Date; status: string; class_name: string }[]>`
           SELECT id, starts_at, status, class_name FROM member_class_schedule(${now}, ${new Date(now.getTime() + NEXT_CLASS_DAYS * 86_400_000)})`
       : [];
-    return { visits, schedule, booked };
+    return { visits, schedule, booked, pending };
   });
   const mine = new Set(booked.map((b) => b.sessionId));
   const next = schedule.find((s) => mine.has(s.id) && s.status === "SCHEDULED");
@@ -103,6 +108,9 @@ export async function memberHomeSummary(ctx: MemberContext): Promise<MemberHomeS
     daysLeft: state === "active" && v ? v.daysRemaining : null,
     visitsThisMonth: visits,
     nextClass: next ? { name: next.class_name, startsAt: next.starts_at.toISOString() } : null,
+    freezeRequest: pending && current
+      ? { id: pending.id, startDate: toDateString(pending.startDate), days: pending.days, newEndDate: addDays(current.endDate, pending.days) }
+      : null,
   };
 }
 

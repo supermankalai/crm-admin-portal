@@ -101,7 +101,7 @@ describe("home over the mobile API", () => {
   it("summary returns plan, visits and next class", async () => {
     const r = await callApi<{ planName: string | null; state: string; daysLeft: number | null; visitsThisMonth: number; nextClass: unknown }>(summaryRoute.GET, { token: tokens.alice });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ planName: "Monthly", state: "active", daysLeft: 10, visitsThisMonth: 1, nextClass: null });
+    expect(r.body).toEqual({ planName: "Monthly", state: "active", daysLeft: 10, visitsThisMonth: 1, nextClass: null, freezeRequest: null });
   });
 
   it("current gym carries phone and address for members", async () => {
