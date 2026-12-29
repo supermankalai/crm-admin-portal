@@ -128,7 +128,7 @@ export async function staffAlerts(ctx: TenantContext) {
 
 // ─────────────────────────────── Members ───────────────────────────────
 
-export async function staffMembers(ctx: TenantContext, query: { q?: string; status?: "active" | "frozen" | "expired" | "none"; cursor?: string }) {
+export async function staffMembers(ctx: TenantContext, query: { q?: string; status?: "active" | "frozen" | "expired" | "none" | "ending"; cursor?: string }) {
   const page = query.cursor ? Number(query.cursor) : 1;
   const r = await listMembers(ctx, { q: query.q || undefined, status: query.status, page });
   return {

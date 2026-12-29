@@ -8,6 +8,7 @@ export default function MembersLayout() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="[memberId]" options={{ title: "Member" }} />
       <Stack.Screen name="new" options={{ title: "Add member", presentation: "modal" }} />
+      <Stack.Screen name="enquiry" options={{ title: "Add enquiry", presentation: "modal" }} />
       <Stack.Screen name="pay" options={{ title: "Record payment", presentation: "modal" }} />
       <Stack.Screen name="sell" options={{ title: "Sell membership", presentation: "modal" }} />
     </Stack>

@@ -1,7 +1,8 @@
 import { useDeferredValue, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/text";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { PickBanner } from "@/components/pick-banner";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BandPill, BandSearch } from "@/components/band-header";
 import { InitialsAvatar } from "@/components/blocks";
@@ -18,6 +19,8 @@ import { useTheme } from "@/lib/theme";
 /** The trainer's assigned clients, with their plan and next session at a glance. */
 export default function ClientsTab() {
   const router = useRouter();
+  // Quick actions' "Log PT session" opens the list to pick the client first.
+  const picking = useLocalSearchParams<{ pick?: string }>().pick === "session";
   const { gym } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const q = useTrainerClients();
@@ -34,6 +37,7 @@ export default function ClientsTab() {
       right={q.data ? <BandPill>{`${q.data.clients.length} ${q.data.clients.length === 1 ? "client" : "clients"}`}</BandPill> : undefined}
       hero={(q.data?.clients.length ?? 0) > 6 ? <BandSearch label="Search clients" placeholder="Name or member number" value={text} onChangeText={setText} /> : undefined}
     >
+      {picking ? <PickBanner text="Pick the client for the PT session" /> : null}
       {q.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)
       ) : q.error && !q.data ? (
@@ -48,7 +52,11 @@ export default function ClientsTab() {
               key={c.memberId}
               accessibilityRole="button"
               accessibilityLabel={`${c.name}, ${s.label}${c.activePlan ? `, plan ${c.activePlan}` : ", no active plan"}${c.nextSession ? `, next session ${dayLabel(c.nextSession, tz)} ${time(c.nextSession, tz)}` : ""}`}
-              onPress={() => router.push({ pathname: "/clients/[memberId]", params: { memberId: c.memberId } })}
+              onPress={() => {
+                if (!picking) return router.push({ pathname: "/clients/[memberId]", params: { memberId: c.memberId } });
+                router.setParams({ pick: undefined });
+                router.push({ pathname: "/clients/session", params: { memberId: c.memberId, name: c.name } });
+              }}
               style={card}
               className="flex-row items-center gap-3 rounded-[22px] bg-card p-3.5 active:opacity-80"
             >

@@ -29,7 +29,10 @@ export function useStaffAlerts() {
   return useQuery({ queryKey: gymKey(slug, "staff", "alerts"), queryFn: () => api.call("staffAlerts"), meta: { sensitive: true } });
 }
 
-export function useStaffMembers(filters: { q: string; status?: MemberStatus }) {
+/** A Members list filter: a status, or "ending" (plan ends within 7 days). */
+export type MemberFilter = MemberStatus | "ending";
+
+export function useStaffMembers(filters: { q: string; status?: MemberFilter }) {
   const slug = useGymSlug();
   return useInfiniteQuery({
     queryKey: gymKey(slug, "staff", "members", filters),
@@ -51,6 +54,19 @@ function useAfterMoneyChange() {
   const slug = useGymSlug();
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: gymKey(slug, "staff") });
+}
+
+/** Add enquiry (Quick actions). The new lead shows on Follow-ups and the Dashboard card. */
+export function useCreateLead() {
+  const client = useQueryClient();
+  const slug = useGymSlug();
+  return useMutation({
+    mutationFn: (body: RequestOf<"staffLeadCreate">["body"]) => api.call("staffLeadCreate", { body }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: gymKey(slug, "staff", "followups") });
+      void client.invalidateQueries({ queryKey: gymKey(slug, "staff", "dashboard") });
+    },
+  });
 }
 
 export function useCreateMember() {

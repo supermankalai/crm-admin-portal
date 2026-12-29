@@ -15,9 +15,9 @@ describe("API URL configuration", () => {
 
 describe("tabs by role", () => {
   it("shows each role only its own screens", () => {
-    expect(tabsFor("MEMBER")).toEqual(["home", "classes", "workouts", "progress", "more"]);
+    expect(tabsFor("MEMBER")).toEqual(["home", "classes", "workouts", "more"]);
     expect(tabsFor("FRONT_DESK")).toEqual(["dashboard", "members", "classes", "more"]);
-    expect(tabsFor("TRAINER")).toEqual(["schedule", "clients", "classes", "plans", "more"]);
+    expect(tabsFor("TRAINER")).toEqual(["schedule", "clients", "plans", "more"]);
     expect(tabsFor("OWNER")).toContain("dashboard");
     expect(tabsFor("MEMBER")).not.toContain("members");
     expect(tabsFor("TRAINER")).not.toContain("dashboard");
