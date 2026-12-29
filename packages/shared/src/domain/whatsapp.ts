@@ -87,7 +87,7 @@ export const WA_DEFAULT_BODY: Record<WaKind, string> = {
   LEAD_FIRST: "Hi {name}, thanks for asking about {gym}! Your first workout here is free. Reply to this message and we will help you pick a day.",
   LEAD_REMINDER_1: "Hi {name}, still thinking about joining {gym}? Reply here with a day that suits you for your free trial.",
   LEAD_REMINDER_2: "Hi {name}, your free trial at {gym} is still waiting. Reply YES and our team will call you.",
-  TRIAL_BOOKED: "Your free trial at {gym} starts on {date}. Bring sports shoes, a towel and water. See you soon, {name}!",
+  TRIAL_BOOKED: "Hi {name}, your free trial at {gym} starts on {date}. Bring sports shoes, a towel and water. See you soon!",
   TRIAL_TOMORROW: "Hi {name}, your free trial at {gym} is tomorrow. Just tell the front desk your name when you arrive.",
   TRIAL_AFTER: "Thanks for training with us today, {name}! Want to keep going at {gym}? Reply here and we will share the plans.",
   TRIAL_MISSED: "We missed you at {gym}, {name}. No problem! Reply here and we will book a new day for your free trial.",
