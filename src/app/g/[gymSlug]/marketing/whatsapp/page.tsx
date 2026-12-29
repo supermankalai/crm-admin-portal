@@ -70,7 +70,6 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
     <>
       <PageHeader
         title="WhatsApp"
-        description="Automatic messages from your own WhatsApp Business number: to new enquiries and trial visitors, and to members (welcome, payment receipts and renewal reminders)."
         actions={
           live ? (
             <p className="text-sm text-muted-foreground">

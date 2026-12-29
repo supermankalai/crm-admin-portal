@@ -79,6 +79,25 @@ export type LeadFormInitial = Partial<LeadValues> & {
   oldTickOnly?: boolean;
 };
 
+/**
+ * The lead page's "Record their WhatsApp agreement": the edit form behind its own button. Lives
+ * here because a server page can't hand LeadDialog a trigger function.
+ */
+export function RecordAgreementButton(props: Omit<Parameters<typeof LeadDialog>[0], "trigger">) {
+  return (
+    <LeadDialog
+      {...props}
+      trigger={(openForm) => (
+        <div>
+          <Button size="sm" variant="outline" onClick={openForm}>
+            <Pencil aria-hidden /> Record their WhatsApp agreement
+          </Button>
+        </div>
+      )}
+    />
+  );
+}
+
 export function LeadDialog({
   gymSlug,
   staff,

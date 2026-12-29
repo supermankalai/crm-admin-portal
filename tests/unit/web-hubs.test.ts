@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHubs, HUBS, tabScrollLeft, tabStrips, type HubItem } from "@/domain/hubs";
+import { buildHubs, HUBS, tabStrips, withCurrentOpen, type HubItem, type HubKey } from "@/domain/hubs";
 import { GYM_NAV } from "@/components/layout/nav-config";
 
 const base = "/g/x";
@@ -142,21 +142,14 @@ describe("tabStrips", () => {
   });
 });
 
-describe("tabScrollLeft", () => {
-  const view = { scrollLeft: 0, width: 360 };
-
-  it("leaves the row alone when the open tab is in view", () => {
-    expect(tabScrollLeft(view, { left: 100, width: 90 })).toBe(0);
-    expect(tabScrollLeft({ scrollLeft: 50, width: 360 }, { left: 60, width: 90 })).toBe(50);
+describe("withCurrentOpen", () => {
+  it("opens the current section and keeps the ones already open", () => {
+    expect(withCurrentOpen(["money"], "classes")).toEqual(["money", "classes"]);
   });
 
-  it("scrolls right so a tab past the right edge shows, with a margin", () => {
-    // Studio at 880..980 in a 360 px wide row: its right edge plus 16 px lines up with the view's right edge.
-    expect(tabScrollLeft(view, { left: 880, width: 100 })).toBe(980 + 16 - 360);
-  });
-
-  it("scrolls left so a tab before the left edge shows, never below 0", () => {
-    expect(tabScrollLeft({ scrollLeft: 600, width: 360 }, { left: 300, width: 90 })).toBe(300 - 16);
-    expect(tabScrollLeft({ scrollLeft: 600, width: 360 }, { left: 4, width: 90 })).toBe(0);
+  it("returns the same list when the current section is already open or there is none", () => {
+    const open: HubKey[] = ["grow"];
+    expect(withCurrentOpen(open, "grow")).toBe(open);
+    expect(withCurrentOpen(open, null)).toBe(open);
   });
 });

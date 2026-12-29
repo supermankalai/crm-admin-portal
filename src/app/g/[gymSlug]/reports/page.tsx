@@ -42,7 +42,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   if (!hasFeature(ctx, "reports")) {
     return (
       <>
-        <PageHeader title="Reports" description="Revenue, attendance, retention and class popularity." />
+        <PageHeader title="Reports" />
         <UpgradeNotice message={featureMessage(planLimitsOf(ctx), "reports")} canManageBilling={hasPermission(ctx, "billing.manage")} />
       </>
     );

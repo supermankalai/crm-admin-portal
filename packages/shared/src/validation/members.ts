@@ -93,6 +93,26 @@ export const cancelMembershipSchema = z.object({
 export const MEMBER_STATUS_FILTERS = ["active", "ending", "inactive", "frozen", "expired", "none", "trial", "nofinger"] as const;
 export type MemberStatusFilter = (typeof MEMBER_STATUS_FILTERS)[number];
 
+/** Last visit: no visit in the last 14 or 30 days, or never visited. */
+export const MEMBER_LAST_VISIT_FILTERS = ["14", "30", "never"] as const;
+export type MemberLastVisitFilter = (typeof MEMBER_LAST_VISIT_FILTERS)[number];
+/** Joined: this month, or in the last 90 days. */
+export const MEMBER_JOINED_FILTERS = ["month", "90"] as const;
+export type MemberJoinedFilter = (typeof MEMBER_JOINED_FILTERS)[number];
+
+/** The members list's search and filters: the page, its live updates and the export read the same ones. */
+export const memberListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(MEMBER_STATUS_FILTERS).optional(),
+  sort: z.enum(["recent", "name", "number"]).optional(),
+  page: z.number().int().min(1).max(100_000).optional(),
+  planId: z.string().min(1).max(64).optional(),
+  lastVisit: z.enum(MEMBER_LAST_VISIT_FILTERS).optional(),
+  joined: z.enum(MEMBER_JOINED_FILTERS).optional(),
+  trainerId: z.string().min(1).max(64).optional(),
+});
+export type MemberListQuery = z.infer<typeof memberListQuerySchema>;
+
 /** Bulk import: the rows the browser read from the file. Each row is validated on the server. */
 const importCell = z.string().max(2000).optional();
 export const memberImportRowSchema = z.object({

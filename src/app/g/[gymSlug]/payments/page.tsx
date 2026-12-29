@@ -65,7 +65,6 @@ export default async function PaymentsPage({ params, searchParams }: { params: P
     <>
       <PageHeader
         title="Payments"
-        description="Money received, invoices and what is still owed."
         actions={
           canSell && (
             <Button asChild>

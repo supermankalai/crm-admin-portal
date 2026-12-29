@@ -91,7 +91,6 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
     <>
       <PageHeader
         title="Leads"
-        description="Enquiries, free trials and who joined, tracked automatically from check-ins and sales."
         actions={
           <>
             {canManage && hasPermission(ctx, "reports.export") && ctx.plan?.features.csvExport && (

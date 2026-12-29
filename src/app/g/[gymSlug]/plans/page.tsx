@@ -29,7 +29,6 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
     <>
       <PageHeader
         title="Membership plans"
-        description="What you sell: pricing, duration, freeze and cancellation rules."
         actions={canManage && <PlanDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency} online={online} />}
       />
       {plans.length === 0 ? (

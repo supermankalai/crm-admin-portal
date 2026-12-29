@@ -1,5 +1,6 @@
 import { gymBase } from "@/lib/gym-url";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { GymShell } from "@/components/layout/gym-shell";
 import { GYM_NAV } from "@/components/layout/nav-config";
 import { SubscriptionBanner } from "@/components/layout/subscription-banner";
@@ -7,6 +8,7 @@ import { SupportBanner } from "@/components/layout/support-banner";
 import type { CommandLink } from "@/components/layout/command-search";
 import { showAddEnquiry } from "@/domain/marketing";
 import { ROLE_LABELS, type Permission } from "@/domain/permissions";
+import { trialStripCookie, trialStripHidden, type SubscriptionAccess } from "@/domain/subscription-access";
 import { listMyGyms } from "@/server/services/my-gyms";
 import { unreadNotificationCount } from "@/server/services/notifications";
 import { requireGymAccess } from "@/server/tenant";
@@ -14,6 +16,13 @@ import { logoutAction } from "../../(auth)/actions";
 import { AddEnquiryButton } from "./marketing/add-enquiry";
 
 type Props = { children: React.ReactNode; params: Promise<{ gymSlug: string }> };
+
+/** Whether someone hid this gym's trial strip in the last day (from its cookie). */
+async function isTrialStripHidden(gymSlug: string, access: SubscriptionAccess): Promise<boolean> {
+  if (!access.isTrial || access.daysRemaining === null) return false;
+  const hiddenAt = (await cookies()).get(trialStripCookie(gymSlug))?.value;
+  return trialStripHidden(hiddenAt, Date.now(), Math.max(access.daysRemaining, 0));
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ctx = await requireGymAccess((await params).gymSlug);
@@ -27,6 +36,7 @@ export default async function GymLayout({ children, params }: Props) {
   const canSeeNotifications = ctx.permissions.has("notifications.view") && !ctx.supportSessionId;
   const unread = canSeeNotifications ? await unreadNotificationCount(ctx) : 0;
   const base = gymBase(ctx.gym.slug);
+  const trialHidden = await isTrialStripHidden(ctx.gym.slug, ctx.access);
   const can = (p: Permission) => ctx.permissions.has(p);
   // Support sessions and read-only gyms (expired subscription): no shortcuts to forms that would be refused.
   const canWrite = !ctx.supportSessionId && ctx.access.writable;
@@ -60,7 +70,13 @@ export default async function GymLayout({ children, params }: Props) {
       banner={
         <>
           {ctx.supportSessionId && <SupportBanner gymName={ctx.gym.name} />}
-          <SubscriptionBanner access={ctx.access} canManageBilling={ctx.permissions.has("billing.manage")} />
+          <SubscriptionBanner
+            access={ctx.access}
+            canManageBilling={ctx.permissions.has("billing.manage")}
+            gymSlug={ctx.gym.slug}
+            billingHref={`${base}/billing`}
+            trialHidden={trialHidden}
+          />
         </>
       }
       logoutAction={logoutAction}

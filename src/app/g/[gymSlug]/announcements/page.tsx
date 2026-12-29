@@ -22,7 +22,7 @@ export default async function AnnouncementsPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <PageHeader title="Announcements" description="News for your members' app and your staff: opening hours, events, class changes." />
+      <PageHeader title="Announcements" />
       <div className={cn("grid items-start gap-4 [&>*]:min-w-0", canWrite && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
         {canWrite && (
           <Panel title="New announcement" description="Appears in the app at once. Phones with alerts on get a notification with the title." className="lg:sticky lg:top-6">

@@ -6,7 +6,7 @@ import { CalendarDays, Plus, Settings2 } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { placeLabel } from "@/components/live/live-ui";
 import { EmptyState } from "@/components/empty-state";
-import { FigureStrip } from "@/components/figure-strip";
+import { FigureLine } from "@/components/figure-line";
 import { PageHeader } from "@/components/layout/page-header";
 import { Panel } from "@/components/panel";
 import { StatusDot } from "@/components/status-dot";
@@ -57,7 +57,43 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
     <>
       <PageHeader
         title={own ? "My classes" : "Classes"}
-        description={own ? "The classes you teach." : "Weekly timetable. Open a class to book members, manage the waitlist and mark attendance."}
+        toolbar={
+          <>
+            <WeekNav
+              label={`${SHORT.format(utc(monday))} – ${SHORT.format(utc(addDays(monday, 6)))}`}
+              prevHref={q(addDays(monday, -7))}
+              nextHref={q(addDays(monday, 7))}
+              currentHref={q(weekStart(today))}
+              isCurrent={monday === weekStart(today)}
+            />
+            {!own && (
+              <form className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="week" value={monday} />
+                <NativeSelect name="trainer" defaultValue={sp.trainer ?? ""} className="w-40" aria-label="Filter by trainer">
+                  <option value="">All trainers</option>
+                  {setup.trainers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                {setup.locations.length > 1 && (
+                  <NativeSelect name="location" defaultValue={sp.location ?? ""} className="w-40" aria-label="Filter by location">
+                    <option value="">All locations</option>
+                    {setup.locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+                <Button type="submit" variant="secondary">
+                  Filter
+                </Button>
+              </form>
+            )}
+          </>
+        }
         actions={
           canManage && (
             <>
@@ -81,55 +117,20 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <WeekNav
-          label={`${SHORT.format(utc(monday))} – ${SHORT.format(utc(addDays(monday, 6)))}`}
-          prevHref={q(addDays(monday, -7))}
-          nextHref={q(addDays(monday, 7))}
-          currentHref={q(weekStart(today))}
-          isCurrent={monday === weekStart(today)}
-        />
-        {!own && (
-          <form className="flex flex-wrap items-center gap-2">
-            <input type="hidden" name="week" value={monday} />
-            <NativeSelect name="trainer" defaultValue={sp.trainer ?? ""} className="w-44" aria-label="Filter by trainer">
-              <option value="">All trainers</option>
-              {setup.trainers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </NativeSelect>
-            {setup.locations.length > 1 && (
-              <NativeSelect name="location" defaultValue={sp.location ?? ""} className="w-40" aria-label="Filter by location">
-                <option value="">All locations</option>
-                {setup.locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-            <Button type="submit" variant="secondary">
-              Filter
-            </Button>
-          </form>
-        )}
-      </div>
-
       {sessions.length === 0 ? (
         <Panel>
           <EmptyState icon={<CalendarDays />} title="No classes this week" description={canManage ? "Schedule a class to get started." : undefined} />
         </Panel>
       ) : (
-        <div className="grid grid-cols-1 gap-6">
-          <FigureStrip
-            className="grid-cols-2"
+        <div className="grid grid-cols-1 gap-4">
+          <FigureLine
+            label="This week"
             items={[
-              { label: "Classes this week", value: running.length.toLocaleString("en-IN"), lead: true, hint: sessions.length > running.length ? `${sessions.length - running.length} cancelled` : undefined },
-              { label: "Spots booked", value: booked.toLocaleString("en-IN"), hint: spots > 0 ? `${Math.round((booked / spots) * 100)}% of ${spots.toLocaleString("en-IN")} spots` : undefined },
-              { label: "Full classes", value: full.toLocaleString("en-IN") },
-              { label: "On waitlists", value: waiting.toLocaleString("en-IN") },
+              { value: running.length.toLocaleString("en-IN"), label: running.length === 1 ? "class this week" : "classes this week" },
+              ...(sessions.length > running.length ? [{ value: (sessions.length - running.length).toLocaleString("en-IN"), label: "cancelled" }] : []),
+              { value: spots > 0 ? `${booked.toLocaleString("en-IN")} of ${spots.toLocaleString("en-IN")}` : booked.toLocaleString("en-IN"), label: "spots booked" },
+              { value: full.toLocaleString("en-IN"), label: "full" },
+              { value: waiting.toLocaleString("en-IN"), label: "on waitlists" },
             ]}
           />
 

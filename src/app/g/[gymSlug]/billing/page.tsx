@@ -42,7 +42,7 @@ export default async function BillingPage({ params }: { params: Promise<{ gymSlu
 
   return (
     <>
-      <PageHeader title="Plan & billing" description="Your GymPilot subscription, what it includes, and how much of it you use." />
+      <PageHeader title="Plan & billing" />
 
       {full.length > 0 && (
         <div className="mb-4 grid gap-2">
