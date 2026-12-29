@@ -13,6 +13,7 @@ import {
   deviceReviewText,
   EXPIRY_WARNING_DAYS,
   expiringText,
+  freezeRequestText,
   isNearLimit,
   limitText,
   META_RECONNECT_TEXT,
@@ -205,6 +206,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
   await personalTraining(tx, gymId, gym.timezone, today, now, toMember, direct);
   if (gym.subscription?.plan.featureLiveSessions) await liveStarting(tx, gymId, gym.timezone, now, toMember, direct);
   if (gym.subscription?.plan.featureBiometricDevices) await deviceAlerts(tx, gymId, gym.timezone, now, subjects);
+  await freezeRequestAlerts(tx, gymId, subjects);
   if (gym.subscription?.plan.featureMarketing) {
     await leadAlerts(tx, gymId, gym.timezone, today, now, direct);
     await metaAlerts(tx, gymId, direct);
@@ -382,6 +384,20 @@ async function deviceAlerts(tx: Tx, gymId: string, timeZone: string, now: Date, 
  * trial ends: "Missed trial" if they never came, "ask about joining" if they did. Each once.
  */
 /** Meta stopped accepting the gym's token: tell owners and managers once per status change. */
+/** A member asked to freeze: owners and managers, once per request, until someone answers it. */
+async function freezeRequestAlerts(tx: Tx, gymId: string, subjects: Subject[]) {
+  const waiting = await tx.freezeRequest.findMany({
+    where: { gymId, status: "PENDING", member: { deletedAt: null } },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+    select: { id: true, startDate: true, days: true, member: { select: { firstName: true, lastName: true } } },
+  });
+  for (const r of waiting) {
+    const name = `${r.member.firstName} ${r.member.lastName}`.trim();
+    subjects.push({ kind: "FREEZE_REQUEST", key: r.id, ...freezeRequestText(name, r.days, formatDate(toDateString(r.startDate))), entityType: "FreezeRequest", entityId: r.id });
+  }
+}
+
 async function metaAlerts(tx: Tx, gymId: string, direct: OutgoingNotification[]) {
   const conn = await tx.metaConnection.findUnique({ where: { gymId }, select: { id: true, status: true, statusChangedAt: true } });
   if (conn?.status !== "NEEDS_RECONNECT") return;

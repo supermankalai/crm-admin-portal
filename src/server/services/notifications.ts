@@ -91,5 +91,9 @@ async function entityHref(tx: Parameters<Parameters<typeof inTenant>[1]>[0], ctx
   if (entityType === "AccessDevice" && ctx.permissions.has("settings.manage")) return `${base}/settings?tab=devices`;
   if (entityType === "MetaConnection" && ctx.permissions.has("leads.view") && ctx.plan?.features.marketing) return `${base}/marketing/meta`;
   if (entityType === "Lead" && entityId && ctx.permissions.has("leads.view") && ctx.plan?.features.marketing) return `${base}/marketing/leads/${entityId}`;
+  if (entityType === "FreezeRequest" && entityId && ctx.permissions.has("members.view")) {
+    const r = await tx.freezeRequest.findUnique({ where: { id: entityId }, select: { memberId: true } });
+    return r ? `${base}/members/${r.memberId}` : null;
+  }
   return null;
 }

@@ -1,6 +1,10 @@
 import "server-only";
 import { addDays, formatDate, fromDateString, localTime, toDateString, type DateString } from "@/domain/dates";
 import { stageAfterTrialVisit } from "@/domain/marketing";
+import { currentMembership, type MembershipRecord } from "@/domain/membership";
+import { dedupeKey, referralRewardText } from "@/domain/notifications";
+import { recordAudit } from "@/server/audit/tenant-audit";
+import { inAppChannel } from "@/server/notifications";
 import { formatMoney } from "@/domain/money";
 import type { Tx } from "@/server/db/context";
 import type { TenantContext } from "@/server/tenant/types";
@@ -118,6 +122,57 @@ export async function onMembershipSold(
   });
   await addActivity(tx, ctx.gym.id, lead.id, "JOINED", { automatic: true, body: `${sale.planName}, ${formatMoney(sale.totalMinor, ctx.gym.currency)}`, data: { invoiceId: sale.invoiceId, wasProspect: flipped.count > 0 } });
   await applyStop(tx, ctx.gym.id, lead.id, "JOINED", new Date());
+  await rewardReferrer(tx, ctx, lead.id, sale.memberId);
+}
+
+/**
+ * The member who referred a lead that just joined gets the gym's reward days on their current
+ * plan, once per lead. With no current plan there is nothing to add to: noted, not retried.
+ * Not taken back if the joining invoice is voided later.
+ */
+async function rewardReferrer(tx: Tx, ctx: TenantContext, leadId: string, newMemberId: string) {
+  if (!ctx.plan?.features.marketing) return;
+  const lead = await tx.lead.findUnique({ where: { id: leadId }, select: { firstName: true, referredByMemberId: true, referralRewardAt: true } });
+  const referrerId = lead?.referredByMemberId;
+  if (!lead || !referrerId || lead.referralRewardAt || referrerId === newMemberId) return;
+  const { referralRewardDays: days } = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { referralRewardDays: true } });
+  if (days <= 0) return;
+
+  const day = todayFor(ctx);
+  const referrer = await tx.member.findFirst({ where: { id: referrerId, deletedAt: null }, select: { firstName: true, lastName: true } });
+  const rows = referrer
+    ? await tx.membership.findMany({
+        where: { memberId: referrerId, plan: { type: { not: "TRIAL" } } },
+        select: { id: true, status: true, startDate: true, endDate: true, cancelledAt: true, freezes: { select: { startDate: true, endDate: true } } },
+      })
+    : [];
+  const records: (MembershipRecord & { id: string })[] = rows.map((m) => ({
+    id: m.id,
+    status: m.status,
+    startDate: toDateString(m.startDate),
+    endDate: toDateString(m.endDate),
+    cancelledAt: m.cancelledAt,
+    freezes: m.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })),
+  }));
+  const current = currentMembership(records, day);
+  const name = referrer ? `${referrer.firstName} ${referrer.lastName}`.trim() : "The member who referred them";
+  if (!current || current.cancelledAt) {
+    await tx.lead.update({ where: { id: leadId }, data: { referralRewardAt: new Date(), referralRewardDays: 0 }, select: { id: true } });
+    await addActivity(tx, ctx.gym.id, leadId, "NOTE", { automatic: true, body: `${name} has no current plan, so no reward days were added.` });
+    return;
+  }
+  const newEnd = addDays(current.endDate, days);
+  await tx.membership.update({ where: { id: current.id }, data: { endDate: fromDateString(newEnd) }, select: { id: true } });
+  await tx.lead.update({ where: { id: leadId }, data: { referralRewardAt: new Date(), referralRewardDays: days }, select: { id: true } });
+  await addActivity(tx, ctx.gym.id, leadId, "NOTE", { automatic: true, body: `${name} got ${days} extra days for referring them (plan now ends ${formatDate(newEnd, ctx.gym.timezone)}).`, data: { referralReward: { memberId: referrerId, membershipId: current.id, days } } });
+  // Recorded as part of the sale by the person who made it.
+  await recordAudit(tx, ctx, { action: "membership.referral_reward", entityType: "Membership", entityId: current.id, changes: { leadId, days, endDate: { from: current.endDate, to: newEnd } } });
+  const account = await tx.memberAccount.findFirst({ where: { memberId: referrerId, status: "ACTIVE" }, select: { userId: true } });
+  if (account) {
+    await inAppChannel.send(tx, [
+      { gymId: ctx.gym.id, recipientUserId: account.userId, type: "REFERRAL_REWARD", ...referralRewardText(lead.firstName, days), entityType: "Membership", entityId: current.id, dedupeKey: dedupeKey("REFERRAL_REWARD", `lead:${leadId}`, account.userId) },
+    ]);
+  }
 }
 
 export async function onInvoiceVoided(tx: Tx, ctx: TenantContext, invoiceId: string): Promise<void> {
