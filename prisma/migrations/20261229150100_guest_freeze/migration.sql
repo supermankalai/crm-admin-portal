@@ -203,7 +203,8 @@ BEGIN
           left('Guest pass from ' || v_name, 120), v_member, true, now(), 'GUEST_PASS', p_follow_up, left(p_follow_note, 200),
           'STOPPED', now(), 'GUEST_PASS', 'GUEST_PASS', now());
   INSERT INTO "LeadActivity" (id, "gymId", "leadId", kind, automatic, body, "updatedAt")
-  VALUES (gen_random_uuid()::text, v_gym, p_lead_id, 'CREATED', true, left('Guest pass from ' || v_name, 200), now());
+  -- The history is insert-only, so it doesn't name the member (erasing them rewrites the lead's own fields).
+  VALUES (gen_random_uuid()::text, v_gym, p_lead_id, 'CREATED', true, 'Guest pass from a member', now());
   INSERT INTO "GuestPass" (id, "gymId", "memberId", "leadId", "visitDate") VALUES (p_id, v_gym, v_member, p_lead_id, p_visit);
   RETURN 'created';
 END
@@ -227,8 +228,9 @@ $$;
 REVOKE ALL ON FUNCTION app_member_referrals() FROM PUBLIC;
 
 -- ═══════════════════════════ Join page: the referral code ═══════════════════════════
--- ?ref=PRIYA42 links the lead to that member when the letters match their first name.
-DROP FUNCTION app_join_form_submit(text, text, text, text, text, text, text, text, boolean, text, text, boolean);
+-- ?ref=PRIYA42 links a NEW lead to that member when the letters match their first name. An existing
+-- lead never takes a referrer from the form: otherwise a member could type any phone with their own
+-- code and see that lead's name in their referrals.
 
 CREATE FUNCTION app_join_form_submit(p_id text, p_gym_id text, p_first text, p_last text, p_phone_enc text, p_phone_bi text,
                                      p_goal text, p_time text, p_consent boolean, p_source text, p_detail text,
@@ -283,11 +285,17 @@ BEGIN
                       "whatsappUpdatesById" = NULL, "updatedAt" = now()
      WHERE id = v_lead;
   END IF;
-  -- An earlier lead with nobody named as referrer takes this one.
-  IF v_ref IS NOT NULL THEN
-    UPDATE "Lead" SET "referredByMemberId" = v_ref, "updatedAt" = now() WHERE id = v_lead AND "referredByMemberId" IS NULL;
-  END IF;
   RETURN 'resubmitted';
 END
 $$;
 REVOKE ALL ON FUNCTION app_join_form_submit(text, text, text, text, text, text, text, text, boolean, text, text, boolean, integer, text) FROM PUBLIC;
+
+-- The signature before referral codes stays for one release: the build still running while a deploy
+-- migrates calls it. Drop it in a later migration.
+CREATE OR REPLACE FUNCTION app_join_form_submit(p_id text, p_gym_id text, p_first text, p_last text, p_phone_enc text, p_phone_bi text,
+                                                p_goal text, p_time text, p_consent boolean, p_source text, p_detail text, p_whatsapp boolean)
+RETURNS text
+LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = "gym-admin-portal", pg_temp AS $$
+  SELECT app_join_form_submit(p_id, p_gym_id, p_first, p_last, p_phone_enc, p_phone_bi, p_goal, p_time, p_consent, p_source, p_detail, p_whatsapp, NULL::integer, NULL::text);
+$$;
+REVOKE ALL ON FUNCTION app_join_form_submit(text, text, text, text, text, text, text, text, boolean, text, text, boolean) FROM PUBLIC;

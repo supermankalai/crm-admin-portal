@@ -45,7 +45,8 @@ export async function leadAutomationView(tx: Tx, ctx: TenantContext, leadId: str
     stopped: lead.autoOffAt ? { at: lead.autoOffAt, by: name(lead.autoOffById) } : null,
     guest: lead.autoEndReason === "GUEST_PASS",
     upcoming: plan.upcoming,
-    canStop: manage && !lead.autoOffAt && isOpenStage(lead.stage as LeadStage),
+    // A guest's enquiry messages never start (the member sent the invite), so there's nothing to stop.
+    canStop: manage && !lead.autoOffAt && isOpenStage(lead.stage as LeadStage) && lead.autoEndReason !== "GUEST_PASS",
     canResume: manage && !!lead.autoOffAt,
   };
 }

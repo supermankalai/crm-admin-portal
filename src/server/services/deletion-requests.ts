@@ -6,6 +6,7 @@ import { ConflictError, NotFoundError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { getStorage } from "@/server/storage";
 import { assertCan, assertWritable, inTenant } from "@/server/tenant/guards";
+import { FREEZE_REASON_LABELS } from "@/lib/validation/guest-freeze";
 import type { TenantContext } from "@/server/tenant/types";
 
 /**
@@ -56,10 +57,30 @@ export async function openDeletionRequestCount(ctx: TenantContext) {
 }
 
 async function openRequest(tx: Parameters<Parameters<typeof inTenant>[1]>[0], requestId: string) {
-  const r = await tx.accountDeletionRequest.findFirst({ where: { id: requestId }, select: { id: true, status: true, memberId: true, member: { select: { memberNumber: true, photoFileId: true } } } });
+  const r = await tx.accountDeletionRequest.findFirst({ where: { id: requestId }, select: { id: true, status: true, memberId: true, member: { select: { memberNumber: true, photoFileId: true, firstName: true, lastName: true } } } });
   if (!r) throw new NotFoundError("Request not found.");
   if (r.status !== "REQUESTED") throw new ConflictError("This request has already been handled.");
   return r;
+}
+
+/**
+ * Freeze requests and guest passes keep copies of what the member wrote and their name: notes go
+ * (a waiting request is cancelled), an approved freeze keeps only its reason label, and their
+ * guests' leads say "Guest pass from Deleted member M-000042".
+ */
+async function eraseFreezeAndGuestPassTraces(tx: Parameters<Parameters<typeof inTenant>[1]>[0], memberId: string, oldName: string, newName: string) {
+  await tx.freezeRequest.updateMany({ where: { memberId, status: "PENDING" }, data: { status: "CANCELLED" } });
+  const requests = await tx.freezeRequest.findMany({ where: { memberId }, select: { id: true, status: true, reason: true, freezeId: true } });
+  for (const q of requests) {
+    await tx.freezeRequest.update({ where: { id: q.id }, data: { note: null, ...(q.status === "DECLINED" ? { declineNote: "Removed" } : {}) }, select: { id: true } });
+    if (q.freezeId) await tx.membershipFreeze.updateMany({ where: { id: q.freezeId }, data: { reason: FREEZE_REASON_LABELS[q.reason] } });
+  }
+  if (!oldName) return;
+  const leads = await tx.lead.findMany({ where: { referredByMemberId: memberId }, select: { id: true, sourceDetail: true, nextFollowUpNote: true } });
+  const swap = (s: string | null) => (s && s.includes(oldName) ? s.split(oldName).join(newName) : s);
+  for (const l of leads) {
+    await tx.lead.update({ where: { id: l.id }, data: { sourceDetail: swap(l.sourceDetail), nextFollowUpNote: swap(l.nextFollowUpNote) }, select: { id: true } });
+  }
 }
 
 export async function completeDeletionRequest(ctx: TenantContext, requestId: string, note: string | null, meta: RequestMeta) {
@@ -89,6 +110,7 @@ export async function completeDeletionRequest(ctx: TenantContext, requestId: str
       select: { id: true },
     });
     if (photo) await tx.fileAsset.delete({ where: { id: photo.id } });
+    await eraseFreezeAndGuestPassTraces(tx, r.memberId, `${r.member.firstName} ${r.member.lastName}`.trim(), `Deleted member ${formatMemberNumber(r.member.memberNumber)}`);
     await tx.memberNote.deleteMany({ where: { memberId: r.memberId } });
     // Their leads hold the same name, phone and notes (history goes with them).
     await tx.lead.deleteMany({ where: { memberId: r.memberId } });

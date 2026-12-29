@@ -8,6 +8,7 @@ import { listInbox } from "@/server/services/app-inbox";
 import { sellMembership } from "@/server/services/billing/sell";
 import { guestPassSettings, memberReferrals, sendGuestPass, updateGuestPassSettings } from "@/server/services/marketing/guest-pass";
 import { getLead } from "@/server/services/marketing/queries";
+import { completeDeletionRequest } from "@/server/services/deletion-requests";
 import { createMember } from "@/server/services/members/commands";
 import { approveFreezeRequest, cancelFreezeRequest, declineFreezeRequest, memberFreezeInfo, pendingFreezeRequests, requestFreeze } from "@/server/services/members/freeze-requests";
 import { resolveMemberContext, type MemberContext } from "@/server/tenant/member";
@@ -179,7 +180,7 @@ describe("guest passes", () => {
     await sendGuestPass(alice, pass(), meta);
     const lead = await db().lead.findFirstOrThrow({ where: { gymId: w.gymA.id } });
     const view = (await getLead(owner, lead.id)).automation;
-    expect(view).toMatchObject({ agreement: { source: "GUEST_PASS" }, guest: true, upcoming: [], stopped: null });
+    expect(view).toMatchObject({ agreement: { source: "GUEST_PASS" }, guest: true, upcoming: [], stopped: null, canStop: false, canResume: false });
   });
 
   it("gives one neutral answer for a number it can't take, and checks the day and the plan", async () => {
@@ -215,6 +216,21 @@ describe("the referral reward", () => {
     expect(await membershipEnd()).toBe(addDays(today(), 95));
   });
 
+  it("adds to the end date another change just set, not to the one it read before (no lost freeze days)", async () => {
+    await sendGuestPass(alice, { name: "Rahul Kumar", phone: "98765 43230", visitDate: today(), agreed: true }, meta);
+    const friend = await createMember(owner, memberSchema.parse({ firstName: "Rahul", lastName: "Kumar", dateOfBirth: "", healthNotes: "", email: "", phone: "+91 98765 43230", address: "", emergencyContact: { name: "", phone: "", relation: "" } }), meta);
+    let sold: Promise<unknown> = Promise.resolve();
+    // A desk freeze moves Alice's end date by 10 days while the friend's plan is being sold.
+    await db().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "gym-admin-portal"."Membership" WHERE id = ${aliceMembership} FOR UPDATE`;
+      sold = sellMembership(desk, sale(friend.id), meta);
+      await new Promise((r) => setTimeout(r, 700));
+      await tx.membership.update({ where: { id: aliceMembership }, data: { endDate: fromDateString(addDays(today(), 90)) } });
+    });
+    await sold;
+    expect(await membershipEnd()).toBe(addDays(today(), 105));
+  });
+
   it("with no current plan, nothing is added and the lead says so", async () => {
     await sendGuestPass(alice, { name: "Rahul Kumar", phone: "98765 43220", visitDate: today(), agreed: true }, meta);
     await db().membership.update({ where: { id: aliceMembership }, data: { endDate: fromDateString(addDays(today(), -1)) } });
@@ -223,5 +239,28 @@ describe("the referral reward", () => {
     const lead = await db().lead.findFirstOrThrow({ where: { gymId: w.gymA.id }, include: { activities: true } });
     expect(lead.referralRewardDays).toBe(0);
     expect(lead.activities.some((a) => /no current plan/.test(a.body ?? ""))).toBe(true);
+  });
+});
+
+describe("erasing a member", () => {
+  it("removes their freeze notes and their name from their guests' leads", async () => {
+    await sendGuestPass(alice, { name: "Rahul Kumar", phone: "98765 43240", visitDate: today(), agreed: true }, meta);
+    const approved = await requestFreeze(alice, { startDate: addDays(today(), 3), days: 5, reason: "MEDICAL", note: "Knee surgery" }, meta);
+    await approveFreezeRequest(owner, approved.id, meta);
+    await requestFreeze(alice, { startDate: addDays(today(), 20), days: 5, reason: "MEDICAL", note: "Follow-up surgery" }, meta);
+    const req = await db().accountDeletionRequest.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, userId: aliceUserId } });
+    await completeDeletionRequest(owner, req.id, null, meta);
+
+    const requests = await db().freezeRequest.findMany({ where: { memberId: w.memberA.id } });
+    expect(requests.map((r) => [r.status, r.note])).toEqual(expect.arrayContaining([["APPROVED", null], ["CANCELLED", null]]));
+    const freezes = await db().membershipFreeze.findMany({ where: { membershipId: aliceMembership } });
+    expect(freezes.map((f) => f.reason)).toEqual(["Medical"]);
+    const lead = await db().lead.findFirstOrThrow({ where: { gymId: w.gymA.id, createdVia: "GUEST_PASS" }, include: { activities: true } });
+    const text = JSON.stringify([lead.sourceDetail, lead.nextFollowUpNote, lead.activities.map((a) => a.body)]);
+    expect(text).not.toMatch(/Alice|Anand/);
+    expect(lead.sourceDetail).toBe("Guest pass from Deleted member M-000001");
+
+    await db().member.update({ where: { id: w.memberA.id }, data: { firstName: "Alice", lastName: "Anand", deletedAt: null } });
+    await db().memberAccount.updateMany({ where: { memberId: w.memberA.id }, data: { status: "ACTIVE" } });
   });
 });

@@ -6,7 +6,7 @@ import { withMember, withMemberAction, withTenant } from "@/server/db/context";
 import { phoneBlindIndex } from "@/server/crypto";
 import { submitJoinForm } from "@/server/services/marketing/join-form";
 import { createTwoGyms, type World } from "../support/fixtures";
-import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
+import { asApp, disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
 
 /** Guest passes, the invite list, freeze requests and the join-page referral code, at the database. */
 
@@ -181,6 +181,30 @@ describe("the join page referral code", () => {
   it("names the member as referrer when the code matches", async () => {
     await submitJoinForm("gym-a", form("alice1"), meta());
     expect(await db().lead.findFirstOrThrow({ where: { gymId: w.gymA.id } })).toMatchObject({ source: "REFERRAL", referredByMemberId: w.memberA.id });
+  });
+
+  const clearLeads = async () => {
+    await db().leadActivity.deleteMany({});
+    await db().lead.deleteMany({});
+  };
+
+  it("doesn't name a referrer on a lead that already exists (no phone-to-name lookups for members)", async () => {
+    await clearLeads();
+    await submitJoinForm("gym-a", { ...form(""), src: "", phone: "98111 44455" }, meta());
+    await submitJoinForm("gym-a", { ...form("ALICE1"), phone: "98111 44455" }, meta());
+    const leads = await db().lead.findMany({ where: { gymId: w.gymA.id } });
+    expect(leads).toHaveLength(1);
+    expect(leads[0].referredByMemberId).toBeNull();
+    await clearLeads();
+  });
+
+  it("the join function before referral codes still works while a deploy switches over", async () => {
+    await db().gym.update({ where: { id: w.gymA.id }, data: { joinFormEnabled: true } });
+    const rows = await asApp({}, (tx) =>
+      tx.$queryRaw<{ r: string }[]>`SELECT app_join_form_submit(${createId()}, ${w.gymA.id}, 'Meera', '', 'v1.a.b.c', 'bi-old-form', 'WEIGHT_LOSS', 'MORNING', true, 'WEBSITE_FORM', NULL, false) AS r`
+    );
+    expect(rows[0].r).toBe("created");
+    await clearLeads();
   });
 
   it("ignores a code whose letters don't match, or a member of another gym", async () => {

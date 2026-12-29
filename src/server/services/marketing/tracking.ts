@@ -140,6 +140,9 @@ async function rewardReferrer(tx: Tx, ctx: TenantContext, leadId: string, newMem
 
   const day = todayFor(ctx);
   const referrer = await tx.member.findFirst({ where: { id: referrerId, deletedAt: null }, select: { firstName: true, lastName: true } });
+  // Lock their memberships first (as freezes, cancels and renewals do), so the end date read below
+  // is the one this update replaces: a freeze approved at the same moment isn't overwritten.
+  if (referrer) await tx.$queryRaw`SELECT id FROM "Membership" WHERE "memberId" = ${referrerId} ORDER BY id FOR UPDATE`;
   const rows = referrer
     ? await tx.membership.findMany({
         where: { memberId: referrerId, plan: { type: { not: "TRIAL" } } },
