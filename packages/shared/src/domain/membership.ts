@@ -66,6 +66,37 @@ export function freezeDaysUsed(m: Pick<MembershipRecord, "freezes">): number {
   return m.freezes.reduce((sum, f) => sum + diffDays(f.startDate, f.endDate) + 1, 0);
 }
 
+/** Members may ask for a freeze starting up to this many days ahead, and for at most this long. */
+export const FREEZE_REQUEST_LIMITS = { maxDaysAhead: 30, maxDays: 90 } as const;
+
+/**
+ * Freeze from a chosen day (today or later) for `days` days, as a member asks and staff approve.
+ * The end date moves out by the same days. Staff may allow more than the plan's freeze days left
+ * (`allowOverLimit`); `overLimit` says when that happened.
+ */
+export function planFreezeFrom(m: MembershipRecord, policy: FreezePolicy, today: DateString, start: DateString, days: number, opts: { allowOverLimit?: boolean } = {}) {
+  if (!policy.allowFreeze) throw new MembershipRuleError("This membership plan does not allow freezing.");
+  if (!Number.isInteger(days) || days < 1) throw new MembershipRuleError("Freeze for at least one day.");
+  if (days > FREEZE_REQUEST_LIMITS.maxDays) throw new MembershipRuleError(`Freeze for at most ${FREEZE_REQUEST_LIMITS.maxDays} days.`);
+  if (m.status === "CANCELLED" || membershipStateOn(m, today) === "expired" || membershipStateOn(m, today) === "upcoming") {
+    throw new MembershipRuleError("Only an active membership can be frozen.");
+  }
+  if (m.cancelledAt) throw new MembershipRuleError("A membership that is being cancelled cannot be frozen.");
+  if (start < today) throw new MembershipRuleError("A freeze can't start in the past.");
+  if (start > addDays(today, FREEZE_REQUEST_LIMITS.maxDaysAhead)) throw new MembershipRuleError(`Start the freeze within the next ${FREEZE_REQUEST_LIMITS.maxDaysAhead} days.`);
+  if (start > m.endDate) throw new MembershipRuleError("Start the freeze before your membership ends.");
+  const end = addDays(start, days - 1);
+  if (m.freezes.some((f) => f.startDate <= end && f.endDate >= start)) throw new MembershipRuleError("This overlaps a freeze that is already planned.");
+  const remaining = policy.maxFreezeDays - freezeDaysUsed(m);
+  const overLimit = days > remaining;
+  if (overLimit && !opts.allowOverLimit) {
+    throw new MembershipRuleError(
+      remaining > 0 ? `Only ${remaining} freeze day${remaining === 1 ? "" : "s"} left on this membership.` : "No freeze days left on this membership."
+    );
+  }
+  return { freezeStart: start, freezeEnd: end, newEndDate: addDays(m.endDate, days), overLimit };
+}
+
 /**
  * Freeze from today for `days` days. The membership end date moves out by the same number of
  * days, so the member does not lose paid time.
