@@ -1,10 +1,11 @@
 // First, so the motion helpers get jest.setup's reanimated mock (with useReducedMotion) before
 // expo-router's testing library swaps in its own.
 import { TabIcon } from "@/components/tab-icon";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { Tabs } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { NEU } from "@/lib/tokens";
 
 /**
  * The bottom tab bar draws every icon twice (a focused and an unfocused copy) and only flips their
@@ -26,6 +27,8 @@ describe("tab icon", () => {
     await renderRouter(routes, { initialUrl: "/home" });
     await screen.findByText("Home screen");
     expect(screen.getAllByTestId("tab-pill")).toHaveLength(1);
+    // Pressed into the bar, not a filled pill.
+    expect(StyleSheet.flatten(screen.getByTestId("tab-pill").props.style).boxShadow).toBe(NEU.dark.inset);
     fireEvent.press(screen.getByText("more"));
     await screen.findByText("More screen");
     expect(screen.getAllByTestId("tab-pill")).toHaveLength(1);

@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate, localDateTime, type DateString } from "@/domain/dates";
-import type { WaKind } from "@/domain/whatsapp";
+import { WA_KINDS, type WaKind } from "@/domain/whatsapp";
 import { memberSchema } from "@/lib/validation/members";
 import { UnauthenticatedError, ValidationError } from "@/server/errors";
 import { createMember } from "@/server/services/members/commands";
@@ -290,13 +290,18 @@ describe("webhook", () => {
     const raw = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value }] }] });
     await storeWhatsAppWebhook(raw, sign(raw));
     const stored = JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload);
-    for (const secret of ["919811111111", "See you", "Ravi"]) expect(stored).not.toContain(secret);
+    // The text and the name are never stored; the sender's number waits only until it is handled (lead replies).
+    for (const secret of ["See you", "Ravi"]) expect(stored).not.toContain(secret);
     await processWebhookEvents(db(), graph, T());
     expect((await rows(w.gymA.id))[0].status).toBe("DELIVERED");
     expect((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload).toEqual({});
 
+    await db().whatsAppWebhookEvent.deleteMany({});
     const chat = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value: { metadata: { phone_number_id: PHONE_A }, messages: [{ from: "919811111111", type: "text", text: { body: "Hello" } }] } }] }] });
-    expect(await storeWhatsAppWebhook(chat, sign(chat))).toBe(0);
+    expect(await storeWhatsAppWebhook(chat, sign(chat))).toBe(1);
+    expect(JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload)).not.toContain("Hello");
+    await processWebhookEvents(db(), graph, T());
+    expect(JSON.stringify(await db().whatsAppWebhookEvent.findMany({ select: { payload: true } }))).not.toContain("919811111111");
   });
 
   it("tells owners when Meta pauses wording, and stops using wording Meta no longer has", async () => {
@@ -355,6 +360,15 @@ describe("the jobs worker", () => {
     await db().whatsAppWebhookEvent.create({ data: { gymId: w.gymA.id, field: "messages", payload: {}, status: "DONE", receivedAt: new Date(Date.now() - DAY) } });
     await runWhatsAppJobs(db(), graph, new Date());
     expect(await db().whatsAppWebhookEvent.count()).toBe(1);
+  });
+
+  it("sends a gym's new messages (the lead ones) to Meta once, switched off", async () => {
+    await runWhatsAppJobs(db(), graph, new Date());
+    expect(await db().whatsAppTemplate.count({ where: { gymId: w.gymA.id } })).toBe(WA_KINDS.length);
+    expect(await db().whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: w.gymA.id, kind: "LEAD_FIRST" } } })).toMatchObject({ enabled: false, pendingName: "gp_lead_first_1" });
+    const created = graph.calls.filter((c) => c === "createTemplate").length;
+    await runWhatsAppJobs(db(), graph, new Date());
+    expect(graph.calls.filter((c) => c === "createTemplate").length).toBe(created);
   });
 
   it("skips a gym whose plan no longer includes marketing", async () => {

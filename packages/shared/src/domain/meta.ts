@@ -27,6 +27,8 @@ export type MappedMetaLead = {
   goal: LeadGoal | null;
   preferredTime: PreferredTime | null;
   consent: boolean;
+  /** Agreed to WhatsApp messages: a ticked disclaimer or a yes to a question about WhatsApp (follow-ups part 2). */
+  whatsapp: boolean;
   note: string | null;
   test: boolean;
 };
@@ -44,6 +46,10 @@ const TIME_WORDS: [RegExp, PreferredTime][] = [
   [/afternoon|noon/i, "AFTERNOON"],
   [/evening|night|\bpm\b/i, "EVENING"],
 ];
+
+const WHATSAPP = /whatsapp/i;
+const YES = /^(yes|true|checked|1)$/i;
+const ticked = (v: string | boolean) => v === true || v === "1" || v === "true";
 
 const clip = (s: string, n: number) => s.trim().slice(0, n);
 const label = (name: string) => name.replace(/[_?]+/g, " ").replace(/\s+/g, " ").trim();
@@ -63,10 +69,16 @@ export function mapMetaLead(fields: MetaFieldData, disclaimers: MetaDisclaimer[]
   let goal: LeadGoal | null = null;
   let preferredTime: PreferredTime | null = null;
   const notes: string[] = [];
+  let whatsapp = disclaimers.some((d) => WHATSAPP.test(d.checkbox_key) && ticked(d.is_checked));
   for (const field of fields) {
     if (STANDARD.has(field.name)) continue;
     const answer = field.values.filter((v) => v.trim()).join(", ");
     if (!answer) continue;
+    // A yes to "Can we WhatsApp you?" is the agreement itself; any other answer stays in the note.
+    if (WHATSAPP.test(field.name) && field.values.some((v) => YES.test(v.trim()))) {
+      whatsapp = true;
+      continue;
+    }
     if (!goal && /goal|aim|want|looking/i.test(field.name) && (goal = match(GOAL_WORDS, answer))) continue;
     if (!preferredTime && /time|when|slot|call/i.test(field.name) && (preferredTime = match(TIME_WORDS, answer))) continue;
     notes.push(`${label(field.name)}: ${answer}`);
@@ -79,7 +91,8 @@ export function mapMetaLead(fields: MetaFieldData, disclaimers: MetaDisclaimer[]
     email: get("email")?.slice(0, 200) ?? null,
     goal,
     preferredTime,
-    consent: disclaimers.some((d) => d.is_checked === true || d.is_checked === "1" || d.is_checked === "true"),
+    consent: disclaimers.some((d) => ticked(d.is_checked)),
+    whatsapp,
     note: notes.length ? notes.join("\n").slice(0, 1000) : null,
     test,
   };

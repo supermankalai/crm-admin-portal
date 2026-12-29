@@ -70,6 +70,8 @@ export type UsageView = {
   totalCostMinor: number;
   currency: string | null;
   syncedAt: Date | null;
+  /** Leads who replied on WhatsApp in the month. */
+  leadsReplied: number;
 };
 
 /** The first and last day of this or last month in the gym's time zone. */
@@ -102,12 +104,14 @@ export async function usageView(ctx: TenantContext, month: "this" | "last", now 
     }
     const cost = [...byCategory.values()].sort((a, b) => b.costMinor - a.costMinor);
     const conn = await tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id }, select: { currency: true, lastUsageSyncAt: true } });
+    const leadsReplied = await tx.lead.count({ where: { waRepliedAt: range } });
     return {
       byKind,
       cost,
       totalCostMinor: cost.reduce((s, c) => s + c.costMinor, 0),
       currency: rows[0]?.currency ?? conn?.currency ?? null,
       syncedAt: conn?.lastUsageSyncAt ?? null,
+      leadsReplied,
     };
   });
 }

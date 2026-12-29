@@ -27,13 +27,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0B0B0C;
-    --card: #161618;
-    --subtle: #222225;
-    --line: rgba(255,255,255,0.08);
-    --ink: #F4F4F5;
-    --muted: #A1A1AA;
-    --tabbar: #111113;
+    --page: #1C1F26;
+    --card: #23262E;
+    --subtle: #16181D;
+    --line: rgba(255,255,255,0.06);
+    --ink: #ECEEF2;
+    --muted: #A3A9B4;
+    --tabbar: #1C1F26;
     --good: #4ADE80;
     --warn: #FBBF24;
     --bad: #F87171;

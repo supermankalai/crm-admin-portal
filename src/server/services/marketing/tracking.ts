@@ -5,7 +5,8 @@ import { formatMoney } from "@/domain/money";
 import type { Tx } from "@/server/db/context";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor } from "../members/shared";
-import { optInFromLead } from "../whatsapp/consent";
+import { leadConsentSource, optInFromLead } from "../whatsapp/consent";
+import { applyStop } from "../whatsapp/lead-automation";
 import { cancelQueued, queueMessage } from "../whatsapp/queue";
 import { addActivity, OPEN } from "./shared";
 
@@ -92,8 +93,9 @@ export async function onMembershipSold(
   // WhatsApp: reminders about an earlier membership are moot once the next one is sold.
   await cancelQueued(tx, ctx.gym.id, { memberId: sale.memberId, kinds: ["EXPIRING", "EXPIRED"] }, "renewed");
   if (flipped.count > 0) {
-    // A trial visitor became a member: their join-page WhatsApp tick carries over, then the welcome.
-    if (await tx.lead.findFirst({ where: { memberId: sale.memberId, whatsappUpdates: true }, select: { id: true } })) await optInFromLead(tx, sale.memberId);
+    // A trial visitor became a member: their lead's WhatsApp agreement carries over, then the welcome.
+    const agreed = await tx.lead.findFirst({ where: { memberId: sale.memberId, whatsappUpdates: true }, select: { whatsappUpdatesSource: true } });
+    if (agreed) await optInFromLead(tx, sale.memberId, leadConsentSource(agreed.whatsappUpdatesSource));
     await queueMessage(tx, ctx.gym.id, { memberId: sale.memberId, kind: "WELCOME", dedupeKey: `welcome:${sale.memberId}`, values: {} });
   }
   // A renewal by someone who is already a member isn't a new join.
@@ -115,6 +117,7 @@ export async function onMembershipSold(
     select: { id: true },
   });
   await addActivity(tx, ctx.gym.id, lead.id, "JOINED", { automatic: true, body: `${sale.planName}, ${formatMoney(sale.totalMinor, ctx.gym.currency)}`, data: { invoiceId: sale.invoiceId, wasProspect: flipped.count > 0 } });
+  await applyStop(tx, ctx.gym.id, lead.id, "JOINED", new Date());
 }
 
 export async function onInvoiceVoided(tx: Tx, ctx: TenantContext, invoiceId: string): Promise<void> {

@@ -1,14 +1,15 @@
 import "server-only";
 import { localDate, localDateTime, localTime } from "@/domain/dates";
 import { normalisePhone } from "@/domain/phone";
-import { classifyWaError, fillParams, inQuietHours, renderBody, waRetryAt, WA_KINDS, type WaKind } from "@/domain/whatsapp";
+import { classifyWaError, fillParams, inQuietHours, isLeadKind, renderBody, waRetryAt, WA_KIND_LABEL, WA_KINDS, type WaKind } from "@/domain/whatsapp";
 import { Prisma } from "@/generated/prisma/client";
 import type { OwnerClient } from "@/server/db/owner";
 import { getEnv } from "@/server/env";
 import { logger } from "@/server/logger";
 import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
+import { addActivity, leadCrypto } from "../marketing/shared";
 import { memberCrypto } from "../members/shared";
-import { cannotMessage } from "./queue";
+import { cannotMessage, cannotMessageLead } from "./queue";
 import { messageCrypto, waAlert, whatsappCrypto } from "./shared";
 import { applyTemplateStatus } from "./templates";
 
@@ -25,7 +26,8 @@ const MAX_ATTEMPTS = 6;
 
 export type SendResult = { sent: number; failed: number; cancelled: number; expired: number; paused: number };
 
-type Claimed = { id: string; kind: WaKind; memberId: string; paramsEnc: string; attempts: number };
+/** Exactly one of memberId and leadId is set (a CHECK constraint). */
+type Claimed = { id: string; kind: WaKind; memberId: string | null; leadId: string | null; paramsEnc: string; attempts: number };
 type Conn = { id: string; gymId: string; status: string; wabaId: string; phoneNumberId: string; tokenEnc: string | null; gym: { timezone: string } };
 
 /** The next moment a kind may be sent, from a time inside its quiet hours. */
@@ -103,7 +105,7 @@ async function sendForGym(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, now
         LIMIT ${BATCH}
         FOR UPDATE SKIP LOCKED)
        AND status = 'QUEUED'
-    RETURNING id, kind::text AS kind, "memberId", "paramsEnc", attempts`;
+    RETURNING id, kind::text AS kind, "memberId", "leadId", "paramsEnc", attempts`;
   if (!claimed.length) return;
 
   const release = async (ids: string[]) => {
@@ -142,18 +144,20 @@ async function sendForGym(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, now
 /** Send one claimed message. Returns "pause" or "rate" when the rest of the batch must wait. */
 async function sendOne(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, token: string, m: Claimed, now: Date, r: SendResult, calling: () => void): Promise<"pause" | "rate" | null> {
   const { gymId } = conn;
-  const reason = await cannotMessage(db, gymId, m.memberId, m.kind);
+  const leadId = m.leadId;
+  const reason = leadId ? (isLeadKind(m.kind) ? await cannotMessageLead(db, gymId, leadId, m.kind) : "internal") : await cannotMessage(db, gymId, m.memberId!, m.kind);
   if (reason) {
     await db.whatsAppMessage.update({ where: { id: m.id }, data: { status: "CANCELLED", statusReason: reason } });
     r.cancelled++;
     return null;
   }
-  const [template, member] = await Promise.all([
+  const [template, raw] = await Promise.all([
     db.whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId, kind: m.kind } }, select: { liveName: true, liveBody: true } }),
-    db.member.findFirstOrThrow({ where: { id: m.memberId, gymId }, select: { phoneEnc: true } }),
+    leadId
+      ? db.lead.findFirstOrThrow({ where: { id: leadId, gymId }, select: { phoneEnc: true } }).then((l) => leadCrypto(gymId, leadId).decPhone(l.phoneEnc))
+      : db.member.findFirstOrThrow({ where: { id: m.memberId!, gymId }, select: { phoneEnc: true } }).then((x) => memberCrypto(gymId, m.memberId!).dec("phone", x.phoneEnc)),
   ]);
   // WhatsApp needs the full international number (digits only).
-  const raw = memberCrypto(gymId, m.memberId).dec("phone", member.phoneEnc);
   const phone = raw ? (normalisePhone(raw)?.slice(1) ?? "") : "";
   const crypto = messageCrypto(gymId, m.id);
   const values = crypto.decParams(m.paramsEnc);
@@ -193,10 +197,17 @@ async function sendOne(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, token:
     if (kind === "template") await refreshLiveTemplate(db, graph, conn, token, template.liveName);
     return null;
   }
-  await db.whatsAppMessage.update({
-    where: { id: m.id },
-    data: { status: "SENT", statusReason: null, waMessageId: messageId, templateName: template.liveName, bodyEnc: body, sentAt: now, errorCode: null, errorText: null },
-  });
+  const sent = { status: "SENT" as const, statusReason: null, waMessageId: messageId, templateName: template.liveName, bodyEnc: body, sentAt: now, errorCode: null, errorText: null };
+  if (leadId && isLeadKind(m.kind)) {
+    // The lead's history shows each automatic message (design: "Where it shows").
+    const kind = m.kind;
+    await db.$transaction(async (tx) => {
+      await tx.whatsAppMessage.update({ where: { id: m.id }, data: sent });
+      await addActivity(tx, gymId, leadId, "WHATSAPP_AUTO", { automatic: true, body: `WhatsApp sent automatically: ${WA_KIND_LABEL[kind]}`, data: { kind, messageId: m.id } });
+    });
+  } else {
+    await db.whatsAppMessage.update({ where: { id: m.id }, data: sent });
+  }
   r.sent++;
   if (conn.status === "PAYMENT_NEEDED") {
     await db.whatsAppConnection.updateMany({ where: { id: conn.id, status: "PAYMENT_NEEDED" }, data: { status: "CONNECTED", statusReason: null, statusChangedAt: now, pausedUntil: null } });

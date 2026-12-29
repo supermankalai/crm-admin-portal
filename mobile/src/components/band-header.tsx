@@ -10,6 +10,7 @@ import { leaveGym } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { GymLogo, ROLE_LABEL } from "./gym-header";
 import { PressScale } from "./motion";
+import { useNeu, useRaisedStyle, useWellStyle } from "./neu";
 import { Button } from "./ui";
 
 /**
@@ -71,6 +72,8 @@ export function BandHeader({ title, right, hero, kicker, avatar }: { title: stri
 /** A round 44pt button for the header (add, close, filters), with an optional unread count. */
 export function BandButton({ icon, label, onPress, accessibilityHint, count = 0 }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; accessibilityHint?: string; count?: number }) {
   const t = useTheme();
+  const neu = useNeu();
+  const raised = useRaisedStyle("small");
   return (
     <PressScale
       accessibilityRole="button"
@@ -78,8 +81,8 @@ export function BandButton({ icon, label, onPress, accessibilityHint, count = 0 
       accessibilityHint={accessibilityHint}
       onPress={onPress}
       hitSlop={6}
-      style={{ width: 44, height: 44, borderRadius: 22 }}
-      className="items-center justify-center border border-line bg-card"
+      style={{ width: 44, height: 44, borderRadius: 22, ...(neu ? raised : null) }}
+      className={`items-center justify-center ${neu ? "" : "border border-line bg-card"}`}
     >
       <Ionicons name={icon} size={21} color={t.ink} />
       {count > 0 ? (
@@ -136,8 +139,10 @@ export function BandSearch({ label, value, onChangeText, placeholder }: { label:
 
 /** A small pill of context ("This month ₹3,24,500"). */
 export function BandPill({ children }: { children: ReactNode }) {
+  const neu = useNeu();
+  const well = useWellStyle();
   return (
-    <View className="self-start rounded-full bg-subtle px-3 py-1.5">
+    <View testID="band-pill" style={neu ? well : undefined} className="self-start rounded-full bg-subtle px-3 py-1.5">
       <Text className="text-[13px] font-semibold tabular-nums text-ink">{children}</Text>
     </View>
   );

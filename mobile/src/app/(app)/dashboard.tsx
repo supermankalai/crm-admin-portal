@@ -7,6 +7,7 @@ import { BandButton } from "@/components/band-header";
 import { InitialsAvatar, Section, StatGrid, type StatCell } from "@/components/blocks";
 import { FollowUpsCard } from "@/components/follow-ups/dashboard-card";
 import { CountUp, Entrance } from "@/components/motion";
+import { Well } from "@/components/neu";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
 import { FormError, Skeleton, useCardStyle } from "@/components/ui";
@@ -42,6 +43,7 @@ export default function DashboardTab() {
 
   return (
     <Screen
+      neu
       title={name ? `${hello}, ${name}` : hello}
       kicker={dayMonth(localDate(now, tz))}
       onRefresh={() => q.refetch()}
@@ -113,15 +115,15 @@ function Hero({ d }: { d: Dashboard }) {
   const value = d.revenue ? wholeMoney(d.revenue.todayMinor, d.currency) : String(d.checkInsToday);
   const share = d.revenue && d.revenue.monthMinor > 0 ? Math.min(100, Math.round((d.revenue.todayMinor / d.revenue.monthMinor) * 100)) : null;
   return (
-    <View className="gap-4 rounded-[22px] bg-card p-5" style={card}>
+    <View testID="dash-hero" className="gap-4 rounded-[26px] bg-card p-5" style={card}>
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View className="flex-row items-center gap-2">
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: fill }} />
           <Text className="text-sm font-semibold text-muted">{label}</Text>
         </View>
-        <View className="rounded-full bg-subtle px-3 py-1">
+        <Well className="rounded-full px-3 py-1">
           <Text className="text-[13px] font-semibold tabular-nums text-ink">{d.revenue ? `This month ${wholeMoney(d.revenue.monthMinor, d.currency)}` : `${d.activeMembers} active members`}</Text>
-        </View>
+        </Well>
       </View>
       <View accessible accessibilityLabel={`${label}, ${value}`}>
         {d.revenue ? (
@@ -138,9 +140,9 @@ function Hero({ d }: { d: Dashboard }) {
       </View>
       {share !== null ? (
         <View className="gap-2">
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="h-1.5 overflow-hidden rounded-full bg-subtle">
-            <View style={{ width: `${share}%`, backgroundColor: mark }} className="h-full rounded-full" />
-          </View>
+          <Well testID="month-bar" className="h-2 overflow-hidden rounded-full">
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: `${share}%`, backgroundColor: mark }} className="h-full rounded-full" />
+          </Well>
           <Text className="text-[13px] text-muted">{`Today is ${share}% of this month so far`}</Text>
         </View>
       ) : null}
@@ -197,7 +199,9 @@ function TodaysClasses({ d, tz, onOpen, onSeeAll }: { d: Dashboard; tz: string; 
             onPress={() => onOpen(c.id)}
             className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle"
           >
-            <Text className="w-[72px] text-[15px] font-bold tabular-nums text-ink">{time(c.startsAt, tz)}</Text>
+            <Well testID="class-time" className="w-[76px] items-center rounded-xl py-2">
+              <Text className="text-[14px] font-bold tabular-nums text-ink">{time(c.startsAt, tz)}</Text>
+            </Well>
             <View className="min-w-0 flex-1 gap-1">
               <View className="flex-row items-center gap-2">
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.classColor }} />
@@ -209,9 +213,9 @@ function TodaysClasses({ d, tz, onOpen, onSeeAll }: { d: Dashboard; tz: string; 
                 {c.trainer} · {bookingText(c)}
               </Text>
               {cancelled ? null : (
-                <View className="h-1 overflow-hidden rounded-full bg-subtle">
+                <Well className="h-1.5 overflow-hidden rounded-full">
                   <View style={{ width: `${Math.min(100, Math.round((c.booked / Math.max(1, c.capacity)) * 100))}%`, backgroundColor: mark }} className="h-full rounded-full" />
-                </View>
+                </Well>
               )}
             </View>
             {cancelled || full ? <StatusChip label={cancelled ? "Cancelled" : "Full"} tone={cancelled ? "zinc" : "amber"} /> : null}

@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, View } from "react-native";
 import { Text } from "@/components/text";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { localDate, localTime } from "@fitcrm/shared/domain/dates";
-import { clock, dueChip, lastContactText, whenText } from "@fitcrm/shared/domain/follow-ups";
+import { autoWhatsAppText, clock, dueChip, lastContactText, repliedHint, repliedText, whenText } from "@fitcrm/shared/domain/follow-ups";
 import { LEAD_STAGE_LABELS, type LeadStage } from "@fitcrm/shared/domain/marketing";
 import { InitialsAvatar } from "@/components/blocks";
 import { StatusChip } from "@/components/status-chip";
@@ -20,8 +20,8 @@ const CONTACT_ICON = { CALL: "call-outline", WHATSAPP: "logo-whatsapp", NOTE: "d
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * One lead to call: who, when, what to do, the last contact, and Call / WhatsApp / Done.
- * Call remembers the lead so the screen can ask how it went when the app comes back.
+ * One lead to call: who, when, what to do, the last automatic WhatsApp, the last contact, a reply
+ * if they sent one, and Call / WhatsApp / Done. Call remembers the lead so the screen can ask how it went when the app comes back.
  */
 export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: FollowUpLead; now: Date; tz: string; showUnassigned: boolean; onDone: (lead: FollowUpLead) => void }) {
   const t = useTheme();
@@ -31,6 +31,10 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
   const chip = dueChip(due, now, tz);
   const when = localDate(due, tz) === localDate(now, tz) ? clock(localTime(due, tz)) : capitalized(whenText(due, now, tz));
   const last = lead.lastContact ? { ...lead.lastContact, at: new Date(lead.lastContact.at) } : null;
+  // Follow-ups part 2; a server from before it sends neither.
+  const auto = lead.autoWhatsApp ? { ...lead.autoWhatsApp, at: new Date(lead.autoWhatsApp.at) } : null;
+  const replied = lead.repliedAt ? new Date(lead.repliedAt) : null;
+  const green = toneColours("green", t);
 
   const call = () => {
     setOpenError(null);
@@ -73,10 +77,27 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
         </View>
       </View>
       {lead.note ? <Text className="text-sm text-muted">{lead.note}</Text> : null}
+      {auto ? (
+        <View className="flex-row items-center gap-1.5">
+          <Ionicons name="chatbubble-ellipses-outline" size={15} color={t.muted} />
+          <Text className="flex-1 text-sm text-muted">{autoWhatsAppText(auto, now, tz)}</Text>
+        </View>
+      ) : null}
       <View className="flex-row items-center gap-1.5">
         <Ionicons name={last ? CONTACT_ICON[last.kind] : "time-outline"} size={15} color={t.muted} />
         <Text className="flex-1 text-sm text-muted">{lastContactText(last, now, tz)}</Text>
       </View>
+      {replied ? (
+        <View className="flex-row items-start gap-2.5 rounded-2xl p-3" style={{ backgroundColor: green.bg }}>
+          <Ionicons name="chatbubble-ellipses-outline" size={18} color={green.fg} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-sm font-bold" style={{ color: green.fg }}>
+              {repliedText(replied, now, tz)}
+            </Text>
+            <Text className="text-[13px] text-ink">{repliedHint(lead.canReadReplies ?? false)}</Text>
+          </View>
+        </View>
+      ) : null}
       <FormError message={whatsapp.error ? errorMessage(whatsapp.error) : openError} />
       <View className="flex-row gap-2">
         <CardButton label="Call" a11yLabel={`Call ${lead.name}`} icon="call-outline" tone="brand" onPress={call} />

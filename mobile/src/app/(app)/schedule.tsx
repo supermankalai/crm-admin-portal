@@ -5,13 +5,16 @@ import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BandPill } from "@/components/band-header";
 import { Section } from "@/components/blocks";
+import { useRaisedStyle, Well } from "@/components/neu";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
-import { EmptyState, FormError, Skeleton } from "@/components/ui";
+import { Button, EmptyState, FormError, Skeleton } from "@/components/ui";
+import { useBrand } from "@/hooks/use-brand";
+import { useNow } from "@/hooks/use-now";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
-import { hasStarted, PT_STATUS, scheduleSubtitle, scheduleTitle } from "@/lib/fitness";
+import { hasStarted, PT_STATUS, scheduleSubtitle, scheduleTitle, upNext, upNextWhen } from "@/lib/fitness";
 import { JoinLiveButton } from "@/components/live-join";
 import { useTrainerSchedule, useUpdateSession, type ScheduleItem } from "@/lib/fitness-queries";
 import { dayLabel, localDay, time } from "@/lib/format";
@@ -35,6 +38,8 @@ export default function ScheduleTab() {
     }
     return [...groups.entries()];
   }, [q.data, tz]);
+  const now = useNow();
+  const next = upNext(q.data?.items ?? [], now);
 
   const openPt = (item: Extract<ScheduleItem, { kind: "pt" }>) => {
     const close = (status: "COMPLETED" | "NO_SHOW" | "CANCELLED") => update.mutate({ id: item.id, status });
@@ -52,7 +57,7 @@ export default function ScheduleTab() {
   };
 
   return (
-    <Screen title="Schedule" onRefresh={() => q.refetch()} hero={<BandPill>Next 7 days</BandPill>}>
+    <Screen title="Schedule" neu onRefresh={() => q.refetch()} hero={<BandPill>Next 7 days</BandPill>}>
       <FormError message={update.error ? errorMessage(update.error) : null} />
       {q.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)
@@ -61,7 +66,17 @@ export default function ScheduleTab() {
       ) : days.length === 0 ? (
         <EmptyState icon="calendar-outline" title="Nothing scheduled this week" description="Your classes, PT sessions and shifts for the next 7 days appear here." />
       ) : (
-        days.map(([day, items]) => (
+        [
+          next ? (
+            <UpNext
+              key="up-next"
+              item={next}
+              now={now}
+              tz={tz}
+              onOpen={() => (next.kind === "class" ? router.push({ pathname: "/classes/[sessionId]", params: { sessionId: next.id } }) : router.push({ pathname: "/clients/[memberId]", params: { memberId: next.member.id } }))}
+            />
+          ) : null,
+          ...days.map(([day, items]) => (
           <Section key={day} title={dayLabel(items[0].startsAt, tz)}>
             {items.map((item) => {
               const pt = item.kind === "pt" ? PT_STATUS[item.status as keyof typeof PT_STATUS] : null;
@@ -108,8 +123,42 @@ export default function ScheduleTab() {
               );
             })}
           </Section>
-        ))
+          )),
+        ]
       )}
     </Screen>
+  );
+}
+
+/** The next class or PT session, raised at the top: when it starts, bookings for a class, and a way in. */
+function UpNext({ item, now, tz, onOpen }: { item: NonNullable<ReturnType<typeof upNext>>; now: number; tz: string; onOpen: () => void }) {
+  const raised = useRaisedStyle();
+  const { mark } = useBrand();
+  const when = upNextWhen(item, now, tz);
+  const title = item.kind === "class" ? item.title : `PT with ${item.member.name}`;
+  const booked = item.kind === "class" ? `${item.booked} of ${item.capacity} booked` : null;
+  const detail = booked ?? (item.kind === "pt" ? item.focus : null);
+  const share = item.kind === "class" ? Math.min(100, Math.round((item.booked / Math.max(1, item.capacity)) * 100)) : 0;
+  return (
+    <View testID="up-next" className="gap-4 rounded-[26px] p-5" style={raised}>
+      <View accessible accessibilityLabel={`Up next: ${[title, when, detail].filter(Boolean).join(", ")}`} className="gap-1">
+        <Text className="text-sm font-semibold text-muted">Up next</Text>
+        <Text numberOfLines={2} className="text-[26px] font-extrabold leading-[32px] text-ink">
+          {title}
+        </Text>
+        <Text className="text-[15px] font-semibold tabular-nums" style={{ color: mark }}>
+          {when}
+        </Text>
+      </View>
+      {booked ? (
+        <View className="gap-2">
+          <Well className="h-2 overflow-hidden rounded-full">
+            <View style={{ width: `${share}%`, backgroundColor: mark }} className="h-full rounded-full" />
+          </Well>
+          <Text className="text-[13px] tabular-nums text-muted">{booked}</Text>
+        </View>
+      ) : null}
+      <Button label={item.kind === "class" ? "Open class and attendance" : "Open client"} onPress={onOpen} />
+    </View>
   );
 }

@@ -27,7 +27,7 @@ export interface WhatsAppGraph {
   subscribeApp(wabaId: string, token: string): Promise<void>;
   unsubscribeApp(wabaId: string, token: string): Promise<void>;
   register(phoneNumberId: string, token: string, pin: string): Promise<void>;
-  createTemplate(wabaId: string, token: string, t: { name: string; body: string; examples: Record<string, string> }): Promise<{ id: string; status: string; category: string }>;
+  createTemplate(wabaId: string, token: string, t: { name: string; body: string; examples: Record<string, string>; category: "UTILITY" | "MARKETING" }): Promise<{ id: string; status: string; category: string }>;
   /** GymPilot's templates (`gp_*`) in the account; `names` narrows to those names when not empty. */
   getTemplates(wabaId: string, token: string, names: string[]): Promise<WaTemplateInfo[]>;
   deleteTemplate(wabaId: string, token: string, name: string, id: string): Promise<void>;
@@ -174,7 +174,7 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
         json: {
           name: t.name,
           language: "en",
-          category: "UTILITY",
+          category: t.category,
           parameter_format: "NAMED",
           components: [
             {
@@ -185,7 +185,7 @@ export function createWhatsAppGraph(cfg: Pick<WhatsAppConfig, "appId" | "appSecr
           ],
         },
       });
-      return { id: r.id, status: r.status ?? "PENDING", category: r.category ?? "UTILITY" };
+      return { id: r.id, status: r.status ?? "PENDING", category: r.category ?? t.category };
     },
     async getTemplates(wabaId, token, names) {
       const rows = await list<{ id: string; name: string; status: string; category: string; rejected_reason?: string; components?: { type: string; text?: string }[] }>(`/${id(wabaId)}/message_templates`, token, {

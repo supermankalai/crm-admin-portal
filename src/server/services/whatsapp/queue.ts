@@ -2,7 +2,8 @@ import "server-only";
 import { createId } from "@paralleldrive/cuid2";
 import { addDays, formatDate, fromDateString, localDate, localTime, toDateString, type DateString } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
-import { notAfterFor, type WaKind } from "@/domain/whatsapp";
+import type { LeadStage } from "@/domain/marketing";
+import { isEnquiryKind, notAfterFor, type WaKind, type WaLeadKind, type WaTrialKind } from "@/domain/whatsapp";
 import type { Tx } from "@/server/db/context";
 import type { OwnerClient } from "@/server/db/owner";
 import { messageCrypto } from "./shared";
@@ -32,6 +33,75 @@ export async function cannotMessage(tx: Tx, gymId: string, memberId: string, kin
   if (!m.whatsappOptIn || m.whatsappOptOutAt) return "no_consent";
   if (!m.phoneEnc) return "no_phone";
   return null;
+}
+
+/**
+ * The latest STOP for this phone number in the gym, on any lead or member (design, Consent: "STOP and
+ * agreement share one phone number").
+ */
+export async function latestOptOutAt(tx: Tx, gymId: string, phoneBlindIndex: string): Promise<Date | null> {
+  const [lead, member] = await Promise.all([
+    tx.lead.aggregate({ where: { gymId, phoneBlindIndex, waOptOutAt: { not: null } }, _max: { waOptOutAt: true } }),
+    tx.member.aggregate({ where: { gymId, phoneBlindIndex, whatsappOptOutAt: { not: null } }, _max: { whatsappOptOutAt: true } }),
+  ]);
+  const times = [lead._max.waOptOutAt, member._max.whatsappOptOutAt].filter((d): d is Date => !!d);
+  return times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null;
+}
+
+/** The stage each trial message is for; past it, the message no longer fits. */
+const TRIAL_STAGE: Record<WaTrialKind, LeadStage> = { TRIAL_BOOKED: "TRIAL_BOOKED", TRIAL_TOMORROW: "TRIAL_BOOKED", TRIAL_MISSED: "TRIAL_BOOKED", TRIAL_AFTER: "TRIAL_VISITED" };
+
+/**
+ * Why a message may not go to this lead now, or null when it may (design: "Consent", "Sending").
+ * Checked when queueing and again before sending.
+ */
+export async function cannotMessageLead(tx: Tx, gymId: string, leadId: string, kind: WaLeadKind): Promise<string | null> {
+  const conn = await tx.whatsAppConnection.findUnique({ where: { gymId }, select: { status: true } });
+  if (!conn || conn.status === "DISCONNECTED") return "not_connected";
+  const t = await tx.whatsAppTemplate.findUnique({ where: { gymId_kind: { gymId, kind } }, select: { enabled: true, liveName: true, liveBlocked: true } });
+  if (!t?.enabled) return "switched_off";
+  if (!t.liveName || t.liveBlocked) return "no_wording";
+  const lead = await tx.lead.findFirst({
+    where: { id: leadId, gymId },
+    select: { stage: true, phoneBlindIndex: true, whatsappUpdatesAt: true, autoOffAt: true, autoStatus: true, trialMembershipId: true },
+  });
+  if (!lead) return "lead_removed";
+  if (!lead.whatsappUpdatesAt) return "no_consent";
+  const stop = await latestOptOutAt(tx, gymId, lead.phoneBlindIndex);
+  if (stop && stop.getTime() >= lead.whatsappUpdatesAt.getTime()) return "opted_out";
+  if (lead.autoOffAt) return "stopped";
+  if (lead.stage === "LOST" || lead.stage === "JOINED") return "closed";
+  if (isEnquiryKind(kind)) return lead.autoStatus === "RUNNING" ? null : "sequence_over";
+  if (!lead.trialMembershipId || lead.stage !== TRIAL_STAGE[kind as WaTrialKind]) return "trial_over";
+  return null;
+}
+
+/**
+ * Queue one message to a lead if every rule allows it. `name` (first name) and `gym` are added here,
+ * and Trial booked's `date` (the trial's start, in the gym's date format). Repeating a dedupeKey is a no-op.
+ */
+export async function queueLeadMessage(
+  tx: Tx,
+  gymId: string,
+  input: { leadId: string; kind: WaLeadKind; dedupeKey: string; values?: Record<string, string>; notAfter: Date; now?: Date }
+): Promise<"queued" | "skipped"> {
+  if (await cannotMessageLead(tx, gymId, input.leadId, input.kind)) return "skipped";
+  const [gym, lead] = await Promise.all([
+    tx.gym.findUniqueOrThrow({ where: { id: gymId }, select: { name: true, timezone: true } }),
+    tx.lead.findFirstOrThrow({ where: { id: input.leadId, gymId }, select: { firstName: true, trialMembershipId: true } }),
+  ]);
+  const values: Record<string, string> = { name: lead.firstName, gym: gym.name, ...input.values };
+  if (input.kind === "TRIAL_BOOKED" && !values.date && lead.trialMembershipId) {
+    const trial = await tx.membership.findFirst({ where: { id: lead.trialMembershipId, gymId }, select: { startDate: true } });
+    if (trial) values.date = formatDate(toDateString(trial.startDate), gym.timezone);
+  }
+  const now = input.now ?? new Date();
+  const id = createId();
+  const r = await tx.whatsAppMessage.createMany({
+    data: [{ id, gymId, leadId: input.leadId, kind: input.kind, dedupeKey: input.dedupeKey, paramsEnc: messageCrypto(gymId, id).encParams(values), nextTryAt: now, notAfter: input.notAfter, createdAt: now }],
+    skipDuplicates: true,
+  });
+  return r.count > 0 ? "queued" : "skipped";
 }
 
 /**
@@ -71,13 +141,14 @@ export async function queueMessage(
 }
 
 /** Cancel messages still waiting to be sent. Returns how many. */
-export async function cancelQueued(tx: Tx, gymId: string, where: { memberId?: string; kinds?: WaKind[]; dedupePrefix?: string | string[] }, reason: string): Promise<number> {
+export async function cancelQueued(tx: Tx, gymId: string, where: { memberId?: string; leadId?: string; kinds?: WaKind[]; dedupePrefix?: string | string[] }, reason: string): Promise<number> {
   const prefixes = where.dedupePrefix === undefined ? [] : Array.isArray(where.dedupePrefix) ? where.dedupePrefix : [where.dedupePrefix];
   const r = await tx.whatsAppMessage.updateMany({
     where: {
       gymId,
       status: "QUEUED",
       ...(where.memberId ? { memberId: where.memberId } : {}),
+      ...(where.leadId ? { leadId: where.leadId } : {}),
       ...(where.kinds ? { kind: { in: where.kinds } } : {}),
       ...(prefixes.length ? { OR: prefixes.map((p) => ({ dedupeKey: { startsWith: p } })) } : {}),
     },

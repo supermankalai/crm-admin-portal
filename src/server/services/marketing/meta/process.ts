@@ -54,7 +54,7 @@ export async function processMetaEvent(run: MetaRunner, graph: MetaGraph, eventI
         SELECT app_meta_lead_create(${eventId}, ${leadId}, ${m.firstName}, ${m.lastName}, ${c.encPhone(valid ?? m.phone!)}, ${blind},
           ${m.email}, ${m.goal}, ${m.preferredTime}, ${m.consent}, ${c.encNote(m.note)},
           ${platform}, ${lead.form_id ?? null}, ${lead.ad_id ?? null}, ${lead.adset_id ?? null}, ${lead.campaign_id ?? null},
-          ${lead.campaign_name ?? null}, ${m.test}, ${Number.isFinite(created) ? new Date(created) : now}, ${!valid}) AS r`
+          ${lead.campaign_name ?? null}, ${m.test}, ${Number.isFinite(created) ? new Date(created) : now}, ${!valid}, ${m.whatsapp}) AS r`
     );
     return row.r;
   } catch (error) {

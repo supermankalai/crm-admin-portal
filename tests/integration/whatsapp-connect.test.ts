@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { templateName, WA_KINDS } from "@/domain/whatsapp";
 import { AppError, ForbiddenError, ValidationError } from "@/server/errors";
 import { connectWhatsApp, disconnectWhatsApp, whatsappStatus } from "@/server/services/whatsapp/connect";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -60,8 +61,8 @@ describe("connect", () => {
     expect(c.tokenEnc).not.toContain("business-token");
     expect(graph.subscribed.has("5550001")).toBe(true);
     expect(graph.registered.get("5550002")).toMatch(/^\d{6}$/);
-    expect(await db().whatsAppTemplate.count({ where: { gymId: w.gymA.id } })).toBe(4);
-    expect([...graph.templates.values()].filter((t) => t.status === "PENDING").map((t) => t.name).sort()).toEqual(["gp_expired_1", "gp_expiring_1", "gp_payment_1", "gp_welcome_1"]);
+    expect(await db().whatsAppTemplate.count({ where: { gymId: w.gymA.id } })).toBe(WA_KINDS.length);
+    expect([...graph.templates.values()].filter((t) => t.status === "PENDING").map((t) => t.name).sort()).toEqual(WA_KINDS.map((k) => templateName(k, 1)).sort());
     const audit = await db().auditLog.findFirstOrThrow({ where: { action: "whatsapp.connected" } });
     expect(JSON.stringify(audit)).not.toContain("business-token");
     expect(JSON.stringify(audit)).toContain("Test Gym");
@@ -162,6 +163,14 @@ describe("disconnect", () => {
     expect(c).toMatchObject({ status: "DISCONNECTED", tokenEnc: null });
     expect(c.pinEnc).toBeTruthy();
     expect(await db().whatsAppMessage.findFirstOrThrow()).toMatchObject({ status: "CANCELLED", statusReason: "disconnected" });
+  });
+
+  it("stops the automatic messages running for enquiries", async () => {
+    await connectWhatsApp(owner, graph, input());
+    const lead = await db().lead.create({ data: { gymId: w.gymA.id, firstName: "Kavya", phoneEnc: "x", phoneBlindIndex: "bi-disc", source: "WALK_IN", autoStatus: "RUNNING", autoStartedAt: new Date() } });
+    await disconnectWhatsApp(owner, graph);
+    expect(await db().lead.findUniqueOrThrow({ where: { id: lead.id } })).toMatchObject({ autoStatus: "STOPPED", autoEndReason: "DISCONNECTED", autoEndedAt: expect.any(Date) });
+    await db().lead.delete({ where: { id: lead.id } });
   });
 });
 

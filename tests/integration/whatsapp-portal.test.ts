@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { WA_KINDS } from "@/domain/whatsapp";
 import { NotFoundError } from "@/server/errors";
 import { memberMessages, whatsappTab } from "@/server/services/whatsapp/history";
 import { messageCrypto, whatsappCrypto } from "@/server/services/whatsapp/shared";
+import { templateList } from "@/server/services/whatsapp/templates";
 import { usageView } from "@/server/services/whatsapp/usage";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -99,7 +101,7 @@ describe("the WhatsApp tab", () => {
     });
     const tab = await whatsappTab(desk);
     expect(tab.canManage).toBe(false);
-    expect(tab.templates).toHaveLength(4);
+    expect(tab.templates).toHaveLength(WA_KINDS.length);
     expect(tab.status.connection).toMatchObject({ displayPhone: "+91 98765 43210" });
     expect(JSON.stringify(tab)).not.toMatch(/business-token|tokenEnc|pinEnc/);
     expect((await whatsappTab(owner)).canManage).toBe(true);
@@ -110,5 +112,23 @@ describe("the WhatsApp tab", () => {
     expect(v.totalCostMinor).toBe(0);
     expect(v.syncedAt).toBeNull();
     expect(v.byKind.every((k) => k.sent === 0 && k.failed === 0)).toBe(true);
+    expect(v.leadsReplied).toBe(0);
+  });
+
+  it("the page lists 11 messages in two groups, with counts", async () => {
+    const lead = await db().lead.create({ data: { gymId: w.gymA.id, firstName: "Kiran", lastName: "P", phoneEnc: "x", phoneBlindIndex: "portal-lead-1", source: "WALK_IN", waRepliedAt: new Date() } });
+    const row = (key: string, status: "SENT" | "QUEUED", sentAt: Date | null) =>
+      db().whatsAppMessage.create({ data: { gymId: w.gymA.id, leadId: lead.id, kind: "LEAD_FIRST", dedupeKey: key, paramsEnc: "x", status, sentAt, notAfter: new Date(Date.now() + DAY) } });
+    await row("now", "SENT", new Date());
+    await row("old", "SENT", new Date(Date.now() - 40 * DAY));
+    await row("waiting", "QUEUED", null);
+    const list = await templateList(owner);
+    expect(list).toHaveLength(11);
+    expect(list.filter((t) => t.group === "LEADS")).toHaveLength(7);
+    expect(list.filter((t) => t.group === "MEMBERS").map((t) => t.kind)).toEqual(["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"]);
+    expect(list.find((t) => t.kind === "LEAD_FIRST")).toMatchObject({ sentThisMonth: 1, waiting: 1 });
+    expect(list.find((t) => t.kind === "WELCOME")).toMatchObject({ sentThisMonth: 0, waiting: 0 });
+    expect((await usageView(owner, "this")).leadsReplied).toBe(1);
+    await db().lead.delete({ where: { id: lead.id } });
   });
 });

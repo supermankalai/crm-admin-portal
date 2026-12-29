@@ -8,6 +8,7 @@ import { withAlpha } from "@/lib/palette";
 import { useTheme } from "@/lib/theme";
 import { toneColours, type Tone } from "@/lib/tones";
 import { PressScale } from "./motion";
+import { useNeu, useRaisedStyle } from "./neu";
 
 /**
  * Small, accessible building blocks in the calm look. Touch targets are at least 44pt, every
@@ -153,9 +154,15 @@ export function Skeleton({ className = "h-5 w-full" }: { className?: string }) {
   return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity }} className={`rounded-lg bg-subtle ${className}`} />;
 }
 
-/** How a card sits on the page: a hairline border on Dark, a very soft two-layer shadow on Light. */
+/**
+ * How a card sits on the page: a hairline border on Dark, a very soft two-layer shadow on Light;
+ * raised from the page on a Home screen's soft surface.
+ */
 export function useCardStyle(): ViewStyle {
   const t = useTheme();
+  const neu = useNeu();
+  const raised = useRaisedStyle();
+  if (neu) return raised;
   return t.name === "dark" ? { borderWidth: 1, borderColor: t.line } : { boxShadow: "0 1px 2px rgba(23,23,26,0.04), 0 8px 24px rgba(23,23,26,0.06)" };
 }
 

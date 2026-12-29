@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { joinFormSchema } from "@/lib/validation/marketing";
 import type { Tx } from "@/server/db/context";
+import { submitJoinForm } from "@/server/services/marketing/join-form";
 import { createTwoGyms, type World } from "../support/fixtures";
 import { asApp, disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
 
@@ -87,6 +89,41 @@ describe("constraints", () => {
   it("keeps a member's consent fields", async () => {
     const m = await db().member.update({ where: { id: w.memberA.id }, data: { whatsappOptIn: true, whatsappOptInAt: new Date(), whatsappOptInSource: "STAFF" }, select: { whatsappOptIn: true, whatsappOptOutAt: true } });
     expect(m).toEqual({ whatsappOptIn: true, whatsappOptOutAt: null });
+  });
+});
+
+describe("leads (follow-ups part 2)", () => {
+  beforeEach(async () => {
+    await db().leadActivity.deleteMany({});
+    await db().lead.deleteMany({});
+    await db().rateLimitBucket.deleteMany({});
+  });
+
+  it("an outbox row needs exactly one of member and lead", async () => {
+    const lead = await db().lead.create({ data: { gymId: w.gymA.id, firstName: "Asha", phoneEnc: "enc", phoneBlindIndex: "bi-asha", source: "WALK_IN" } });
+    const row = { gymId: w.gymA.id, kind: "LEAD_FIRST" as const, paramsEnc: "enc", notAfter: new Date(Date.now() + DAY) };
+    await expect(db().whatsAppMessage.create({ data: { ...row, memberId: w.memberA.id, leadId: lead.id, dedupeKey: "both" } })).rejects.toThrow();
+    await expect(db().whatsAppMessage.create({ data: { ...row, dedupeKey: "neither" } })).rejects.toThrow();
+    await db().whatsAppMessage.create({ data: { ...row, leadId: lead.id, dedupeKey: `lead-first:${lead.id}` } });
+    expect(await db().whatsAppMessage.count()).toBe(1);
+  });
+
+  it("the join form records when and how the lead agreed", async () => {
+    await db().platformPlan.updateMany({ data: { featureMarketing: true } });
+    await db().gym.update({ where: { id: w.gymA.id }, data: { joinFormEnabled: true } });
+    const form = (phone: string, whatsappUpdates: boolean) => joinFormSchema.parse({ name: "Nisha Rao", phone, consent: false, whatsappUpdates, website: "", src: "", c: "" });
+    await submitJoinForm("gym-a", form("98111 22201", true), { ip: "198.51.100.201", userAgent: "vitest" });
+    await submitJoinForm("gym-a", form("98111 22202", false), { ip: "198.51.100.202", userAgent: "vitest" });
+    const [agreed, not] = await db().lead.findMany({ where: { gymId: w.gymA.id }, orderBy: { createdAt: "asc" } });
+    expect(agreed.whatsappUpdatesSource).toBe("JOIN_FORM");
+    expect(Math.abs(agreed.whatsappUpdatesAt!.getTime() - Date.now())).toBeLessThan(5000);
+    expect([not.whatsappUpdates, not.whatsappUpdatesAt, not.whatsappUpdatesSource]).toEqual([false, null, null]);
+
+    // Filling it in again with the tick is a fresh agreement: it counts from now (a STOP in between no longer wins).
+    await db().lead.update({ where: { id: agreed.id }, data: { whatsappUpdatesAt: new Date(Date.now() - 3 * DAY), waOptOutAt: new Date(Date.now() - 2 * DAY) } });
+    await submitJoinForm("gym-a", form("98111 22201", true), { ip: "198.51.100.203", userAgent: "vitest" });
+    const again = await db().lead.findUniqueOrThrow({ where: { id: agreed.id } });
+    expect(Math.abs(again.whatsappUpdatesAt!.getTime() - Date.now())).toBeLessThan(5000);
   });
 });
 

@@ -2,7 +2,9 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { addDays, dayBounds, toDateString, type DateString } from "@/domain/dates";
 import { CALL_OUTCOME_LABELS, CALL_OUTCOMES, defaultScope, NEW_ENQUIRY_NOTE, OUTCOME_NOTES, outcomesFor, type CallOutcome, type FollowUpDay, type FollowUpScope } from "@/domain/follow-ups";
+import { enquiryOf } from "@/domain/lead-automation";
 import { isOpenStage, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type LeadStage } from "@/domain/marketing";
+import { isEnquiryKind, isLeadKind, type WaLeadKind } from "@/domain/whatsapp";
 import type { CallOutcomeInput } from "@/lib/validation/marketing";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { ValidationError } from "@/server/errors";
@@ -14,6 +16,7 @@ import { localDueDate, markLostInTx, setFollowUpInTx } from "./leads";
 import { todayFor } from "../members/shared";
 import { addActivity, assertDueAhead, assertMarketing, findLead, fullName, leadCrypto, marketingAvailable, OPEN } from "./shared";
 import { bookTrialInTx } from "./trial";
+import { applyStop, leadAutomationFacts, leadAutomationSettings } from "../whatsapp/lead-automation";
 
 /**
  * Lead follow-ups on the phone (docs/superpowers/specs/2026-12-27-lead-follow-ups-design.md):
@@ -68,6 +71,8 @@ export async function recordCallOutcome(
         await addActivity(tx, ctx.gym.id, lead.id, "STAGE_CHANGED", { staffId: ctx.staffId, body: `${LEAD_STAGE_LABELS.NEW} → ${LEAD_STAGE_LABELS.CONTACTED}` });
       }
       await setFollowUpInTx(tx, ctx, lead.id, dueAt!, input.note ?? OUTCOME_NOTES[outcome as keyof typeof OUTCOME_NOTES], meta);
+      // Someone answered the phone: the automatic WhatsApp reminders have done their job.
+      if (outcome === "TALKED" || outcome === "BUSY") await applyStop(tx, ctx.gym.id, lead.id, "TALKED", new Date());
     }
 
     const label = CALL_OUTCOME_LABELS[outcome];
@@ -96,7 +101,14 @@ export type FollowUpLead = {
   dated: boolean;
   note: string;
   unassigned: boolean;
+  /** The latest call, WhatsApp chat or outcome by staff (automatic messages aren't contact). */
   lastContact: { kind: "CALL" | "WHATSAPP" | "NOTE"; at: string; outcome: CallOutcome | null } | null;
+  /** The latest automatic WhatsApp sent to the lead; step and of for enquiry messages ("2 of 3"). */
+  autoWhatsApp: { at: string; kind: WaLeadKind; step: number | null; of: number | null } | null;
+  /** They replied on WhatsApp since the last outcome staff saved. */
+  repliedAt: string | null;
+  /** The gym uses its WhatsApp number in the WhatsApp Business app too (coexistence), so staff can read replies there. */
+  canReadReplies: boolean;
 };
 export type DoneLead = {
   id: string;
@@ -123,10 +135,16 @@ function outcomeOf(data: unknown): CallOutcome | null {
   return typeof o === "string" && (CALL_OUTCOMES as readonly string[]).includes(o) ? (o as CallOutcome) : null;
 }
 
-/** Due = the follow-up date, or, for a New lead nobody has dated, when it came in. */
+/**
+ * Due = the follow-up date, or, for a New lead nobody has dated, when it came in, unless automatic
+ * WhatsApp is following it up (it comes back by the call task, a reply or a stop). The null branch is
+ * spelled out: `{ not: "RUNNING" }` alone would drop leads that never had a sequence.
+ */
 function dueWhere({ from, to }: Range): Prisma.LeadWhereInput {
   const range = from ? { gte: from, lt: to } : { lt: to };
-  return { OR: [{ nextFollowUpAt: range }, { stage: "NEW", nextFollowUpAt: null, createdAt: range }] };
+  return {
+    OR: [{ nextFollowUpAt: range }, { stage: "NEW", nextFollowUpAt: null, createdAt: range, OR: [{ autoStatus: null }, { autoStatus: { not: "RUNNING" } }] }],
+  };
 }
 
 /** Mine = assigned to me or to nobody (so join-form and Meta leads aren't missed). */
@@ -179,24 +197,64 @@ const LEAD_SELECT = {
   nextFollowUpNote: true,
   createdAt: true,
   assignedToStaffId: true,
+  waRepliedAt: true,
 } satisfies Prisma.LeadSelect;
+
+/**
+ * Per lead: the latest automatic WhatsApp sent, with its place in the enquiry sequence: the number
+ * of enquiry messages sent so far, so a skipped reminder never reads "3 of 2".
+ */
+async function autoWhatsAppFor(tx: Tx, ctx: TenantContext, leadIds: string[]): Promise<Map<string, NonNullable<FollowUpLead["autoWhatsApp"]>>> {
+  const out = new Map<string, NonNullable<FollowUpLead["autoWhatsApp"]>>();
+  if (!leadIds.length) return out;
+  const rows = await tx.whatsAppMessage.findMany({
+    where: { leadId: { in: leadIds }, sentAt: { not: null } },
+    select: { leadId: true, kind: true, sentAt: true },
+    orderBy: { sentAt: "desc" },
+  });
+  const latest = new Map<string, { kind: WaLeadKind; sentAt: Date }>();
+  const enquiriesSent = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.leadId || !isLeadKind(r.kind)) continue;
+    if (!latest.has(r.leadId)) latest.set(r.leadId, { kind: r.kind, sentAt: r.sentAt! });
+    if (isEnquiryKind(r.kind)) enquiriesSent.set(r.leadId, (enquiriesSent.get(r.leadId) ?? 0) + 1);
+  }
+  const enquiries = [...latest].filter(([, m]) => isEnquiryKind(m.kind)).map(([id]) => id);
+  // One query at a time on the transaction.
+  const facts = enquiries.length ? await leadAutomationFacts(tx, ctx.gym.id, enquiries, new Date()) : new Map();
+  const settings = enquiries.length ? await leadAutomationSettings(tx, ctx.gym.id) : null;
+  for (const [id, m] of latest) {
+    const f = facts.get(id);
+    const step = isEnquiryKind(m.kind) ? (enquiriesSent.get(id) ?? 1) : null;
+    out.set(id, { at: m.sentAt.toISOString(), kind: m.kind, step, of: step && f && settings ? Math.max(step, enquiryOf(f, settings)) : null });
+  }
+  return out;
+}
 
 async function cardsFor(tx: Tx, ctx: TenantContext, leads: Prisma.LeadGetPayload<{ select: typeof LEAD_SELECT }>[]): Promise<FollowUpLead[]> {
   const contacts = leads.length
     ? await tx.leadActivity.findMany({
-        where: { leadId: { in: leads.map((l) => l.id) }, kind: { in: ["CALL", "WHATSAPP", "NOTE"] } },
+        where: { leadId: { in: leads.map((l) => l.id) }, kind: { in: ["CALL", "WHATSAPP", "NOTE"] }, automatic: false },
         select: { leadId: true, kind: true, at: true, data: true },
         orderBy: { at: "desc" },
         take: 2000,
       })
     : [];
   const last = new Map<string, FollowUpLead["lastContact"]>();
+  const lastOutcomeAt = new Map<string, Date>();
   for (const c of contacts) {
-    if (last.has(c.leadId)) continue;
     const outcome = outcomeOf(c.data);
+    if (outcome && !lastOutcomeAt.has(c.leadId)) lastOutcomeAt.set(c.leadId, c.at);
+    if (last.has(c.leadId)) continue;
     if (c.kind === "NOTE" && !outcome) continue; // other notes ("Enquired again") aren't contact
     last.set(c.leadId, { kind: c.kind as "CALL" | "WHATSAPP" | "NOTE", at: c.at.toISOString(), outcome });
   }
+  const auto = await autoWhatsAppFor(tx, ctx, leads.map((l) => l.id));
+  const conn = leads.length ? await tx.whatsAppConnection.findUnique({ where: { gymId: ctx.gym.id }, select: { coexistence: true } }) : null;
+  const repliedAt = (l: { id: string; waRepliedAt: Date | null }) => {
+    const outcomeAt = lastOutcomeAt.get(l.id);
+    return l.waRepliedAt && (!outcomeAt || l.waRepliedAt > outcomeAt) ? l.waRepliedAt.toISOString() : null;
+  };
   return leads
     .map((l) => ({
       id: l.id,
@@ -210,6 +268,9 @@ async function cardsFor(tx: Tx, ctx: TenantContext, leads: Prisma.LeadGetPayload
       note: l.nextFollowUpNote ?? (l.nextFollowUpAt ? "" : NEW_ENQUIRY_NOTE),
       unassigned: !l.assignedToStaffId,
       lastContact: last.get(l.id) ?? null,
+      autoWhatsApp: auto.get(l.id) ?? null,
+      repliedAt: repliedAt(l),
+      canReadReplies: conn?.coexistence ?? false,
     }))
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 }
@@ -281,6 +342,10 @@ export async function followUpSummary(ctx: TenantContext) {
       take: 50,
     });
     const next = first.sort((a, b) => dueOf(a).getTime() - dueOf(b).getTime())[0];
+    // Gym-wide, for everyone who sees the card: automatic messages to leads sent today, and leads who replied today.
+    const day = f.ranges.today;
+    const sentToday = await tx.whatsAppMessage.count({ where: { leadId: { not: null }, sentAt: { gte: day.from!, lt: day.to } } });
+    const repliedToday = await tx.lead.count({ where: { waRepliedAt: { gte: day.from!, lt: day.to } } });
     return {
       scope,
       toCall: f.counts.overdue + f.counts.today,
@@ -290,6 +355,7 @@ export async function followUpSummary(ctx: TenantContext) {
       next: next
         ? { id: next.id, name: fullName(next), firstName: next.firstName, stage: next.stage, dated: next.nextFollowUpAt !== null, phone: leadCrypto(ctx.gym.id, next.id).decPhone(next.phoneEnc), dueAt: dueOf(next).toISOString() }
         : null,
+      autoWhatsApp: { sentToday, repliedToday },
     };
   });
 }

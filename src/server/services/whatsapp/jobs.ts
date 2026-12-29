@@ -1,13 +1,15 @@
 import "server-only";
 import { localDate, localTime } from "@/domain/dates";
 import { isAuthError } from "@/domain/meta";
+import { WA_KINDS } from "@/domain/whatsapp";
 import type { OwnerClient } from "@/server/db/owner";
 import { logger } from "@/server/logger";
 import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
+import { runLeadAutomation, type LeadAutoRun } from "./lead-automation";
 import { queueDailyReminders } from "./queue";
 import { sendDue } from "./send";
 import { waAlert, whatsappCrypto } from "./shared";
-import { pollPendingTemplates } from "./templates";
+import { pollPendingTemplates, submitMissingKinds } from "./templates";
 import { syncUsage } from "./usage";
 import { processWebhookEvents } from "./webhook";
 
@@ -21,7 +23,7 @@ const HEALTH_EVERY_MS = 60 * 60_000;
 /** Meta's updates are kept this long after they're handled, for troubleshooting. */
 const EVENT_KEEP_MS = 30 * 86_400_000;
 
-export type WhatsAppJobsResult = { queued: number; sent: number; failed: number; expired: number; events: number; templates: number; usage: number; errors: number };
+export type WhatsAppJobsResult = { queued: number; sent: number; failed: number; expired: number; events: number; templates: number; usage: number; errors: number; leads: LeadAutoRun };
 
 const ACTIVE_GYM = { status: { in: ["ACTIVE", "TRIAL"] as ("ACTIVE" | "TRIAL")[] }, subscription: { plan: { featureMarketing: true } } };
 
@@ -56,7 +58,7 @@ export async function pollHealth(db: OwnerClient, graph: WhatsAppGraph, now = ne
 }
 
 export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now = new Date()): Promise<WhatsAppJobsResult> {
-  const r: WhatsAppJobsResult = { queued: 0, sent: 0, failed: 0, expired: 0, events: 0, templates: 0, usage: 0, errors: 0 };
+  const r: WhatsAppJobsResult = { queued: 0, sent: 0, failed: 0, expired: 0, events: 0, templates: 0, usage: 0, errors: 0, leads: { started: 0, queued: 0, finished: 0, stopped: 0 } };
   const step = async (name: string, gymId: string | null, fn: () => Promise<void>) => {
     try {
       await fn();
@@ -75,12 +77,20 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
 
   const conns = await db.whatsAppConnection.findMany({
     where: { status: { not: "DISCONNECTED" }, gym: ACTIVE_GYM },
-    select: { id: true, gymId: true, wabaId: true, tokenEnc: true, currency: true, lastUsageSyncAt: true, gym: { select: { timezone: true } } },
+    select: { id: true, gymId: true, status: true, wabaId: true, tokenEnc: true, currency: true, lastUsageSyncAt: true, gym: { select: { timezone: true } } },
   });
   for (const c of conns) {
     await step("reminders", c.gymId, async () => {
       const q = await queueDailyReminders(db, c.gymId, now);
       r.queued += q.expiring + q.expired;
+    });
+    // Automatic lead messages (lead follow-ups part 2), queued before the send step below.
+    await step("leads", c.gymId, async () => {
+      const l = await runLeadAutomation(db, c.gymId, now);
+      r.leads.started += l.started;
+      r.leads.queued += l.queued;
+      r.leads.finished += l.finished;
+      r.leads.stopped += l.stopped;
     });
   }
 
@@ -93,6 +103,18 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
   await step("templates", null, async () => {
     r.templates = await pollPendingTemplates(db, graph, now);
   });
+
+  // Messages added after a gym connected (the lead messages) go to Meta once, switched off.
+  const rowCounts = await db.whatsAppTemplate.groupBy({ by: ["gymId"], where: { gymId: { in: conns.map((c) => c.gymId) } }, _count: { _all: true } });
+  const haveRows = new Map(rowCounts.map((x) => [x.gymId, x._count._all]));
+  for (const c of conns) {
+    if (c.status !== "CONNECTED" || (haveRows.get(c.gymId) ?? 0) >= WA_KINDS.length) continue;
+    const token = whatsappCrypto(c.gymId, c.id).decToken(c.tokenEnc);
+    if (!token) continue;
+    await step("new templates", c.gymId, async () => {
+      await submitMissingKinds((fn) => fn(db), graph, { gymId: c.gymId, wabaId: c.wabaId, token });
+    });
+  }
   await step("health", null, async () => {
     await pollHealth(db, graph, now);
   });

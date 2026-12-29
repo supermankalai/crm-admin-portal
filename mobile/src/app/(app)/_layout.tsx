@@ -9,7 +9,9 @@ import { useUnreadCount } from "@/lib/inbox-queries";
 import { liveHref } from "@/lib/live";
 import { firstTimeHandled, gymOfResponse, liveOfResponse, onAlertTapped, registerForPush, type NotificationResponse } from "@/lib/push";
 import { selectGym, session } from "@/lib/session";
+import { useBrand } from "@/hooks/use-brand";
 import { useTheme } from "@/lib/theme";
+import { NEU } from "@/lib/tokens";
 import { ALL_TABS, routesFor, TAB_META, tabScreenExtras, tabsFor } from "@/nav/tabs";
 import { openInMore } from "@/nav/more-links";
 
@@ -20,6 +22,7 @@ import { openInMore } from "@/nav/more-links";
 export default function AppTabs() {
   const { gym } = useSession();
   const t = useTheme();
+  const { accent } = useBrand();
   const router = useRouter();
   const visible = tabsFor(gym?.role, gym);
   const allowed = routesFor(gym?.role, gym);
@@ -49,9 +52,10 @@ export default function AppTabs() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: t.ink,
+        tabBarActiveTintColor: accent,
         tabBarInactiveTintColor: t.muted,
-        tabBarStyle: { backgroundColor: t.tabbar, borderTopColor: t.line },
+        // The bar is the page colour with a soft raised edge; the chosen tab is pressed into it (TabIcon).
+        tabBarStyle: { backgroundColor: t.tabbar, borderTopWidth: 0, boxShadow: NEU[t.name].raisedSmall },
         tabBarBadgeStyle: { backgroundColor: t.badge, color: onColor(t.badge), fontSize: 11, fontWeight: "700" },
       }}
     >
@@ -68,7 +72,7 @@ export default function AppTabs() {
               tabBarBadge: key === "more" && unread ? (unread > 99 ? "99+" : unread) : undefined,
               tabBarIcon: ({ focused }) => <TabIcon name={(focused ? TAB_META[key].iconActive : TAB_META[key].icon) as keyof typeof Ionicons.glyphMap} focused={focused} />,
               tabBarLabel: ({ focused, children }) => (
-                <Text style={{ fontSize: 12, marginTop: 2, fontWeight: focused ? "800" : "600", color: focused ? t.ink : t.muted }}>{children}</Text>
+                <Text style={{ fontSize: 12, marginTop: 2, fontWeight: focused ? "800" : "600", color: focused ? accent : t.muted }}>{children}</Text>
               ),
             }}
           />

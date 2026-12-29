@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addDays, fromDateString, localDate } from "@/domain/dates";
+import { addDays, fromDateString, localDate, localDateTime } from "@/domain/dates";
 import { preferenceFor } from "@/domain/notifications";
 import { leadInputSchema } from "@/lib/validation/marketing";
 import { generateGymNotifications } from "@/server/notifications";
@@ -99,6 +99,36 @@ describe("follow-ups", () => {
     await run();
     expect((await db().lead.findUniqueOrThrow({ where: { id: leadId } })).nextFollowUpNote).toBe("Trial ended — ask about joining");
     expect(await db().leadActivity.count({ where: { leadId, kind: "TRIAL_ENDED" } })).toBe(1);
+  });
+
+  it("a trial visitor not joined after 2 days gets a call task, once", async () => {
+    const { leadId } = await lead(desk, "97000 00007");
+    const { membershipId } = await bookTrial(desk, { leadId, startDate: today(), managerOverride: false }, meta);
+    // A 7-day trial, half way through; they came in yesterday evening (as a check-in leaves it: no follow-up).
+    await db().membership.update({ where: { id: membershipId }, data: { startDate: fromDateString(addDays(today(), -3)), endDate: fromDateString(addDays(today(), 3)) } });
+    const visit = (daysAgo: number) =>
+      db().lead.update({ where: { id: leadId }, data: { stage: "TRIAL_VISITED", trialVisitedAt: localDateTime(addDays(today(), -daysAgo), "18:00", TZ), nextFollowUpAt: null, nextFollowUpNote: null } });
+    const at = (hhmm: string) => generateGymNotifications(db() as never, w.gymA.id, localDateTime(today(), hhmm, TZ));
+    const tasks = () => db().leadActivity.findMany({ where: { leadId, kind: "FOLLOW_UP_SET", automatic: true } });
+    await visit(1);
+    await at("10:30");
+    expect(await tasks()).toHaveLength(0); // only 1 day since the visit
+    await visit(2);
+    await at("09:30");
+    expect(await tasks()).toHaveLength(0); // not before 10:00
+    await at("10:30");
+    await at("11:00");
+    const l = await db().lead.findUniqueOrThrow({ where: { id: leadId } });
+    expect(l.nextFollowUpNote).toBe("Came for the trial, not joined yet");
+    expect(l.nextFollowUpAt).toEqual(localDateTime(today(), "10:30", TZ));
+    const set = await tasks();
+    expect(set).toHaveLength(1);
+    expect(set[0].data).toEqual({ task: "came_for_trial", membershipId });
+    // Staff clearing it doesn't bring it back.
+    await db().lead.update({ where: { id: leadId }, data: { nextFollowUpAt: null, nextFollowUpNote: null } });
+    await at("12:00");
+    expect((await db().lead.findUniqueOrThrow({ where: { id: leadId } })).nextFollowUpAt).toBeNull();
+    expect(await tasks()).toHaveLength(1);
   });
 });
 

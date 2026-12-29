@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  WA_CATEGORY,
   WA_DEFAULT_BODY,
+  WA_LEAD_KINDS,
   checkBody,
   classifyWaError,
   fillParams,
@@ -174,5 +176,27 @@ describe("waMessageReason", () => {
 
   it("says nothing for messages on their way or delivered", () => {
     for (const status of ["QUEUED", "SENDING", "SENT", "DELIVERED", "READ"]) expect(waMessageReason(status, null, null)).toBeNull();
+  });
+});
+
+describe("lead messages (follow-ups part 2)", () => {
+  it("has the seven lead kinds with their wording and category", () => {
+    expect(WA_LEAD_KINDS).toEqual(["LEAD_FIRST", "LEAD_REMINDER_1", "LEAD_REMINDER_2", "TRIAL_BOOKED", "TRIAL_TOMORROW", "TRIAL_AFTER", "TRIAL_MISSED"]);
+    expect(WA_DEFAULT_BODY.LEAD_FIRST).toBe("Hi {name}, thanks for asking about {gym}! Your first workout here is free. Reply to this message and we will help you pick a day.");
+    expect(WA_CATEGORY.TRIAL_BOOKED).toBe("UTILITY");
+    expect(WA_CATEGORY.LEAD_REMINDER_2).toBe("MARKETING");
+    expect(WA_CATEGORY.WELCOME).toBe("UTILITY");
+    expect(templateName("LEAD_REMINDER_1", 2)).toBe("gp_lead_reminder_1_2");
+  });
+
+  it("every lead default passes checkBody and fills only its placeholders", () => {
+    for (const k of WA_LEAD_KINDS) expect(checkBody(k, WA_DEFAULT_BODY[k]).errors).toEqual([]);
+    expect(fillParams("TRIAL_BOOKED", { name: "Priya", gym: "G", date: "Wed 31 Dec" }).map((p) => p.name)).toEqual(["name", "gym", "date"]);
+  });
+
+  it("lead kinds keep the 08:00-21:00 window", () => {
+    expect(inQuietHours("TRIAL_TOMORROW", 7)).toBe(true);
+    expect(inQuietHours("TRIAL_TOMORROW", 20)).toBe(false);
+    expect(inQuietHours("LEAD_FIRST", 21)).toBe(true);
   });
 });

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { Pressable, type PressableProps, type StyleProp, type TextStyle, type View, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
-import { cssInterop } from "nativewind";
 import { Text } from "./text";
 
 /**
@@ -92,8 +91,17 @@ export function Entrance({ index, playKey, children, testID }: { index: number; 
   );
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-cssInterop(AnimatedPressable, { className: "style" });
+/**
+ * NativeWind styles the Pressable inside the animated wrapper, never the wrapper itself. NativeWind
+ * merges a component's style list into one object, and Reanimated swaps any style object that
+ * carries an animated-style handle for the animated values alone: registered on the wrapper, the
+ * press handle was merged in and the button lost its background, row layout and padding on phones
+ * (tests/press-scale-style.test.tsx). This way Reanimated sees the handle as its own list entry.
+ */
+const StyledPressable = forwardRef<View, PressableProps & { className?: string }>(function StyledPressable(props, ref) {
+  return <Pressable ref={ref} {...props} />;
+});
+const AnimatedPressable = Animated.createAnimatedComponent(StyledPressable);
 
 const PRESS = { duration: 140, dampingRatio: 1 } as const;
 

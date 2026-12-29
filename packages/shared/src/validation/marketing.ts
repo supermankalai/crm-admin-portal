@@ -75,6 +75,8 @@ export const firstFollowUpSchema = z.object({
 export const leadInputSchema = z
   .object({
     ...leadFields,
+    /** "Agreed to get WhatsApp messages" (follow-ups part 2). Off unless ticked. */
+    whatsappAgreed: z.boolean().default(false),
     followUp: firstFollowUpSchema
       .nullable()
       .optional()
@@ -84,7 +86,8 @@ export const leadInputSchema = z
 export type LeadInput = z.infer<typeof leadInputSchema>;
 
 export const leadUpdateSchema = z
-  .object({ leadId: z.string().min(1), ...leadFields })
+  // whatsappAgreed left out means "unchanged" (an edit from an older page never withdraws an agreement).
+  .object({ leadId: z.string().min(1), ...leadFields, whatsappAgreed: z.boolean().optional() })
   .refine(referralNeedsMember, referralMessage);
 export type LeadUpdateInput = z.infer<typeof leadUpdateSchema>;
 

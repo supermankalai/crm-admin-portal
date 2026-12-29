@@ -1987,6 +1987,16 @@ enum LeadActivityKind {
   FORM_RESUBMITTED
   META_RECEIVED
   META_REPEAT
+  WHATSAPP_AUTO
+  WHATSAPP_REPLY
+  AUTO_STOPPED
+}
+
+/// The automatic WhatsApp sequence for an enquiry (docs/superpowers/specs/2026-12-29-lead-follow-ups-part-2-design.md).
+enum LeadAutoStatus {
+  RUNNING
+  STOPPED
+  FINISHED
 }
 
 /// Someone who enquired. Linked to a Member once they come in (a trial) or match by phone.
@@ -2018,6 +2028,25 @@ model Lead {
   marketingConsent   Boolean            @default(false)
   /// Ticked on the join page: "Send me updates about my membership on WhatsApp" (carried to the member).
   whatsappUpdates    Boolean            @default(false)
+  /// When and how they agreed to WhatsApp messages (the box on the join page, Add enquiry or a Meta form).
+  whatsappUpdatesAt     DateTime?        @db.Timestamptz(3)
+  whatsappUpdatesSource WaConsentSource?
+  whatsappUpdatesById   String?
+  /// They replied STOP to a message sent to this lead.
+  waOptOutAt         DateTime?          @db.Timestamptz(3)
+  /// Their latest reply on WhatsApp to a message sent to this lead.
+  waRepliedAt        DateTime?          @db.Timestamptz(3)
+  /// Staff stopped automatic messages for this lead (null: on).
+  autoOffAt          DateTime?          @db.Timestamptz(3)
+  autoOffById        String?
+  /// The enquiry sequence: First reply, the reminders and the call task (null: never started).
+  autoStatus         LeadAutoStatus?
+  autoStartedAt      DateTime?          @db.Timestamptz(3)
+  autoEndedAt        DateTime?          @db.Timestamptz(3)
+  /// REPLIED, TRIAL_BOOKED, TALKED, JOINED, LOST, OPTED_OUT, NO_CONSENT, STAFF, NO_WHATSAPP, DISCONNECTED, FIRST_NOT_SENT or CALL_TASK.
+  autoEndReason      String?
+  /// Days the steps still to come were moved when staff turned messages back on.
+  autoShiftDays      Int                @default(0)
   consentAt          DateTime?          @db.Timestamptz(3)
   memberId           String?
   trialMembershipId  String?
@@ -2050,6 +2079,7 @@ model Lead {
   interestedPlan MembershipPlan?       @relation(fields: [gymId, interestedPlanId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
   activities     LeadActivity[]
   metaEvents     MetaConversionEvent[]
+  waMessages     WhatsAppMessage[]
 
   @@unique([gymId, id])
   @@unique([gymId, metaLeadId])
@@ -2059,6 +2089,8 @@ model Lead {
   @@index([gymId, memberId])
   @@index([gymId, nextFollowUpAt])
   @@index([gymId, createdAt])
+  @@index([gymId, autoStatus])
+  @@index([gymId, whatsappUpdatesAt])
 }
 
 /// A lead's history (append-only). `automatic` entries were recorded by the system.
@@ -2262,6 +2294,13 @@ enum WaKind {
   EXPIRING
   EXPIRED
   PAYMENT
+  LEAD_FIRST
+  LEAD_REMINDER_1
+  LEAD_REMINDER_2
+  TRIAL_BOOKED
+  TRIAL_TOMORROW
+  TRIAL_AFTER
+  TRIAL_MISSED
 }
 
 enum WaTemplateStatus {
@@ -2286,6 +2325,7 @@ enum WaConsentSource {
   BULK
   JOIN_FORM
   STOP_REPLY
+  META_FORM
 }
 
 enum WaEventStatus {
@@ -2350,6 +2390,8 @@ model WhatsAppTemplate {
   pendingStatus WaTemplateStatus?
   rejectReason  String?
   submittedAt   DateTime?         @db.Timestamptz(3)
+  /// When it was last switched on: lead messages go only for agreements and bookings after this.
+  enabledAt     DateTime?         @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
 
   gym Gym @relation(fields: [gymId], references: [id])
@@ -2358,12 +2400,15 @@ model WhatsAppTemplate {
 }
 
 /// The outbox: one row per message a client should get, sent by the jobs worker.
+/// Exactly one of memberId and leadId is set (a CHECK constraint in the migration).
 model WhatsAppMessage {
   id           String          @id @default(cuid(2))
   gymId        String
-  memberId     String
+  memberId     String?
+  leadId       String?
   kind         WaKind
   /// welcome:<memberId> · payment:<paymentId> · expiring|expired:<membershipId>:<endDate>
+  /// lead-first|lead-r1|lead-r2:<leadId> · trial-booked|trial-after|trial-missed:<membershipId> · trial-tomorrow:<membershipId>:<startDate>
   dedupeKey    String
   templateName String?
   /// The wording that was sent, details filled in (encrypted).
@@ -2384,13 +2429,15 @@ model WhatsAppMessage {
   createdAt    DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
 
-  gym    Gym    @relation(fields: [gymId], references: [id])
-  member Member @relation(fields: [gymId, memberId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+  gym    Gym     @relation(fields: [gymId], references: [id])
+  member Member? @relation(fields: [gymId, memberId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
+  lead   Lead?   @relation(fields: [gymId, leadId], references: [gymId, id], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([gymId, dedupeKey])
   @@unique([gymId, id])
   @@index([status, nextTryAt])
   @@index([gymId, memberId, createdAt])
+  @@index([gymId, leadId, createdAt])
 }
 
 /// Meta's approximate WhatsApp cost per day and pricing category (pricing_analytics).

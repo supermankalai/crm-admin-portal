@@ -24,6 +24,15 @@ export const metadata: Metadata = { title: "WhatsApp" };
 
 const QUALITY: Record<string, string> = { GREEN: "High", YELLOW: "Medium", RED: "Low" };
 
+const GROUPS = [
+  {
+    group: "LEADS",
+    title: "Enquiries and trials",
+    intro: "Sent by themselves to people who enquire or book a free trial, if they agreed to WhatsApp messages. A reply, a booked trial or a call saved as “Talked” stops the reminders.",
+  },
+  { group: "MEMBERS", title: "Members", intro: "Sent to members who agreed to WhatsApp messages." },
+] as const;
+
 function ConnectionDot({ status }: { status: string }) {
   if (status === "CONNECTED") return <StatusDot tone="good">Connected</StatusDot>;
   if (status === "PAYMENT_NEEDED") return <StatusDot tone="warn">Payment needed</StatusDot>;
@@ -59,20 +68,36 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
 
   return (
     <>
-      <PageHeader title="WhatsApp" description="Automatic messages to your members from your own WhatsApp Business number: welcome, payment receipts and renewal reminders." />
+      <PageHeader
+        title="WhatsApp"
+        description="Automatic messages from your own WhatsApp Business number: to new enquiries and trial visitors, and to members (welcome, payment receipts and renewal reminders)."
+        actions={
+          live ? (
+            <p className="text-sm text-muted-foreground">
+              <span className="text-lg font-semibold text-foreground tabular-nums">{usage.leadsReplied}</span> lead{usage.leadsReplied === 1 ? "" : "s"} replied {month === "last" ? "last month" : "this month"}
+            </p>
+          ) : undefined
+        }
+      />
       <WhatsAppBanner slug={slug} status={c?.status ?? null} hideLink />
 
       {!live ? (
         <Panel title="Connect your WhatsApp Business number" description="Messages go from the gym's own number. Meta bills your business directly for them, and GymPilot adds nothing.">
           <ul className="mb-4 grid gap-2 text-sm">
-            {["A welcome when a new member is added", "A receipt when a payment is recorded", "A reminder before a membership ends, and a note the day after it ended"].map((t) => (
+            {[
+              "A first reply to every new enquiry, and reminders if they don't answer",
+              "Free trial reminders: when it's booked, the evening before, and after the visit",
+              "A welcome when a new member is added",
+              "A receipt when a payment is recorded",
+              "A reminder before a membership ends, and a note the day after it ended",
+            ].map((t) => (
               <li key={t} className="flex gap-2.5">
                 <span aria-hidden className="mt-[7px] size-[6px] shrink-0 rounded-full bg-foreground/40" />
                 {t}
               </li>
             ))}
           </ul>
-          <p className="mb-5 text-sm text-muted-foreground">Only members who agreed to WhatsApp messages get them. You choose which messages are on and can change the wording.</p>
+          <p className="mb-5 text-sm text-muted-foreground">Only people who agreed to WhatsApp messages get them. You choose which messages are on and can change the wording.</p>
           {!s.configured ? (
             <p className="text-sm text-muted-foreground">WhatsApp isn&apos;t set up on this server yet. Ask the GymPilot team to turn it on.</p>
           ) : canManage ? (
@@ -141,12 +166,22 @@ export default async function WhatsAppPage({ params, searchParams }: { params: P
             <h2 id="messages-title" className="type-section">
               Messages
             </h2>
-            <p className="mt-1 mb-3 text-[13px] text-muted-foreground">Meta checks the wording of each message before it can go out.</p>
-            <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-              {templates.map((t) => (
-                <MessageCard key={`${t.kind}:${t.pending?.body ?? ""}:${t.liveBody ?? ""}:${t.enabled}:${t.daysBefore}`} gymSlug={slug} t={t} canManage={canManage} />
-              ))}
-            </div>
+            <p className="mt-1 text-[13px] text-muted-foreground">Meta checks the wording of each message before it can go out.</p>
+            {GROUPS.map((g) => (
+              <section key={g.group} aria-labelledby={`messages-${g.group}`} className="mt-6">
+                <h3 id={`messages-${g.group}`} className="text-[15px] font-semibold">
+                  {g.title}
+                </h3>
+                <p className="mt-0.5 mb-3 max-w-3xl text-[13px] text-muted-foreground">{g.intro}</p>
+                <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+                  {templates
+                    .filter((t) => t.group === g.group)
+                    .map((t) => (
+                      <MessageCard key={`${t.kind}:${t.pending?.body ?? ""}:${t.liveBody ?? ""}:${t.enabled}:${t.daysBefore}`} gymSlug={slug} t={t} canManage={canManage} />
+                    ))}
+                </div>
+              </section>
+            ))}
           </section>
 
           <Panel

@@ -5,7 +5,7 @@ import { useCallback, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarClock, CalendarPlus, Loader2, MessageCircle, Pencil, Phone, Plus, RotateCcw, StickyNote, Trash2, XCircle } from "lucide-react";
+import { BellOff, BellRing, CalendarClock, CalendarPlus, Loader2, MessageCircle, Pencil, Phone, Plus, RotateCcw, StickyNote, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { MemberPicker, type PickedMember } from "@/components/members/member-picker";
@@ -39,7 +39,9 @@ import {
   marketingSettingsAction,
   moveStageAction,
   reopenLeadAction,
+  resumeAutomaticAction,
   setFollowUpAction,
+  stopAutomaticAction,
   updateLeadAction,
   assignLeadAction,
 } from "./actions";
@@ -70,7 +72,12 @@ function useDialog() {
 // ─────────────────────────────── Add / edit ───────────────────────────────
 
 type LeadValues = z.input<typeof leadInputSchema>;
-export type LeadFormInitial = Partial<LeadValues> & { leadId?: string; referredByName?: string | null };
+export type LeadFormInitial = Partial<LeadValues> & {
+  leadId?: string;
+  referredByName?: string | null;
+  /** Ticked on the join page before its wording covered trial messages (membership updates only). */
+  oldTickOnly?: boolean;
+};
 
 export function LeadDialog({
   gymSlug,
@@ -80,6 +87,7 @@ export function LeadDialog({
   initial,
   trigger,
   timezone,
+  autoFirstReply = false,
 }: {
   gymSlug: string;
   staff: Option[];
@@ -91,6 +99,8 @@ export function LeadDialog({
   initial?: LeadFormInitial;
   /** A button of your own in place of Edit / Add lead; call open() to show the form. */
   trigger?: (open: () => void) => ReactNode;
+  /** WhatsApp is connected and First reply is on: a lead who agrees gets it right away. */
+  autoFirstReply?: boolean;
 }) {
   const router = useRouter();
   const d = useDialog();
@@ -112,13 +122,15 @@ export function LeadDialog({
       note: "",
       assignedToStaffId: "",
       marketingConsent: false,
+      whatsappAgreed: false,
       ...initial,
     },
   });
   const errors = form.formState.errors;
   const source = useWatch({ control: form.control, name: "source" });
+  const agreed = useWatch({ control: form.control, name: "whatsappAgreed" });
   const { setValue } = form;
-  const setFirstFollowUp = useCallback((v: { dueAt: string; note: string }) => setValue("followUp", v), [setValue]);
+  const setFirstFollowUp = useCallback((v: { dueAt: string; note: string } | null) => setValue("followUp", v), [setValue]);
 
   return (
     <>
@@ -259,7 +271,17 @@ export function LeadDialog({
                 </NativeSelect>
               </div>
             )}
-            {!editing && <FirstFollowUpFields timezone={timezone} onChange={setFirstFollowUp} error={errors.followUp?.dueAt?.message ?? errors.followUp?.message} />}
+            <div className="grid gap-1">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4" {...form.register("whatsappAgreed")} />
+                <span>Agreed to get WhatsApp messages</span>
+              </label>
+              {autoFirstReply && <p className="pl-6 text-[13px] text-muted-foreground">Ask them first. They get the First reply right away, and reminders if they don&apos;t answer.</p>}
+              {initial?.oldTickOnly && !agreed && <p className="pl-6 text-[13px] text-muted-foreground">Ticked on the join page for membership updates only.</p>}
+            </div>
+            {!editing && (
+              <FirstFollowUpFields timezone={timezone} whatsappFirst={autoFirstReply && !!agreed} onChange={setFirstFollowUp} error={errors.followUp?.dueAt?.message ?? errors.followUp?.message} />
+            )}
             <div className="grid gap-2">
               <Label htmlFor="lead-note">Note (optional)</Label>
               <Textarea id="lead-note" rows={2} {...form.register("note")} />
@@ -623,6 +645,30 @@ export function ReopenButton({ gymSlug, leadId }: { gymSlug: string; leadId: str
       }
     >
       <RotateCcw aria-hidden /> Reopen
+    </Button>
+  );
+}
+
+/** "Stop automatic messages for {name}" / "Turn automatic messages back on" on the lead page. */
+export function AutomaticMessagesButton({ gymSlug, leadId, firstName, mode }: { gymSlug: string; leadId: string; firstName: string; mode: "stop" | "resume" }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const r = mode === "stop" ? await stopAutomaticAction(gymSlug, { leadId }) : await resumeAutomaticAction(gymSlug, { leadId });
+          if (!report(r)) return;
+          toast.success(mode === "stop" ? "Automatic messages stopped." : "Automatic messages are back on.");
+          router.refresh();
+        })
+      }
+    >
+      {pending ? <Loader2 className="animate-spin" aria-hidden /> : mode === "stop" ? <BellOff aria-hidden /> : <BellRing aria-hidden />}{" "}
+      {mode === "stop" ? `Stop automatic messages for ${firstName}` : "Turn automatic messages back on"}
     </Button>
   );
 }

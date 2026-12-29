@@ -10,6 +10,11 @@ in `packages/shared/src/domain/marketing.ts`.
 Part 2 (Meta lead ads, stages sent to Meta, ad spend) built 2026-12-19: see [MARKETING_META.md](MARKETING_META.md).
 Part 3 (automatic WhatsApp messages from the gym's own number) built 2026-12-21: design in
 [superpowers/specs/2026-12-20-whatsapp-messages-design.md](superpowers/specs/2026-12-20-whatsapp-messages-design.md).
+Lead follow-ups part 1 (the Follow-ups tab in the app, call outcomes) built 2026-12-28: design in
+[superpowers/specs/2026-12-27-lead-follow-ups-design.md](superpowers/specs/2026-12-27-lead-follow-ups-design.md).
+Lead follow-ups part 2 (automatic WhatsApp to enquiries and trials) built 2026-12-29: see
+[Automatic WhatsApp to enquiries and trials](#automatic-whatsapp-to-enquiries-and-trials) below, design in
+[superpowers/specs/2026-12-29-lead-follow-ups-part-2-design.md](superpowers/specs/2026-12-29-lead-follow-ups-part-2-design.md).
 SMS is not planned.
 
 Reviewed screens (sample data): https://claude.ai/artifact/NdSMuvmydB1spKszAY4yQ1 — the
@@ -197,6 +202,73 @@ From the reviewed canvas, minus what needs Meta:
   automatic entries in blue.
 - **Lead forms** — join page on/off, trial days, link with source presets, printable QR poster.
 - Reports gets a "Leads" CSV export (reports.export).
+
+## Automatic WhatsApp to enquiries and trials
+
+Built 2026-12-29 (lead follow-ups part 2). GymPilot sends these from the gym's own WhatsApp number,
+through the same outbox and sender as the member messages. They are on the WhatsApp page under
+"Enquiries and trials", each with its own switch and editable wording, and go to Meta for approval
+switched off. Every lead message goes out between 8 AM and 9 PM gym time, and nothing is sent to
+catch up on what was missed while a message was off.
+
+**The seven messages**
+
+| Message | When |
+| --- | --- |
+| First reply | Right away when a lead is added. After 9 PM it waits until 8 AM. |
+| Reminder 1 | The day after First reply was sent, 10 AM, if nothing has happened. |
+| Reminder 2 | Day 3 after First reply, 10 AM. The last message before the call task. |
+| Trial booked | Right away when a trial is booked. |
+| Trial is tomorrow | The evening before, 6 PM. Skipped if Trial booked was sent or queued less than 12 hours before, or the trial starts today. |
+| After the trial | 2 hours after their first trial check-in. Dropped if that is after 9 PM. |
+| Missed the trial | The day after the trial ends with no visit, 10 AM. |
+
+First reply, Reminder 1 and Reminder 2 are the enquiry sequence. If nothing stops it, a call task
+("No reply to N WhatsApp messages") appears on Follow-ups at 10 AM on day 4 (day 2 if only Reminder 1 is
+on, day 1 if both reminders are off). While the sequence runs, a New lead with no call date isn't listed on
+Follow-ups. A staff follow-up date is never replaced.
+
+**Who gets them.** Only leads with a WhatsApp agreement recorded after this was deployed. The
+agreement comes from the join page's WhatsApp tick (now worded to cover trial messages), the
+"Agreed to get WhatsApp messages" tick on Add enquiry and Edit lead, or a Meta lead form (below).
+Leads that existed before the deploy get nothing until staff tick the box. A STOP from that phone
+number later than the agreement always wins.
+
+**What stops the enquiry sequence.** They reply; a trial is booked; a call is saved in the app as
+"Talked" or "Busy"; they join; they are moved to Lost; they send STOP or the tick is removed; staff
+press "Stop automatic messages" on the lead page; WhatsApp can't reach the number (a call task is
+set: "WhatsApp didn't reach them — call them"); the gym disconnects WhatsApp; or First reply is
+switched off before it was sent. Calls logged on the web have no outcome, so they don't stop it.
+Trial messages keep going after a reply, because they are about a trial already booked.
+
+"Turn automatic messages back on" (lead page) resumes a staff-stopped sequence from its next step,
+at the next 10 AM. Missed steps are not sent.
+
+**Replies.** GymPilot never stores the text of a reply. It notes that the lead replied, stops the
+enquiry sequence, and puts the lead on Follow-ups now with "Replied on WhatsApp". To read the reply,
+staff open the gym's own WhatsApp Business app, which works only when the gym connected its number
+together with the WhatsApp Business app (coexistence). Gyms connected without it see "Call them
+back" instead.
+
+**Came for the trial.** Two days after a trial visitor's first check-in, at 10 AM, if they haven't
+joined, have no call date and the trial hasn't ended, Follow-ups gets "Came for the trial, not
+joined yet". This is a follow-up rule, so it applies with or without WhatsApp.
+
+**WhatsApp consent on a Meta lead form.** In Meta's form builder, either add a custom disclaimer
+with a checkbox whose key contains "whatsapp" (for example `whatsapp_updates`), or add a question
+whose field key contains "whatsapp" (Meta builds the key from the question text, for example "Can
+we send you WhatsApp updates?") with Yes as an answer. A ticked checkbox or a Yes answer records
+the agreement; a No answer stays in the lead's notes. The "offers and news" consent keeps its own
+rule.
+
+**Where it shows.**
+- Web lead page: a "Coming up by itself" panel with the agreement, what is planned and what blocks
+  it, plus Stop / Turn back on. The history shows each automatic message with its delivery status.
+- Web WhatsApp page: sent-this-month and waiting counts per message, and "N leads replied" for
+  the month.
+- Phone app (new APK): "WhatsApp sent automatically …" on each Follow-ups card, a green "Replied on
+  WhatsApp" block, and a Dashboard line "GymPilot sent N WhatsApp messages to enquiries today". Older
+  APKs keep working and simply don't show these lines.
 
 ## Constraints
 
