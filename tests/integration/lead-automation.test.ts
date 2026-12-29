@@ -6,6 +6,7 @@ import { WA_LEAD_KINDS, WA_MEMBER_KINDS, type WaLeadKind } from "@/domain/whatsa
 import { joinFormSchema } from "@/lib/validation/marketing";
 import { phoneBlindIndex } from "@/server/crypto";
 import { submitJoinForm } from "@/server/services/marketing/join-form";
+import { getLead, leadFormOptions } from "@/server/services/marketing/queries";
 import { leadCrypto } from "@/server/services/marketing/shared";
 import { bookTrial } from "@/server/services/marketing/trial";
 import { runWhatsAppJobs } from "@/server/services/whatsapp/jobs";
@@ -266,5 +267,50 @@ describe("the jobs worker", () => {
     expect(r.leads).toMatchObject({ started: 1, queued: 1 });
     expect(graph.sent.map((s) => s.name)).toContain("gp_lead_first_1");
     expect((await rows(l.id))[0].status).toBe("SENT");
+  });
+});
+
+describe("lead page", () => {
+  it("the panel lists what's coming", async () => {
+    const l = await lead({ autoStatus: "RUNNING", autoStartedAt: new Date(Date.now() - 60_000) });
+    await message(l.id, "LEAD_FIRST", `lead-first:${l.id}`, new Date(Date.now() - 60_000));
+    const v = (await getLead(desk, l.id)).automation;
+    expect(v.upcoming.map((u) => u.label)).toEqual(["WhatsApp: Reminder 1", "WhatsApp: Reminder 2", "Call task: no reply to 3 WhatsApp messages"]);
+    expect(v).toMatchObject({ agreement: { source: "STAFF", by: null }, oldTickOnly: false, blocked: null, stopped: null, canStop: true, canResume: false });
+  });
+
+  it("says why nothing is sent without an agreement, and marks an old join-page tick", async () => {
+    const none = await lead({ whatsappUpdates: false, whatsappUpdatesAt: null, whatsappUpdatesSource: null });
+    expect((await getLead(desk, none.id)).automation).toMatchObject({ agreement: null, oldTickOnly: false, blocked: "No WhatsApp agreement yet", upcoming: [] });
+    const old = await lead({ whatsappUpdates: true, whatsappUpdatesAt: null, whatsappUpdatesSource: null });
+    expect((await getLead(desk, old.id)).automation).toMatchObject({ agreement: null, oldTickOnly: true, blocked: "No WhatsApp agreement yet" });
+  });
+
+  it("shows who stopped it and offers Turn back on", async () => {
+    const l = await lead({ autoStatus: "STOPPED", autoEndReason: "STAFF", autoOffAt: new Date(), autoOffById: w.staff.deskA.id, whatsappUpdatesById: w.staff.ownerA.id });
+    expect((await getLead(desk, l.id)).automation).toMatchObject({
+      agreement: { source: "STAFF", by: w.users.ownerA.name },
+      stopped: { by: w.users.deskA.name },
+      blocked: "Automatic messages are stopped for this lead",
+      canStop: false,
+      canResume: true,
+    });
+  });
+
+  it("history shows how far an automatic message got", async () => {
+    const l = await lead();
+    const m = await message(l.id, "LEAD_FIRST", `lead-first:${l.id}`, new Date());
+    await db().whatsAppMessage.update({ where: { id: m.id }, data: { status: "READ" } });
+    await db().leadActivity.create({ data: { gymId: w.gymA.id, leadId: l.id, kind: "WHATSAPP_AUTO", automatic: true, body: "WhatsApp sent automatically: First reply", data: { kind: "LEAD_FIRST", messageId: m.id } } });
+    expect((await getLead(desk, l.id)).activities.find((a) => a.kind === "WHATSAPP_AUTO")).toMatchObject({ waStatus: "READ" });
+  });
+
+  it("Add enquiry knows whether First reply goes out by itself", async () => {
+    expect((await leadFormOptions(desk)).autoFirstReply).toBe(true);
+    await db().whatsAppTemplate.update({ where: { gymId_kind: { gymId: w.gymA.id, kind: "LEAD_FIRST" } }, data: { liveName: null } });
+    expect((await leadFormOptions(desk)).autoFirstReply).toBe(false);
+    await db().whatsAppTemplate.update({ where: { gymId_kind: { gymId: w.gymA.id, kind: "LEAD_FIRST" } }, data: { liveName: "gp_lead_first_1" } });
+    await db().whatsAppConnection.update({ where: { gymId: w.gymA.id }, data: { status: "DISCONNECTED" } });
+    expect((await leadFormOptions(desk)).autoFirstReply).toBe(false);
   });
 });

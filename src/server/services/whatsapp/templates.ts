@@ -1,5 +1,6 @@
 import "server-only";
-import { WA_CATEGORY, WA_DEFAULT_BODY, WA_KINDS, WA_SAMPLE_VALUES, checkBody, templateName, type WaKind } from "@/domain/whatsapp";
+import { localDate, monthBounds } from "@/domain/dates";
+import { WA_CATEGORY, WA_DEFAULT_BODY, WA_KINDS, WA_SAMPLE_VALUES, checkBody, isLeadKind, templateName, type WaKind } from "@/domain/whatsapp";
 import type { WaTemplateInput } from "@/lib/validation/whatsapp";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import type { Tx } from "@/server/db/context";
@@ -250,11 +251,24 @@ export type TemplateView = {
   /** Meta never got any version of it (refused at connect); Save sends it. */
   notSubmitted: boolean;
   offerWarning: boolean;
+  /** "Enquiries and trials" or "Members" on the WhatsApp page. */
+  group: "LEADS" | "MEMBERS";
+  /** Sent (reached WhatsApp) this month, in the gym's time zone. */
+  sentThisMonth: number;
+  /** Queued, waiting for their time or the send step. */
+  waiting: number;
 };
 
-export async function templateList(ctx: TenantContext): Promise<TemplateView[]> {
+export async function templateList(ctx: TenantContext, now = new Date()): Promise<TemplateView[]> {
   assertCan(ctx, "leads.view");
-  const rows = await inTenant(ctx, (tx) => tx.whatsAppTemplate.findMany({ where: { gymId: ctx.gym.id } }));
+  const month = monthBounds(localDate(now, ctx.gym.timezone), ctx.gym.timezone);
+  // One transaction = one connection: queries run one after another.
+  const [rows, sent, queued] = await inTenant(ctx, async (tx) => [
+    await tx.whatsAppTemplate.findMany({ where: { gymId: ctx.gym.id } }),
+    await tx.whatsAppMessage.groupBy({ by: ["kind"], where: { sentAt: { gte: month.start, lt: month.end } }, _count: { _all: true } }),
+    await tx.whatsAppMessage.groupBy({ by: ["kind"], where: { status: "QUEUED" }, _count: { _all: true } }),
+  ] as const);
+  const count = (groups: typeof sent, kind: WaKind) => groups.find((g) => g.kind === kind)?._count._all ?? 0;
   const byKind = new Map(rows.map((r) => [r.kind, r]));
   return WA_KINDS.map((kind) => {
     const r = byKind.get(kind);
@@ -270,6 +284,9 @@ export async function templateList(ctx: TenantContext): Promise<TemplateView[]> 
       available: !!r?.liveName && !r.liveBlocked,
       notSubmitted: !!r && !r.liveName && !r.pendingName,
       offerWarning: checkBody(kind, shown).offerWarning,
+      group: isLeadKind(kind) ? "LEADS" : "MEMBERS",
+      sentThisMonth: count(sent, kind),
+      waiting: count(queued, kind),
     };
   });
 }

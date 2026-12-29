@@ -31,6 +31,9 @@ export type MessageCardData = {
   pending: { body: string; status: "PENDING" | "REJECTED"; rejectReason: string | null } | null;
   available: boolean;
   notSubmitted: boolean;
+  /** This month, gym time. */
+  sentThisMonth?: number;
+  waiting?: number;
 };
 
 function StatusChip({ t }: { t: MessageCardData }) {
@@ -102,7 +105,14 @@ export function MessageCard({ gymSlug, t, canManage }: { gymSlug: string; t: Mes
           )}
         </span>
       </div>
-      <p className="-mt-1 text-sm text-muted-foreground">{WHEN[t.kind]}</p>
+      <div className="-mt-1 grid gap-0.5">
+        <p className="text-sm text-muted-foreground">{WHEN[t.kind]}</p>
+        {t.sentThisMonth !== undefined && (
+          <p className="text-[13px] text-muted-foreground tabular-nums">
+            {t.sentThisMonth} sent this month{t.waiting ? `, ${t.waiting} waiting` : ""}
+          </p>
+        )}
+      </div>
       {t.pending?.status === "PENDING" && (
         <p className="rounded-[14px] border border-warn/40 bg-warn/5 px-3.5 py-2.5 text-sm">
           Meta checks every message before it can be sent. This usually takes a few minutes, sometimes up to 24 hours.{" "}

@@ -101,7 +101,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
                 </a>
               </Button>
             )}
-            {canWrite && <LeadDialog gymSlug={slug} timezone={tz} staff={options.staff} plans={options.plans} canAssignOthers={canManage} />}
+            {canWrite && <LeadDialog gymSlug={slug} timezone={tz} staff={options.staff} plans={options.plans} canAssignOthers={canManage} autoFirstReply={options.autoFirstReply} />}
           </>
         }
       />

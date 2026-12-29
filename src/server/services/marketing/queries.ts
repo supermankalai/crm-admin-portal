@@ -9,6 +9,8 @@ import { assertFeature } from "@/server/plan/limits";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
+import { leadAutomationSettings } from "../whatsapp/lead-automation";
+import { leadAutomationView } from "./lead-automation-view";
 import { assertMarketing, fullName, leadCrypto, membersWithPhone, OPEN } from "./shared";
 
 /** Read side of the marketing module: board, list, lead details, overview, CSV (docs/MARKETING.md). */
@@ -150,6 +152,12 @@ export async function getLead(ctx: TenantContext, leadId: string) {
     const names = await staffNames(tx, [lead.assignedToStaffId, lead.createdById, ...lead.activities.map((a) => a.staffId)]);
     const c = leadCrypto(ctx.gym.id, lead.id);
     const matchingMembers = lead.memberId ? [] : (await membersWithPhone(tx, lead.phoneBlindIndex)).map((m) => ({ id: m.id, memberNumber: m.memberNumber, name: fullName(m), prospect: m.prospect }));
+    // Automatic WhatsApp in the history: how far each message got (sent, delivered, read, failed).
+    const messageIds = lead.activities.flatMap((a) => (a.kind === "WHATSAPP_AUTO" && typeof (a.data as { messageId?: unknown } | null)?.messageId === "string" ? [(a.data as { messageId: string }).messageId] : []));
+    const statuses = new Map(
+      messageIds.length ? (await tx.whatsAppMessage.findMany({ where: { id: { in: messageIds } }, select: { id: true, status: true } })).map((m) => [m.id, m.status] as const) : []
+    );
+    const automation = await leadAutomationView(tx, ctx, lead.id);
     return {
       id: lead.id,
       firstName: lead.firstName,
@@ -201,7 +209,9 @@ export async function getLead(ctx: TenantContext, leadId: string) {
         body: a.body,
         at: a.at,
         staff: a.staffId ? (names.get(a.staffId) ?? null) : null,
+        waStatus: a.kind === "WHATSAPP_AUTO" ? (statuses.get((a.data as { messageId?: string } | null)?.messageId ?? "") ?? null) : null,
       })),
+      automation,
     };
   });
 }
@@ -285,6 +295,9 @@ export async function leadFormOptions(ctx: TenantContext) {
       orderBy: { user: { name: "asc" } },
     });
     const plans = await tx.membershipPlan.findMany({ where: { deletedAt: null, isActive: true, type: { not: "TRIAL" } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-    return { staff: staff.map((s) => ({ id: s.id, name: s.user.name })), plans };
+    // First reply goes out by itself when a lead agrees: WhatsApp connected, First reply on with approved wording.
+    const wa = await leadAutomationSettings(tx, ctx.gym.id);
+    const autoFirstReply = wa.connected && wa.kinds.LEAD_FIRST.on && wa.kinds.LEAD_FIRST.live;
+    return { staff: staff.map((s) => ({ id: s.id, name: s.user.name })), plans, autoFirstReply };
   });
 }

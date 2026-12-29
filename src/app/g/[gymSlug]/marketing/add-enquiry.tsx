@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { leadFormOptionsAction } from "./actions";
 import { LeadDialog } from "./lead-forms";
 
-type Options = { staff: { id: string; name: string }[]; plans: { id: string; name: string }[]; canAssignOthers: boolean };
+type Options = { staff: { id: string; name: string }[]; plans: { id: string; name: string }[]; canAssignOthers: boolean; autoFirstReply: boolean };
 
 /**
  * "Add enquiry" in the top bar: the Add lead form, from any page. Its staff and plan lists load the
@@ -24,6 +24,7 @@ export function AddEnquiryButton({ gymSlug, timezone }: { gymSlug: string; timez
       staff={options?.staff ?? []}
       plans={options?.plans ?? []}
       canAssignOthers={options?.canAssignOthers ?? false}
+      autoFirstReply={options?.autoFirstReply ?? false}
       trigger={(open) => (
         <Button
           variant="outline"

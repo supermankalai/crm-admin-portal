@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { Panel } from "@/components/panel";
@@ -20,7 +20,7 @@ import { marketingAvailable } from "@/server/services/marketing/shared";
 import { getMarketingSettings } from "@/server/services/marketing/trial";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { cn } from "@/lib/utils";
-import { AssignSelect, BookTrialDialog, DeleteLeadDialog, FollowUpDialog, LeadDialog, LinkMemberButtons, LogButtons, MarkLostDialog, ReopenButton, StageMenu } from "../../lead-forms";
+import { AssignSelect, AutomaticMessagesButton, BookTrialDialog, DeleteLeadDialog, FollowUpDialog, LeadDialog, LinkMemberButtons, LogButtons, MarkLostDialog, ReopenButton, StageMenu, type LeadFormInitial } from "../../lead-forms";
 import { MetaBannerFor, NotInPlan, StageDot } from "../../marketing-shared";
 
 const META_EVENTS: [MetaEventName, string][] = [
@@ -34,6 +34,12 @@ const META_EVENTS: [MetaEventName, string][] = [
 export const metadata: Metadata = { title: "Lead" };
 
 const BAR: LeadStage[] = ["NEW", "CONTACTED", "TRIAL_BOOKED", "TRIAL_VISITED", "JOINED"];
+
+/** Where a lead agreed to WhatsApp messages, as the "Coming up by itself" panel says it. */
+const AGREED_ON = { JOIN_FORM: "on the join page", STAFF: "on Add enquiry", META_FORM: "on a Facebook / Instagram form" } as const;
+
+/** How far an automatic WhatsApp message got, in the history. */
+const WA_STATUS_TEXT: Record<string, string> = { QUEUED: "waiting", SENDING: "sending", SENT: "sent", DELIVERED: "delivered", READ: "read", FAILED: "didn't send", CANCELLED: "cancelled" };
 
 export default async function LeadPage({ params }: { params: Promise<{ gymSlug: string; leadId: string }> }) {
   const { gymSlug, leadId } = await params;
@@ -56,6 +62,26 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
   const canSell = hasPermission(ctx, "payments.record") && lead.member && lead.stage !== "JOINED";
 
   const overdue = !!lead.nextFollowUpAt && lead.nextFollowUpAt < new Date();
+  const auto = lead.automation;
+  const editInitial: LeadFormInitial = {
+    leadId: lead.id,
+    firstName: lead.firstName,
+    lastName: lead.lastName,
+    phone: lead.phone,
+    email: lead.email ?? "",
+    source: lead.source,
+    sourceDetail: lead.sourceDetail ?? "",
+    referredByMemberId: lead.referredByMemberId ?? "",
+    referredByName: lead.referredBy?.name ?? null,
+    goal: lead.goal,
+    preferredTime: lead.preferredTime,
+    interestedPlanId: lead.interestedPlanId ?? "",
+    note: lead.note ?? "",
+    assignedToStaffId: lead.assignedTo?.id ?? "",
+    marketingConsent: lead.marketingConsent,
+    whatsappAgreed: !!auto.agreement,
+    oldTickOnly: auto.oldTickOnly,
+  };
   const added = lead.createdBy ? `by ${lead.createdBy}` : lead.createdVia === "JOIN_FORM" ? "from the join page" : lead.createdVia === "META" ? "from a lead ad" : "";
 
   return (
@@ -69,30 +95,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
         actions={
           canWrite && (
             <>
-              <LeadDialog
-                gymSlug={slug}
-                timezone={tz}
-                staff={options.staff}
-                plans={options.plans}
-                canAssignOthers={canManage}
-                initial={{
-                  leadId: lead.id,
-                  firstName: lead.firstName,
-                  lastName: lead.lastName,
-                  phone: lead.phone,
-                  email: lead.email ?? "",
-                  source: lead.source,
-                  sourceDetail: lead.sourceDetail ?? "",
-                  referredByMemberId: lead.referredByMemberId ?? "",
-                  referredByName: lead.referredBy?.name ?? null,
-                  goal: lead.goal,
-                  preferredTime: lead.preferredTime,
-                  interestedPlanId: lead.interestedPlanId ?? "",
-                  note: lead.note ?? "",
-                  assignedToStaffId: lead.assignedTo?.id ?? "",
-                  marketingConsent: lead.marketingConsent,
-                }}
-              />
+              <LeadDialog gymSlug={slug} timezone={tz} staff={options.staff} plans={options.plans} canAssignOthers={canManage} autoFirstReply={options.autoFirstReply} initial={editInitial} />
               {canManage && <DeleteLeadDialog gymSlug={slug} leadId={lead.id} hasProspect={!!lead.member?.prospect} />}
             </>
           )
@@ -205,6 +208,69 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
             )}
           </Panel>
 
+          <Panel title="Coming up by itself" description={auto.upcoming.length ? undefined : "Automatic WhatsApp messages and call tasks for this lead."}>
+            <div className="grid gap-4 text-sm">
+              {auto.agreement ? (
+                <p>
+                  Agreed to WhatsApp messages {AGREED_ON[auto.agreement.source]}, {formatDate(auto.agreement.at, tz)}
+                  {auto.agreement.by ? ` (ticked by ${auto.agreement.by})` : ""}.
+                </p>
+              ) : auto.oldTickOnly ? (
+                <p className="text-muted-foreground">Ticked on the join page for membership updates only.</p>
+              ) : null}
+              {auto.stopped && (
+                <StatusDot tone="neutral" className="text-sm whitespace-normal text-foreground">
+                  Stopped{auto.stopped.by ? ` by ${auto.stopped.by}` : ""}, {formatDateTime(auto.stopped.at, tz)}
+                </StatusDot>
+              )}
+              {auto.blocked && !auto.stopped && (
+                <StatusDot tone="warn" className="text-sm whitespace-normal text-foreground">
+                  {auto.blocked}
+                </StatusDot>
+              )}
+              {!auto.agreement && canWrite && open && (
+                <LeadDialog
+                  gymSlug={slug}
+                  timezone={tz}
+                  staff={options.staff}
+                  plans={options.plans}
+                  canAssignOthers={canManage}
+                  autoFirstReply={options.autoFirstReply}
+                  initial={editInitial}
+                  trigger={(openForm) => (
+                    <div>
+                      <Button size="sm" variant="outline" onClick={openForm}>
+                        <Pencil aria-hidden /> Record their WhatsApp agreement
+                      </Button>
+                    </div>
+                  )}
+                />
+              )}
+              {auto.upcoming.length > 0 ? (
+                <ol aria-label="Coming up" className="grid gap-2.5">
+                  {auto.upcoming.map((u) => (
+                    <li key={`${u.label}:${u.at.toISOString()}`} className="grid grid-cols-[8.5rem_1fr] items-baseline gap-3">
+                      <span className="text-[13px] text-muted-foreground tabular-nums">{formatDateTime(u.at, tz)}</span>
+                      <span>{u.label}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                !auto.blocked && <p className="text-muted-foreground">Nothing planned.</p>
+              )}
+              {auto.upcoming.length > 0 && (
+                <p className="text-[13px] text-muted-foreground">
+                  All of this stops if {lead.firstName} replies, books a trial, joins, is moved to Lost or you save a call as “Talked”.
+                </p>
+              )}
+              {canWrite && (auto.canStop || auto.canResume) && (
+                <div className="border-t pt-4">
+                  <AutomaticMessagesButton gymSlug={slug} leadId={lead.id} firstName={lead.firstName} mode={auto.canResume ? "resume" : "stop"} />
+                </div>
+              )}
+            </div>
+          </Panel>
+
           {lead.meta && (
             <Panel
               title={lead.meta.platform === "ig" ? "Instagram lead ad" : "Facebook lead ad"}
@@ -251,6 +317,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
                   <span className="text-xs text-muted-foreground">
                     {formatDateTime(a.at, tz)}
                     {a.automatic ? ", automatic" : a.staff ? `, ${a.staff}` : ""}
+                    {a.waStatus ? `, ${WA_STATUS_TEXT[a.waStatus] ?? a.waStatus.toLowerCase()}` : ""}
                   </span>
                 </li>
               ))}
