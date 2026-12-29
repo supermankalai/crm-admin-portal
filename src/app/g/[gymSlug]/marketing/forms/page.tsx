@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/button";
 import { getEnv } from "@/server/env";
 import { marketingAvailable } from "@/server/services/marketing/shared";
 import { getMarketingSettings } from "@/server/services/marketing/trial";
+import { guestPassSettings } from "@/server/services/marketing/guest-pass";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { MarketingSettingsForm } from "../lead-forms";
 import { MetaBannerFor, NotInPlan } from "../marketing-shared";
 import { CopyLink } from "./copy-link";
+import { GuestPassForm } from "./guest-pass-form";
 
 export const metadata: Metadata = { title: "Lead forms" };
 
@@ -31,7 +33,7 @@ export default async function LeadFormsPage({ params }: { params: Promise<{ gymS
   if (!hasPermission(ctx, "marketing.manage")) return <AccessDenied what="lead forms" />;
   const slug = ctx.gym.slug;
   if (!marketingAvailable(ctx)) return <NotInPlan slug={slug} canManageBilling={hasPermission(ctx, "billing.manage")} />;
-  const settings = await getMarketingSettings(ctx);
+  const [settings, guest] = await Promise.all([getMarketingSettings(ctx), guestPassSettings(ctx)]);
   const canWrite = ctx.access.writable && !ctx.supportSessionId;
   const base = gymJoinUrl(slug, getEnv().APP_URL.replace(/\/$/, ""));
   const qr = await QRCode.toDataURL(`${base}?c=poster`, { margin: 1, width: 220 });
@@ -70,6 +72,15 @@ export default async function LeadFormsPage({ params }: { params: Promise<{ gymS
           </div>
         </Panel>
       </div>
+
+      <Panel
+        className="mt-4"
+        title="Guest passes and referrals"
+        description="Members bring friends from the app. Each friend becomes a Referral lead in Follow-ups, marked with whose guest they are."
+        action={guest.guestPassEnabled ? <StatusDot tone="good">On</StatusDot> : <StatusDot tone="neutral">Off</StatusDot>}
+      >
+        <GuestPassForm gymSlug={slug} initial={guest} canWrite={canWrite} />
+      </Panel>
 
       <Panel className="mt-4" title="Links for each place" description="Use a different link in each place so the Leads page shows which one brings members. Add &c=offer-name for a campaign.">
         <ul className="-my-3 divide-y text-sm">

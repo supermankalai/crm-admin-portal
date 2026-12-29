@@ -36,7 +36,7 @@ export const metadata: Metadata = { title: "Lead" };
 const BAR: LeadStage[] = ["NEW", "CONTACTED", "TRIAL_BOOKED", "TRIAL_VISITED", "JOINED"];
 
 /** Where a lead agreed to WhatsApp messages, as the "Coming up by itself" panel says it. */
-const AGREED_ON = { JOIN_FORM: "on the join page", STAFF: "on Add enquiry", META_FORM: "on a Facebook / Instagram form" } as const;
+const AGREED_ON = { JOIN_FORM: "on the join page", STAFF: "on Add enquiry", META_FORM: "on a Facebook / Instagram form", GUEST_PASS: "when a member sent them a guest pass" } as const;
 
 /** How far an automatic WhatsApp message got, in the history. */
 const WA_STATUS_TEXT: Record<string, string> = { QUEUED: "waiting", SENDING: "sending", SENT: "sent", DELIVERED: "delivered", READ: "read", FAILED: "didn't send", CANCELLED: "cancelled" };
@@ -256,7 +256,11 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
                   ))}
                 </ol>
               ) : (
-                !auto.blocked && <p className="text-muted-foreground">Nothing planned.</p>
+                !auto.blocked && (
+                  <p className="text-muted-foreground">
+                    {auto.guest ? "Nothing planned. Guests don't get the enquiry messages: the member sent them the invite. Trial messages still go if you book a trial." : "Nothing planned."}
+                  </p>
+                )
               )}
               {auto.upcoming.length > 0 && (
                 <p className="text-[13px] text-muted-foreground">

@@ -1,6 +1,8 @@
 import "server-only";
 import { DEFAULT_PREFERENCES, PREFERENCE_KEYS, PREFERENCE_LABELS, type PreferenceKey, type Preferences } from "@/domain/notifications";
 import type { Tx } from "@/server/db/context";
+import type { AppNotificationType } from "@fitcrm/shared/api/schemas";
+import type { NotificationType } from "@/generated/prisma/enums";
 import { NotFoundError } from "@/server/errors";
 import type { GymAuth } from "@/server/mobile/context";
 import { before, decodeCursor, page } from "@/server/mobile/cursor";
@@ -21,12 +23,20 @@ const gymIdOf = (auth: GymAuth) => (auth.kind === "staff" ? auth.staff.gym.id : 
 
 type Target = "classes" | "membership" | "payments" | "announcements" | "alerts" | "members";
 
+/**
+ * Kinds added after the app's type list was fixed. Older APKs reject a list with a type they don't
+ * know, so these go out as SYSTEM; the target still opens the right screen.
+ */
+const SENT_AS_SYSTEM: ReadonlySet<string> = new Set(["FREEZE_REQUEST", "FREEZE_APPROVED", "FREEZE_DECLINED", "REFERRAL_REWARD"]);
+export const appType = (type: NotificationType): AppNotificationType => (SENT_AS_SYSTEM.has(type) ? "SYSTEM" : (type as AppNotificationType));
+
 /** Where a notification leads in the app, by who's looking. */
 function targetFor(type: string, kind: GymAuth["kind"]): Target | null {
   if (type === "ANNOUNCEMENT") return "announcements";
+  if (type === "FREEZE_REQUEST") return kind === "staff" ? "alerts" : null;
   if (kind === "member") {
     if (type === "CLASS_REMINDER" || type === "WAITLIST_PROMOTED") return "classes";
-    if (type === "MEMBERSHIP_EXPIRING") return "membership";
+    if (type === "MEMBERSHIP_EXPIRING" || type === "FREEZE_APPROVED" || type === "FREEZE_DECLINED" || type === "REFERRAL_REWARD") return "membership";
     if (type === "PAYMENT_DUE") return "payments";
     return null;
   }
@@ -58,7 +68,7 @@ export async function listInbox(auth: GymAuth, q: { cursor?: string; limit: numb
     return {
       unread,
       nextCursor: p.nextCursor,
-      items: p.items.map(({ entityType, entityId, ...n }) => ({ ...n, target: targetFor(n.type, auth.kind), live: liveFor(n.type, entityType, entityId), readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })),
+      items: p.items.map(({ entityType, entityId, ...n }) => ({ ...n, type: appType(n.type), target: targetFor(n.type, auth.kind), live: liveFor(n.type, entityType, entityId), readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })),
     };
   });
 }

@@ -35,7 +35,7 @@ export default async function JoinPage({ params, searchParams }: Props) {
             <h1 className="type-title">Book your free trial</h1>
             <p className="mt-1 text-muted-foreground">Leave your details and we&apos;ll message you to fix a time.</p>
           </div>
-          <JoinForm slug={gymSlug} gymName={gym.name} src={one(q.src).slice(0, 40)} campaign={one(q.c).slice(0, 120)} color={color} />
+          <JoinForm slug={gymSlug} gymName={gym.name} src={one(q.src).slice(0, 40)} campaign={one(q.c).slice(0, 120)} referral={one(q.ref).slice(0, 20)} color={color} />
         </>
       ) : (
         <div className="rounded-[22px] border bg-card p-6 shadow-card">

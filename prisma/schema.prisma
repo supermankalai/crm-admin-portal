@@ -174,6 +174,24 @@ enum NotificationType {
   SHOP_ORDER_CANCELLED
   ONLINE_PAYMENT_RECEIVED
   ONLINE_PAYMENT_ATTENTION
+  FREEZE_REQUEST
+  FREEZE_APPROVED
+  FREEZE_DECLINED
+  REFERRAL_REWARD
+}
+
+enum FreezeRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+enum FreezeReason {
+  TRAVEL
+  MEDICAL
+  WORK
+  OTHER
 }
 
 enum FileKind {
@@ -316,6 +334,11 @@ model Gym {
   joinFormEnabled          Boolean   @default(false)
   /// Length of the free trial a lead gets, in days (1-14).
   trialDays                Int       @default(3)
+  /// Guest passes and referrals (member app): on or off, passes per member each calendar month,
+  /// and the days added to a member's plan when a friend they referred joins (0: no reward).
+  guestPassEnabled         Boolean   @default(false)
+  guestPassesPerMonth      Int       @default(1)
+  referralRewardDays       Int       @default(15)
   createdAt                DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -383,6 +406,8 @@ model Gym {
   biometricLinks      BiometricLink[]
   shopProducts        ShopProduct[]
   shopOrders          ShopOrder[]
+  guestPasses         GuestPass[]
+  freezeRequests      FreezeRequest[]
   homeBanners         HomeBanner[]
   onlinePaySettings   OnlinePaymentSettings?
   onlinePurchases     OnlinePlanPurchase[]
@@ -780,6 +805,8 @@ model Member {
   shopOrders         ShopOrder[]
   onlinePurchases    OnlinePlanPurchase[]
   studioPlays        StudioPlay[]
+  guestPasses        GuestPass[]
+  freezeRequests     FreezeRequest[]
 
   @@unique([gymId, id])
   @@unique([gymId, memberNumber])
@@ -830,6 +857,7 @@ model Membership {
   freezes        MembershipFreeze[]
   invoices       Invoice[]
   creditBookings Booking[]          @relation("BookingCredit")
+  freezeRequests FreezeRequest[]
 
   @@unique([gymId, id])
   @@index([gymId, memberId])
@@ -850,6 +878,51 @@ model MembershipFreeze {
   membership Membership @relation(fields: [gymId, membershipId], references: [gymId, id])
 
   @@index([gymId, membershipId])
+}
+
+/// A member asked to freeze their plan from the app; an owner or manager approves or declines.
+model FreezeRequest {
+  id           String              @id @default(cuid(2))
+  gymId        String
+  memberId     String
+  membershipId String
+  startDate    DateTime            @db.Date
+  days         Int
+  reason       FreezeReason
+  note         String?
+  status       FreezeRequestStatus @default(PENDING)
+  decidedById  String?
+  decidedAt    DateTime?           @db.Timestamptz(3)
+  declineNote  String?
+  /// The freeze made on approval.
+  freezeId     String?
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+
+  gym        Gym        @relation(fields: [gymId], references: [id])
+  member     Member     @relation(fields: [gymId, memberId], references: [gymId, id])
+  membership Membership @relation(fields: [gymId, membershipId], references: [gymId, id])
+
+  @@index([gymId, status])
+  @@index([gymId, memberId])
+}
+
+/// A free visit a member gave a friend from the app. The friend is a lead (source Referral).
+model GuestPass {
+  id        String   @id @default(cuid(2))
+  gymId     String
+  memberId  String
+  leadId    String
+  visitDate DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  gym    Gym    @relation(fields: [gymId], references: [id])
+  member Member @relation(fields: [gymId, memberId], references: [gymId, id])
+  /// Deleting the lead deletes the pass.
+  lead   Lead   @relation(fields: [gymId, leadId], references: [gymId, id], onDelete: Cascade)
+
+  @@unique([gymId, leadId])
+  @@index([gymId, memberId, createdAt])
 }
 
 model Invoice {
@@ -2002,75 +2075,78 @@ enum LeadAutoStatus {
 /// Someone who enquired. Linked to a Member once they come in (a trial) or match by phone.
 /// Joined is set only by a membership sale; Trial visited by a check-in (docs/MARKETING.md).
 model Lead {
-  id                 String             @id @default(cuid(2))
-  gymId              String
-  firstName          String
-  lastName           String             @default("")
-  phoneEnc           String
-  phoneBlindIndex    String
-  email              String?
-  source             LeadSource
-  sourceDetail       String?
-  referredByMemberId String?
-  goal               LeadGoal?
-  preferredTime      LeadPreferredTime?
-  interestedPlanId   String?
-  noteEnc            String?
-  assignedToStaffId  String?
-  stage              LeadStage          @default(NEW)
+  id                    String             @id @default(cuid(2))
+  gymId                 String
+  firstName             String
+  lastName              String             @default("")
+  phoneEnc              String
+  phoneBlindIndex       String
+  email                 String?
+  source                LeadSource
+  sourceDetail          String?
+  referredByMemberId    String?
+  goal                  LeadGoal?
+  preferredTime         LeadPreferredTime?
+  interestedPlanId      String?
+  noteEnc               String?
+  assignedToStaffId     String?
+  stage                 LeadStage          @default(NEW)
   /// The stage before Joined, restored if the joining invoice is voided.
-  stageBeforeJoin    LeadStage?
-  lostReason         LeadLostReason?
-  lostNote           String?
-  nextFollowUpAt     DateTime?          @db.Timestamptz(3)
-  nextFollowUpNote   String?
-  followUpNotifiedAt DateTime?          @db.Timestamptz(3)
-  marketingConsent   Boolean            @default(false)
+  stageBeforeJoin       LeadStage?
+  lostReason            LeadLostReason?
+  lostNote              String?
+  nextFollowUpAt        DateTime?          @db.Timestamptz(3)
+  nextFollowUpNote      String?
+  followUpNotifiedAt    DateTime?          @db.Timestamptz(3)
+  marketingConsent      Boolean            @default(false)
   /// Ticked on the join page: "Send me updates about my membership on WhatsApp" (carried to the member).
-  whatsappUpdates    Boolean            @default(false)
+  whatsappUpdates       Boolean            @default(false)
   /// When and how they agreed to WhatsApp messages (the box on the join page, Add enquiry or a Meta form).
-  whatsappUpdatesAt     DateTime?        @db.Timestamptz(3)
+  whatsappUpdatesAt     DateTime?          @db.Timestamptz(3)
   whatsappUpdatesSource WaConsentSource?
   whatsappUpdatesById   String?
   /// They replied STOP to a message sent to this lead.
-  waOptOutAt         DateTime?          @db.Timestamptz(3)
+  waOptOutAt            DateTime?          @db.Timestamptz(3)
   /// Their latest reply on WhatsApp to a message sent to this lead.
-  waRepliedAt        DateTime?          @db.Timestamptz(3)
+  waRepliedAt           DateTime?          @db.Timestamptz(3)
   /// Staff stopped automatic messages for this lead (null: on).
-  autoOffAt          DateTime?          @db.Timestamptz(3)
-  autoOffById        String?
+  autoOffAt             DateTime?          @db.Timestamptz(3)
+  autoOffById           String?
   /// The enquiry sequence: First reply, the reminders and the call task (null: never started).
-  autoStatus         LeadAutoStatus?
-  autoStartedAt      DateTime?          @db.Timestamptz(3)
-  autoEndedAt        DateTime?          @db.Timestamptz(3)
+  autoStatus            LeadAutoStatus?
+  autoStartedAt         DateTime?          @db.Timestamptz(3)
+  autoEndedAt           DateTime?          @db.Timestamptz(3)
   /// REPLIED, TRIAL_BOOKED, TALKED, JOINED, LOST, OPTED_OUT, NO_CONSENT, STAFF, NO_WHATSAPP, DISCONNECTED, FIRST_NOT_SENT or CALL_TASK.
-  autoEndReason      String?
+  autoEndReason         String?
   /// Days the steps still to come were moved when staff turned messages back on.
-  autoShiftDays      Int                @default(0)
-  consentAt          DateTime?          @db.Timestamptz(3)
-  memberId           String?
-  trialMembershipId  String?
-  trialVisitedAt     DateTime?          @db.Timestamptz(3)
-  joinedAt           DateTime?          @db.Timestamptz(3)
-  joinedInvoiceId    String?
-  joinedAmountMinor  Int?
+  autoShiftDays         Int                @default(0)
+  consentAt             DateTime?          @db.Timestamptz(3)
+  memberId              String?
+  trialMembershipId     String?
+  trialVisitedAt        DateTime?          @db.Timestamptz(3)
+  joinedAt              DateTime?          @db.Timestamptz(3)
+  joinedInvoiceId       String?
+  joinedAmountMinor     Int?
   /// STAFF, JOIN_FORM or META.
-  createdVia         String             @default("STAFF")
-  newNotifiedAt      DateTime?          @db.Timestamptz(3)
+  createdVia            String             @default("STAFF")
+  newNotifiedAt         DateTime?          @db.Timestamptz(3)
   /// Meta lead ads (docs/MARKETING_META.md): Meta's own ids for this lead, its ad and campaign.
-  metaLeadId         String?
-  metaFormId         String?
-  metaAdId           String?
-  metaAdsetId        String?
-  metaCampaignId     String?
-  metaCampaignName   String?
+  metaLeadId            String?
+  metaFormId            String?
+  metaAdId              String?
+  metaAdsetId           String?
+  metaCampaignId        String?
+  metaCampaignName      String?
   /// "fb" or "ig".
-  metaPlatform       String?
+  metaPlatform          String?
   /// From Meta's Lead Ads Testing Tool: shown, never counted or sent to Meta.
-  metaTest           Boolean            @default(false)
-  createdById        String?
-  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  metaTest              Boolean            @default(false)
+  /// The days the referring member got when this lead joined (given once).
+  referralRewardAt      DateTime?          @db.Timestamptz(3)
+  referralRewardDays    Int?
+  createdById           String?
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
 
   gym            Gym                   @relation(fields: [gymId], references: [id])
   member         Member?               @relation(fields: [gymId, memberId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -2080,6 +2156,7 @@ model Lead {
   activities     LeadActivity[]
   metaEvents     MetaConversionEvent[]
   waMessages     WhatsAppMessage[]
+  guestPass      GuestPass?
 
   @@unique([gymId, id])
   @@unique([gymId, metaLeadId])
@@ -2326,6 +2403,7 @@ enum WaConsentSource {
   JOIN_FORM
   STOP_REPLY
   META_FORM
+  GUEST_PASS
 }
 
 enum WaEventStatus {

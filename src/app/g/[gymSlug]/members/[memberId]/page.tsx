@@ -29,6 +29,7 @@ import { memberDeviceAccess } from "@/server/services/biometric/devices";
 import { memberAppStatus } from "@/server/services/member-app-invites";
 import { memberVisitDays } from "@/server/services/members/overview";
 import { getMemberProfile } from "@/server/services/members/profile";
+import { pendingFreezeRequests } from "@/server/services/members/freeze-requests";
 import { listTrainers } from "@/server/services/pt/clients";
 import { listPackages, memberPackages } from "@/server/services/pt/packages";
 import { memberWhatsApp } from "@/server/services/whatsapp/history";
@@ -37,6 +38,7 @@ import { SellPackageDialog } from "../../pt/package-forms";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
+import { FreezeRequestCard } from "./freeze-request-card";
 import { BiometricHeaderButton, PtHeaderButton } from "./header-actions";
 import { MemberActions } from "./member-actions";
 import { MemberAppCard } from "./member-app-card";
@@ -134,6 +136,7 @@ export default async function MemberProfilePage({
   const writable = ctx.access.writable && !ctx.supportSessionId;
   const canSell = writable && hasPermission(ctx, "payments.record");
   const canEditMember = hasPermission(ctx, "members.edit") || hasPermission(ctx, "members.editContact");
+  const freezeRequests = await pendingFreezeRequests(ctx, memberId);
 
   const requested = (await searchParams).tab as Tab | undefined;
   const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : true));
@@ -289,6 +292,14 @@ export default async function MemberProfilePage({
               <span className="font-semibold">Health note: </span>
               {member.healthNotes}
             </p>
+          </div>
+        )}
+
+        {freezeRequests.length > 0 && (
+          <div className="mx-5 mt-5 grid gap-3 sm:mx-7">
+            {freezeRequests.map((r) => (
+              <FreezeRequestCard key={r.id} gymSlug={gymSlug} memberId={memberId} request={r} today={today} canDecide={writable && hasPermission(ctx, "members.edit")} />
+            ))}
           </div>
         )}
 

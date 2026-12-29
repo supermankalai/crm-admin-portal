@@ -12,7 +12,7 @@ import { nextInvoiceNumber } from "../billing/shared";
 import { todayFor } from "./shared";
 
 /** Load a membership (scoped to this gym by RLS) with its plan rules, locking it for update. */
-async function loadForChange(tx: Tx, membershipId: string) {
+export async function loadForChange(tx: Tx, membershipId: string) {
   await tx.$queryRaw`SELECT id FROM "Membership" WHERE id = ${membershipId} FOR UPDATE`;
   const m = await tx.membership.findUnique({
     where: { id: membershipId },
@@ -34,7 +34,7 @@ async function loadForChange(tx: Tx, membershipId: string) {
   return { m, record };
 }
 
-function rule<T>(fn: () => T): T {
+export function rule<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {

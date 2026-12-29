@@ -3,6 +3,7 @@ import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
 import { callOutcomeSchema } from "../validation/marketing";
+import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
 import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
 import * as s from "./schemas";
@@ -104,6 +105,12 @@ export const api = {
   // ── Home screen (member) ──
   memberHomeBanners: { method: "GET", path: "/member/home/banners", auth: "member", tag: "Home", summary: "Promo banners live today, in the gym's order", response: s.memberHomeBannersResponseSchema },
   memberHomeSummary: { method: "GET", path: "/member/home/summary", auth: "member", tag: "Home", summary: "Plan, days left, visits this month and the next booked class", response: s.memberHomeSummaryResponseSchema },
+  // ── Freeze requests and guest passes (member) ──
+  memberFreeze: { method: "GET", path: "/member/freeze", auth: "member", tag: "Membership", summary: "Your plan's freeze days, and a request waiting for the gym", response: s.memberFreezeInfoSchema },
+  memberFreezeRequest: { method: "POST", path: "/member/freeze/requests", auth: "member", tag: "Membership", summary: "Ask the gym to freeze your plan from a day, for some days", body: freezeRequestSchema, response: s.pendingFreezeRequestSchema, status: 201 },
+  memberFreezeCancel: { method: "POST", path: "/member/freeze/requests/{requestId}/cancel", auth: "member", tag: "Membership", summary: "Cancel a freeze request while it waits", params: s.freezeRequestIdParamsSchema, response: s.okResponseSchema },
+  memberReferrals: { method: "GET", path: "/member/referrals", auth: "member", tag: "Membership", summary: "Guest passes left, your referral code and link, and the people you invited", response: s.memberReferralsSchema },
+  memberGuestPass: { method: "POST", path: "/member/guest-passes", auth: "member", tag: "Membership", summary: "Give a friend a free visit: returns the WhatsApp message to send them", body: guestPassSchema, response: s.guestPassSentSchema, status: 201 },
   // ── Gym shop (member) ── pickup at the desk; prices always from the server
   memberOnlinePlans: { method: "GET", path: "/member/online-pay/plans", auth: "member", tag: "Payments", summary: "Plans you can buy or renew online, with prices and start days", response: s.onlinePlansResponseSchema },
   memberStartPurchase: { method: "POST", path: "/member/online-pay/purchases", auth: "member", tag: "Payments", summary: "Start paying for a plan: returns a 30-minute link to the payment page", body: startPurchaseSchema, response: s.startPurchaseResponseSchema, status: 201 },
@@ -132,7 +139,9 @@ export const api = {
 
   // ── Staff ── (request bodies are the same Zod schemas the web forms use)
   staffDashboard: { method: "GET", path: "/staff/dashboard", auth: "staff", tag: "Staff", summary: "Today's figures (money only for roles that may see it)", response: s.staffDashboardResponseSchema },
-  staffAlerts: { method: "GET", path: "/staff/alerts", auth: "staff", tag: "Staff", summary: "Expiring memberships, overdue payments and full classes", response: s.staffAlertsResponseSchema },
+  staffAlerts: { method: "GET", path: "/staff/alerts", auth: "staff", tag: "Staff", summary: "Expiring memberships, overdue payments, full classes and freeze requests", response: s.staffAlertsResponseSchema },
+  staffFreezeApprove: { method: "POST", path: "/staff/freeze-requests/{requestId}/approve", auth: "staff", tag: "Staff", summary: "Approve a member's freeze request (owners and managers)", params: s.freezeRequestIdParamsSchema, response: s.freezeApprovedResponseSchema },
+  staffFreezeDecline: { method: "POST", path: "/staff/freeze-requests/{requestId}/decline", auth: "staff", tag: "Staff", summary: "Decline a member's freeze request with a reason they will see", params: s.freezeRequestIdParamsSchema, body: declineFreezeSchema, response: s.okResponseSchema },
   staffMembers: { method: "GET", path: "/staff/members", auth: "staff", tag: "Staff", summary: "Search and filter members", query: s.staffMembersQuerySchema, response: s.staffMembersResponseSchema },
   staffMember: { method: "GET", path: "/staff/members/{memberId}", auth: "staff", tag: "Staff", summary: "A member's profile, status, payments and attendance", params: s.memberIdParamsSchema, response: s.staffMemberProfileSchema },
   staffCreateMember: { method: "POST", path: "/staff/members", auth: "staff", tag: "Staff", summary: "Quick member sign-up (same rules as the web)", body: memberSchema, response: s.createMemberResponseSchema, status: 201 },

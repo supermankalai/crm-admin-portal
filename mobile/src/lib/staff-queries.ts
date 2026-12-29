@@ -161,3 +161,24 @@ export function useProductPhoto() {
     onSuccess: invalidate,
   });
 }
+
+// ─────────────────────────────── Freeze requests (owners and managers) ───────────────────────────────
+
+export type StaffFreezeRequest = NonNullable<ResponseOf<"staffAlerts">["freezeRequests"]>[number];
+
+/** Approving or declining changes Alerts and that member's profile. */
+function useRefreshAlerts() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return () => Promise.all([qc.invalidateQueries({ queryKey: gymKey(slug, "staff", "alerts") }), qc.invalidateQueries({ queryKey: gymKey(slug, "staff", "member") })]);
+}
+
+export function useApproveFreeze() {
+  const refresh = useRefreshAlerts();
+  return useMutation({ mutationFn: (requestId: string) => api.call("staffFreezeApprove", { params: { requestId } }), onSettled: refresh });
+}
+
+export function useDeclineFreeze() {
+  const refresh = useRefreshAlerts();
+  return useMutation({ mutationFn: (v: { requestId: string; note: string }) => api.call("staffFreezeDecline", { params: { requestId: v.requestId }, body: { note: v.note } }), onSettled: refresh });
+}

@@ -58,11 +58,11 @@ export async function bulkConsent(ctx: TenantContext, confirm: true): Promise<{ 
  * A lead's WhatsApp agreement (join page, staff tick or Meta form), carried to their member record with
  * where it came from (never over a STOP or staff opt-out).
  */
-export type LeadConsentSource = "JOIN_FORM" | "STAFF" | "META_FORM";
+export type LeadConsentSource = "JOIN_FORM" | "STAFF" | "META_FORM" | "GUEST_PASS";
 
 /** Where a lead's agreement came from; an old join-page tick (before sources were kept) is JOIN_FORM. */
 export function leadConsentSource(source: string | null): LeadConsentSource {
-  return source === "STAFF" || source === "META_FORM" ? source : "JOIN_FORM";
+  return source === "STAFF" || source === "META_FORM" || source === "GUEST_PASS" ? source : "JOIN_FORM";
 }
 
 export async function optInFromLead(tx: Tx, memberId: string, source: LeadConsentSource): Promise<void> {

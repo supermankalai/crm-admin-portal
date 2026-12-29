@@ -270,6 +270,46 @@ rule.
   WhatsApp" block, and a Dashboard line "GymPilot sent N WhatsApp messages to enquiries today". Older
   APKs keep working and simply don't show these lines.
 
+## Guest passes and referrals
+
+Built 2026-12-29 (spec: `docs/superpowers/specs/2026-12-29-guest-pass-freeze-design.md`). Members bring
+friends from the phone app; each friend arrives as a lead the front desk can follow up.
+
+**Settings** (Lead forms page, "Guest passes and referrals", owners and managers): guest passes on or
+off, passes per member each month (1 to 10, default 1), and the days added to a member's plan when a
+friend they brought joins (0 to 90, 0 means no reward).
+
+**Guest pass** (More → Bring a friend → Send a guest pass): the member enters the friend's name,
+WhatsApp number and a visit day (today up to 14 days ahead) and ticks that the friend agreed to the
+gym's WhatsApp messages. The server:
+- refuses with one neutral answer ("This number can't get a guest pass. Ask the front desk.") when
+  the number is already a member or an open lead, and refuses when the month's passes are used, the
+  member has no active plan, or passes are off;
+- creates a **Referral** lead, unassigned, marked "Guest pass from <member>", with a follow-up at
+  10:00 on the visit day ("Guest of <member>: free visit on <day>");
+- records the WhatsApp agreement (source "guest pass"), but the enquiry messages (First reply and its
+  reminders) never start for a guest: the member already sent the invite. Trial messages still go if
+  staff book a trial;
+- returns the invite text; WhatsApp opens on the member's phone to send it. Nothing is sent from the
+  gym's number.
+
+Staff see the friend on Follow-ups with a "Guest today" (or "Guest") chip and "Guest of <member> ·
+M-000123". The lead page says the agreement came "when a member sent them a guest pass".
+
+**Referral link and code**: each member has a code (first-name letters, up to 6, plus their member
+number, e.g. PRIYA42). The share link is the join page with `?src=referral&ref=CODE`; a join-form
+enquiry with a matching code becomes a Referral lead linked to that member. Without an open join page
+there is no link to share.
+
+**Reward**: when a referred lead's first membership is sold, the member who brought them gets the
+gym's reward days added to their current plan, once, with a notification ("Rahul joined. 15 days were
+added to your plan."). With no current plan nothing is added and the lead's history says so. Voiding
+the sale doesn't take the days back.
+
+**Phone app** (new APK): Bring a friend (passes left, reward, code, share link, people invited and
+how far each got), Send a guest pass, a Bring a friend row on Home, the Follow-ups guest box. Older
+APKs simply don't show these.
+
 ## Constraints
 
 - Next.js in this repo differs from the usual; read `node_modules/next/dist/docs/` before writing

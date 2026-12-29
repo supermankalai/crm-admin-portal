@@ -2,6 +2,7 @@ import "server-only";
 import { createId } from "@paralleldrive/cuid2";
 import { sourceFromParam } from "@/domain/marketing";
 import { normalisePhone } from "@/domain/phone";
+import { parseReferralCode } from "@/domain/referral";
 import { computeSubscriptionAccess, type GymStatus, type SubscriptionStatus } from "@/domain/subscription-access";
 import type { JoinFormInput } from "@/lib/validation/marketing";
 import { encryptField, phoneBlindIndex } from "@/server/crypto";
@@ -56,9 +57,12 @@ export async function submitJoinForm(slug: string, input: JoinFormInput, meta: R
   const phoneEnc = encryptField(phone, { gymId: gym.gymId, model: "Lead", field: "phone", recordId: id });
   const bi = phoneBlindIndex(gym.gymId, phone)!;
   const source = sourceFromParam(input.src) ?? "WEBSITE_FORM";
+  // A member's code: the lead is theirs (source Referral) when the database finds them.
+  const ref = input.ref ? parseReferralCode(input.ref) : null;
   await withAnonymous((tx) =>
     tx.$queryRaw`SELECT app_join_form_submit(${id}, ${gym.gymId}, ${first}, ${rest.join(" ")}, ${phoneEnc}, ${bi},
-      ${input.goal}, ${input.preferredTime}, ${input.consent}, ${source}, ${input.c}, ${input.whatsappUpdates})`
+      ${input.goal}, ${input.preferredTime}, ${input.consent}, ${source}, ${input.c}, ${input.whatsappUpdates},
+      ${ref?.memberNumber ?? null}::integer, ${ref?.name ?? null})`
   );
   return "ok";
 }

@@ -105,6 +105,12 @@ function sampleBody(name: keyof typeof api): unknown {
       return { outcome: "NO_ANSWER", dueAt: `${addDays(today(), 1)}T11:00`, note: "" };
     case "selectGym":
       return { gymSlug: "gym-a" };
+    case "memberFreezeRequest":
+      return { startDate: addDays(today(), 2), days: 7, reason: "TRAVEL", note: null };
+    case "memberGuestPass":
+      return { name: "Ravi Kumar", phone: "+91 98888 11111", visitDate: addDays(today(), 1), agreed: true };
+    case "staffFreezeDecline":
+      return { note: "Not this month" };
     case "changePassword":
       return { currentPassword: "x", newPassword: "Another-Pass-2027", confirmPassword: "Another-Pass-2027" };
     default:
@@ -177,8 +183,11 @@ beforeAll(async () => {
   const startsAt = new Date(Date.now() + 2 * 86_400_000);
   A.sessionId = (await db.classSession.create({ data: { gymId: w.gymA.id, classTypeId: type.id, trainerId: w.staff.ownerA.id, roomId: room.id, startsAt, endsAt: new Date(startsAt.getTime() + 3_600_000), capacity: 10 } })).id;
   A.membershipPlanId = (await db.membershipPlan.create({ data: { gymId: w.gymA.id, name: "Monthly", type: "MONTHLY", priceMinor: 100, durationDays: 30 } })).id;
+  const membershipIds: string[] = [];
   for (const memberId of [w.memberA.id, a2.id]) {
-    await db.membership.create({ data: { id: createId(), gymId: w.gymA.id, memberId, planId: A.membershipPlanId, startDate: fromDateString(addDays(today(), -5)), endDate: fromDateString(addDays(today(), 25)), priceMinor: 100 } });
+    const membershipId = createId();
+    membershipIds.push(membershipId);
+    await db.membership.create({ data: { id: membershipId, gymId: w.gymA.id, memberId, planId: A.membershipPlanId, startDate: fromDateString(addDays(today(), -5)), endDate: fromDateString(addDays(today(), 25)), priceMinor: 100 } });
   }
   A.bookingId = (await db.booking.create({ data: { gymId: w.gymA.id, sessionId: A.sessionId, memberId: w.memberA.id, status: "BOOKED" } })).id;
   A.invoiceId = (await db.invoice.create({ data: { gymId: w.gymA.id, number: 1, memberId: w.memberA.id, currency: "INR", subtotalMinor: 100, taxMinor: 0, totalMinor: 100, amountPaidMinor: 0, status: "OPEN", issuedAt: new Date(), dueDate: fromDateString(addDays(today(), 7)) } })).id;
@@ -214,6 +223,10 @@ beforeAll(async () => {
   await db.lead.create({
     data: { id: A.leadId, gymId: w.gymA.id, firstName: "Leela", lastName: "Matrix", phoneEnc: encryptField("+91 97777 77777", { gymId: w.gymA.id, model: "Lead", field: "phone", recordId: A.leadId }), phoneBlindIndex: phoneBlindIndex(w.gymA.id, "+91 97777 77777")!, source: "WALK_IN" },
   });
+  // A freeze request from member A, waiting for the gym.
+  A.requestId = (
+    await db.freezeRequest.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, membershipId: membershipIds[0], startDate: fromDateString(addDays(today(), 3)), days: 7, reason: "TRAVEL" } })
+  ).id;
   A.notificationId = (await db.notification.create({ data: { gymId: w.gymA.id, recipientUserId: userA, type: "SYSTEM", title: "for A", body: "x", dedupeKey: createId(), pushedAt: new Date() } })).id;
 
   t.ownerA = await token(w.users.ownerA.email, "gym-a");
@@ -305,7 +318,7 @@ describe("cross-gym and cross-member access", () => {
   });
 
   it("nothing gym A owns shows up in anything gym B can list", async () => {
-    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, A.leadId, "Leela", "Alice", "Anand", "Gym A"];
+    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, A.leadId, A.requestId, "Leela", "Alice", "Anand", "Gym A"];
     const leaks: string[] = [];
     for (const [name, d] of ENDPOINTS) {
       if (d.method !== "GET" || d.params || d.auth === "none") continue;

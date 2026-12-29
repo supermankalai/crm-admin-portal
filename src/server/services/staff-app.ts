@@ -20,6 +20,7 @@ import { createMember } from "./members/commands";
 import { listMembers } from "./members/list";
 import { getMemberProfile } from "./members/profile";
 import { todayFor } from "./members/shared";
+import { pendingFreezeRequests } from "./members/freeze-requests";
 
 /**
  * The staff side of the mobile app: thin adapters over the same services the web portal uses
@@ -97,6 +98,7 @@ export async function staffDashboard(ctx: TenantContext) {
 }
 
 export async function staffAlerts(ctx: TenantContext) {
+  const freezeRequests = hasPermission(ctx, "members.edit") ? await pendingFreezeRequests(ctx) : null;
   assertCan(ctx, "dashboard.view");
   const d = await getDashboard(ctx);
   let overdue: { invoiceId: string; number: string; memberId: string; memberName: string; dueDate: string; outstandingMinor: number }[] | null = null;
@@ -120,6 +122,7 @@ export async function staffAlerts(ctx: TenantContext) {
     fullClasses: week
       .filter((c) => c.status === "SCHEDULED" && c.booked >= c.capacity)
       .map((c) => ({ sessionId: c.id, className: c.className, startsAt: c.startsAt, capacity: c.capacity, waitlisted: c.waitlisted })),
+    freezeRequests,
   };
 }
 

@@ -164,6 +164,8 @@ export const joinFormSchema = z.object({
   website: z.string().max(200).optional().transform((v) => v ?? ""),
   src: optionalText(40),
   c: optionalText(120),
+  /** A member's referral code from a shared link (?ref=PRIYA42); ignored unless it matches a member. */
+  ref: optionalText(20),
 });
 export type JoinFormInput = z.infer<typeof joinFormSchema>;
 

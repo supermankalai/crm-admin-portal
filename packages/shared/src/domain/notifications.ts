@@ -36,7 +36,11 @@ export type NotificationKind =
   | "SHOP_ORDER_READY"
   | "SHOP_ORDER_CANCELLED"
   | "ONLINE_PAYMENT_RECEIVED"
-  | "ONLINE_PAYMENT_ATTENTION";
+  | "ONLINE_PAYMENT_ATTENTION"
+  | "FREEZE_REQUEST"
+  | "FREEZE_APPROVED"
+  | "FREEZE_DECLINED"
+  | "REFERRAL_REWARD";
 
 /** Marketing alerts to staff about leads (switched by "leads"). */
 export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT", "WHATSAPP_ATTENTION"];
@@ -51,7 +55,7 @@ export const PT_KINDS: readonly NotificationKind[] = ["PT_ASSIGNED", "PT_ENDED",
 export const LIVE_KINDS: readonly NotificationKind[] = ["LIVE_CLASS_STARTING", "LIVE_PT_STARTING"];
 
 /** Alerts sent to staff by role (the rest go to a specific member, or everyone for announcements). */
-export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL" | "DEVICE_OFFLINE" | "DEVICE_REVIEW";
+export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL" | "DEVICE_OFFLINE" | "DEVICE_REVIEW" | "FREEZE_REQUEST";
 
 export const EXPIRY_WARNING_DAYS = 7;
 export const SUBSCRIPTION_WARNING_DAYS = 7;
@@ -66,6 +70,8 @@ export const RECIPIENT_ROLES: Record<StaffAlertKind, readonly GymRole[]> = {
   CLASS_FULL: ["OWNER", "MANAGER", "FRONT_DESK"],
   DEVICE_OFFLINE: ["OWNER", "MANAGER"],
   DEVICE_REVIEW: ["OWNER", "MANAGER"],
+  // Only owners and managers can approve a freeze (members.edit).
+  FREEZE_REQUEST: ["OWNER", "MANAGER"],
 };
 
 /** Members are reminded this long before a class they booked. */
@@ -236,6 +242,11 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
           return "Your shop order was cancelled. Open the app for details.";
         case "ONLINE_PAYMENT_RECEIVED":
           return "Your payment was received. Open the app for details.";
+        case "FREEZE_APPROVED":
+        case "FREEZE_DECLINED":
+          return "There's an answer to your freeze request. Open the app for details.";
+        case "REFERRAL_REWARD":
+          return "A friend you invited joined. Open the app for details.";
         default:
           return "You have a new notification.";
       }
@@ -261,6 +272,8 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
         return "A member asked to delete their account.";
       case "ONLINE_PAYMENT_ATTENTION":
         return "There's an update on an online payment.";
+      case "FREEZE_REQUEST":
+        return "A member asked to freeze their plan.";
       case "PT_ASSIGNED":
         return "You have a new PT client.";
       case "PT_ENDED":
@@ -287,6 +300,24 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
 function truncate(text: string, max: number) {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+// ── Freeze requests and referrals ──
+
+export function freezeRequestText(memberName: string, days: number, fromDay: string) {
+  return { title: "Freeze request", body: `${memberName} asked to freeze for ${plural(days, "day")} from ${fromDay}.` };
+}
+
+export function freezeApprovedText(from: string, until: string, newEnd: string) {
+  return { title: "Freeze approved", body: `Your plan is frozen ${from} to ${until}. It now ends on ${newEnd}.` };
+}
+
+export function freezeDeclinedText(note: string) {
+  return { title: "Freeze not approved", body: `"${truncate(note, 200)}" Your plan stays active.` };
+}
+
+export function referralRewardText(friendFirstName: string, days: number) {
+  return { title: "Your friend joined", body: `${friendFirstName} joined. ${plural(days, "day")} were added to your plan.` };
 }
 
 // ── Live sessions ──

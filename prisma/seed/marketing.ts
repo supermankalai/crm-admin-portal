@@ -72,5 +72,36 @@ export async function seedMarketing(db: PrismaClient) {
       if (joined) await db.leadActivity.create({ data: { gymId, leadId, kind: "JOINED", automatic: true, body: "Bought a membership (₹8,000)", at: at(l.days + 3, 18) } });
       if (l.stage === "LOST") await db.leadActivity.create({ data: { gymId, leadId, kind: "LOST", staffId, body: "Too far from home or work", at: at(l.days + 2, 12) } });
     }
+
+    // A friend a member gave a guest pass to, visiting tomorrow (docs/MARKETING.md, "Guest passes and referrals").
+    const host = members[1] ?? members[0];
+    if (host) {
+      const leadId = id();
+      const phone = `+91 7000${String(gymIndex).padStart(2, "0")}9900`;
+      const sentAt = at(0, 8);
+      const visit = at(1, 10);
+      await db.lead.create({
+        data: {
+          id: leadId, gymId, firstName: "Kavin", lastName: "Raj",
+          phoneEnc: encryptField(phone, { gymId, model: "Lead", field: "phone", recordId: leadId }),
+          phoneBlindIndex: phoneBlindIndex(gymId, phone)!,
+          source: "REFERRAL", sourceDetail: "Guest pass", referredByMemberId: host.id, stage: "NEW",
+          nextFollowUpAt: visit, nextFollowUpNote: "Guest pass: free visit", marketingConsent: true, consentAt: sentAt,
+          whatsappUpdates: true, whatsappUpdatesAt: sentAt, whatsappUpdatesSource: "GUEST_PASS",
+          autoStatus: "STOPPED", autoEndedAt: sentAt, autoEndReason: "GUEST_PASS", createdVia: "GUEST_PASS", newNotifiedAt: sentAt, createdAt: sentAt,
+        },
+      });
+      await db.leadActivity.create({ data: { gymId, leadId, kind: "CREATED", automatic: true, body: "Guest pass from a member", at: sentAt } });
+      await db.guestPass.create({ data: { gymId, memberId: host.id, leadId, visitDate: new Date(`${visit.toISOString().slice(0, 10)}T00:00:00Z`), createdAt: sentAt } });
+    }
+
+    // A member asking to freeze their plan, waiting for the owner.
+    const plan = await db.membership.findFirst({ where: { gymId, cancelledAt: null, status: "ACTIVE", endDate: { gt: at(30, 0) } }, orderBy: { endDate: "desc" }, select: { id: true, memberId: true } });
+    if (plan) {
+      const from = at(5, 10);
+      await db.freezeRequest.create({
+        data: { gymId, memberId: plan.memberId, membershipId: plan.id, startDate: new Date(`${from.toISOString().slice(0, 10)}T00:00:00Z`), days: 10, reason: "TRAVEL", note: "Going home for a wedding", createdAt: at(0, 9) },
+      });
+    }
   }
 }

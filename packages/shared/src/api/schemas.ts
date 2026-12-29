@@ -382,6 +382,8 @@ const followUpLeadSchema = z.object({
   repliedAt: isoDateTime.nullable().optional(),
   /** Staff can read replies in the gym's WhatsApp Business app (coexistence). */
   canReadReplies: z.boolean().optional(),
+  /** A member gave them a guest pass (absent from older servers). */
+  guestOf: z.object({ memberName: z.string(), memberNumber: z.string(), visitDate: dateOnly, sentAt: isoDateTime }).nullable().optional(),
 });
 const nextStepSchema = z
   .discriminatedUnion("kind", [z.object({ kind: z.literal("followUp"), at: isoDateTime }), z.object({ kind: z.literal("trial"), date: dateOnly }), z.object({ kind: z.literal("lost") })])
@@ -513,6 +515,8 @@ export const staffAlertsResponseSchema = z.object({
     .nullable(),
   fullClasses: z.array(z.object({ sessionId: z.string(), className: z.string(), startsAt: isoDateTime, capacity: z.number().int(), waitlisted: z.number().int() })),
   currency: z.string(),
+  /** Freeze requests waiting for an answer; null without members.edit, absent from older servers. */
+  freezeRequests: z.array(z.lazy(() => staffFreezeRequestSchema)).nullable().optional(),
 });
 
 export const staffClassSchema = z.object({
@@ -713,6 +717,9 @@ export const notificationTypeSchema = z.enum([
   "ONLINE_PAYMENT_ATTENTION",
 ]);
 
+/** Fixed for older APKs: newer kinds are sent as SYSTEM (src/server/services/app-inbox.ts). */
+export type AppNotificationType = z.infer<typeof notificationTypeSchema>;
+
 export const notificationIdParamsSchema = z.object({ notificationId: z.string().min(1).max(64) });
 
 export const notificationItemSchema = z.object({
@@ -902,7 +909,80 @@ export const memberHomeSummaryResponseSchema = z.object({
   daysLeft: z.number().int().nullable(),
   visitsThisMonth: z.number().int(),
   nextClass: z.object({ name: z.string(), startsAt: isoDateTime }).nullable(),
+  /** A freeze the member asked for that is waiting for the gym (absent from older servers). */
+  freezeRequest: z.object({ id: z.string(), startDate: dateOnly, days: z.number().int(), newEndDate: dateOnly }).nullable().optional(),
 });
+
+// ─────────────────────────────── Freeze requests and guest passes ───────────────────────────────
+
+const freezeReasonEnum = z.enum(["TRAVEL", "MEDICAL", "WORK", "OTHER"]);
+
+export const pendingFreezeRequestSchema = z.object({
+  id: z.string(),
+  startDate: dateOnly,
+  days: z.number().int(),
+  reason: freezeReasonEnum,
+  note: z.string().nullable(),
+  newEndDate: dateOnly,
+  createdAt: isoDateTime,
+});
+
+export const memberFreezeInfoSchema = z.object({
+  membership: z.object({ id: z.string(), planName: z.string(), endDate: dateOnly, maxDays: z.number().int(), usedDays: z.number().int() }).nullable(),
+  /** Why a request can't be sent now (null: it can). */
+  blocked: z.string().nullable(),
+  pending: pendingFreezeRequestSchema.nullable(),
+  frozen: z.object({ from: dateOnly, to: dateOnly }).nullable(),
+});
+
+export const freezeRequestIdParamsSchema = z.object({ requestId: z.string().min(1).max(64) });
+export const okResponseSchema = z.object({ ok: z.literal(true) });
+
+export const staffFreezeRequestSchema = z.object({
+  id: z.string(),
+  memberId: z.string(),
+  memberName: z.string(),
+  memberNumber: z.string(),
+  planName: z.string(),
+  startDate: dateOnly,
+  days: z.number().int(),
+  reason: freezeReasonEnum,
+  reasonLabel: z.string(),
+  note: z.string().nullable(),
+  createdAt: isoDateTime,
+  endDate: dateOnly,
+  newEndDate: dateOnly,
+  maxDays: z.number().int(),
+  usedDays: z.number().int(),
+  overLimit: z.boolean(),
+  problem: z.string().nullable(),
+});
+
+export const freezeApprovedResponseSchema = z.object({ freezeStart: dateOnly, freezeEnd: dateOnly, newEndDate: dateOnly, overLimit: z.boolean() });
+
+export const memberReferralsSchema = z.object({
+  enabled: z.boolean(),
+  gymName: z.string(),
+  passesPerMonth: z.number().int(),
+  passesLeft: z.number().int(),
+  rewardDays: z.number().int(),
+  earnedDays: z.number().int(),
+  code: z.string(),
+  shareUrl: z.string().nullable(),
+  blocked: z.string().nullable(),
+  invites: z.array(
+    z.object({
+      name: z.string(),
+      status: z.enum(["visiting", "joined", "enquired", "closed"]),
+      createdAt: isoDateTime,
+      visitDate: dateOnly.nullable(),
+      joinedAt: isoDateTime.nullable(),
+      rewardDays: z.number().int().nullable(),
+    })
+  ),
+});
+
+export const guestPassSentSchema = z.object({ visitDate: dateOnly, message: z.string(), whatsappUrl: z.string() });
 
 // ─────────────────────────────── Online plan payments ───────────────────────────────
 

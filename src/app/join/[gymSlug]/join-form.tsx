@@ -15,13 +15,13 @@ import { submitJoinFormAction } from "./actions";
 
 type Values = z.input<typeof joinFormSchema>;
 
-export function JoinForm({ slug, gymName, src, campaign, color }: { slug: string; gymName: string; src: string; campaign: string; color: string | null }) {
+export function JoinForm({ slug, gymName, src, campaign, referral = "", color }: { slug: string; gymName: string; src: string; campaign: string; referral?: string; color: string | null }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const form = useForm<Values, unknown, z.output<typeof joinFormSchema>>({
     resolver: zodResolver(joinFormSchema),
-    defaultValues: { name: "", phone: "", goal: null, preferredTime: null, consent: false, whatsappUpdates: false, website: "", src, c: campaign },
+    defaultValues: { name: "", phone: "", goal: null, preferredTime: null, consent: false, whatsappUpdates: false, website: "", src, c: campaign, ref: referral },
   });
   const errors = form.formState.errors;
 

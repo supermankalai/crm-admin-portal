@@ -27,6 +27,8 @@ import { datasetChoices, disconnectMeta, saveConnection, setDataset } from "@/se
 import { refreshSpend } from "@/server/services/marketing/meta/spend";
 import { leadFormOptions } from "@/server/services/marketing/queries";
 import { bookTrial, updateMarketingSettings } from "@/server/services/marketing/trial";
+import { updateGuestPassSettings } from "@/server/services/marketing/guest-pass";
+import { guestPassSettingsSchema } from "@/lib/validation/guest-freeze";
 import { hasPermission } from "@/server/tenant";
 
 /** The marketing module's mutations (docs/MARKETING.md). Each service re-checks permission and plan; RLS checks again. */
@@ -113,6 +115,12 @@ export const deleteLeadAction = gymAction({ permission: "marketing.manage", sche
 
 export const marketingSettingsAction = gymAction({ permission: "marketing.manage", schema: marketingSettingsSchema, write: true }, async (ctx, input) => {
   await updateMarketingSettings(ctx, input, await getRequestMeta());
+  refresh(ctx.gym.slug);
+});
+
+/** Guest passes members send from the app, and the days a member earns when a friend joins. */
+export const guestPassSettingsAction = gymAction({ permission: "marketing.manage", schema: guestPassSettingsSchema, write: true }, async (ctx, input) => {
+  await updateGuestPassSettings(ctx, input, await getRequestMeta());
   refresh(ctx.gym.slug);
 });
 
