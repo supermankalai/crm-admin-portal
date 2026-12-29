@@ -101,6 +101,8 @@ function sampleBody(name: keyof typeof api): unknown {
       return { method: "CASH" };
     case "staffShopCancel":
       return { reason: "" };
+    case "staffLeadCreate":
+      return { firstName: "Matrix", lastName: "", phone: "98888 44444", source: "WALK_IN", whatsappAgreed: false };
     case "staffLeadOutcome":
       return { outcome: "NO_ANSWER", dueAt: `${addDays(today(), 1)}T11:00`, note: "" };
     case "selectGym":

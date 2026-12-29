@@ -85,6 +85,21 @@ export const leadInputSchema = z
   .refine(referralNeedsMember, referralMessage);
 export type LeadInput = z.infer<typeof leadInputSchema>;
 
+/** Where an enquiry on the phone's Add enquiry form came from (a referral needs the member: the web form). */
+export const PHONE_ENQUIRY_SOURCES = ["WALK_IN", "PHONE", "INSTAGRAM", "FACEBOOK", "GOOGLE", "OTHER"] as const;
+
+/** The phone's Add enquiry form: a short version of the web Add lead form. */
+export const phoneEnquirySchema = z.object({
+  firstName: leadFields.firstName,
+  lastName: leadFields.lastName,
+  phone: leadFields.phone,
+  source: z.enum(PHONE_ENQUIRY_SOURCES),
+  goal: leadFields.goal,
+  note: leadFields.note,
+  whatsappAgreed: z.boolean().default(false),
+});
+export type PhoneEnquiryInput = z.infer<typeof phoneEnquirySchema>;
+
 export const leadUpdateSchema = z
   // whatsappAgreed left out means "unchanged" (an edit from an older page never withdraws an agreement).
   .object({ leadId: z.string().min(1), ...leadFields, whatsappAgreed: z.boolean().optional() })

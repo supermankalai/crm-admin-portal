@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
-import { callOutcomeSchema } from "../validation/marketing";
+import { callOutcomeSchema, phoneEnquirySchema } from "../validation/marketing";
 import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
 import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
@@ -151,6 +151,7 @@ export const api = {
   staffClasses: { method: "GET", path: "/staff/classes", auth: "staff", tag: "Staff", summary: "Classes with booking numbers (trainers: their own)", query: s.classesQuerySchema, response: s.staffClassesResponseSchema },
   staffClass: { method: "GET", path: "/staff/classes/{sessionId}", auth: "staff", tag: "Staff", summary: "One class with its bookings and waitlist", params: s.sessionIdParamsSchema, response: s.staffClassDetailSchema },
   staffFollowUps: { method: "GET", path: "/staff/follow-ups", auth: "staff", tag: "Staff", summary: "Leads to call: counts, progress, the day's leads and done today", query: s.followUpsQuerySchema, response: s.staffFollowUpsResponseSchema },
+  staffLeadCreate: { method: "POST", path: "/staff/leads", auth: "staff", tag: "Staff", summary: "Add an enquiry (the same number again goes on its open enquiry)", body: phoneEnquirySchema, response: s.staffLeadCreatedSchema, status: 201 },
   staffLeadOutcome: { method: "POST", path: "/staff/leads/{leadId}/outcome", auth: "staff", tag: "Staff", summary: "Save what happened on a call and when to call next", params: s.leadIdParamsSchema, body: callOutcomeSchema, response: s.callOutcomeResponseSchema },
   staffLeadWhatsapp: { method: "POST", path: "/staff/leads/{leadId}/whatsapp", auth: "staff", tag: "Staff", summary: "Log a WhatsApp chat with a lead and get its link", params: s.leadIdParamsSchema, response: s.leadWhatsappResponseSchema },
   // ── Trainer ── (own clients and classes; managers and owners: everyone in the gym)

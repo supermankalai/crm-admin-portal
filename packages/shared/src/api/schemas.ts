@@ -399,6 +399,9 @@ export const staffFollowUpsResponseSchema = z.object({
   /** Today only: leads with an outcome saved today that aren't due again today. */
   doneToday: z.array(z.object({ id: z.string(), name: z.string(), outcome: callOutcomeEnum, at: isoDateTime, next: nextStepSchema })),
 });
+/** Add enquiry: the lead, and whether it was an open enquiry already (the same number again). */
+export const staffLeadCreatedSchema = z.object({ leadId: z.string(), existing: z.boolean() });
+
 export const callOutcomeResponseSchema = z.object({ outcome: callOutcomeEnum, nextFollowUpAt: isoDateTime.nullable(), trialStartDate: dateOnly.nullable(), lost: z.boolean() });
 export const leadWhatsappResponseSchema = z.object({ waUrl: z.string().nullable() });
 export const followUpSummarySchema = z.object({
@@ -444,9 +447,12 @@ export const staffDashboardResponseSchema = z.object({
 
 export const memberStatusSchema = z.enum(["active", "frozen", "expired", "none"]);
 
+/** The Members list filters: a member's status, or "ending" (active, plan ends within 7 days, nothing after it). */
+export const memberListFilterSchema = z.enum(["active", "frozen", "expired", "none", "ending"]);
+
 export const staffMembersQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
-  status: memberStatusSchema.optional(),
+  status: memberListFilterSchema.optional(),
   cursor: z.string().regex(/^[1-9]\d{0,4}$/).optional(),
 });
 

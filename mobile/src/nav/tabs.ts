@@ -4,22 +4,30 @@ import type { GymRole } from "@fitcrm/shared/api/schemas";
  * Bottom tabs by role: each user sees only their own screens. Routes for other roles are not just
  * hidden but protected (Tabs.Protected), and the server checks every request regardless.
  */
-export type TabKey = "home" | "dashboard" | "schedule" | "card" | "shop" | "members" | "followups" | "clients" | "classes" | "workouts" | "alerts" | "plans" | "progress" | "more";
+export type TabKey = "home" | "dashboard" | "schedule" | "card" | "shop" | "members" | "followups" | "clients" | "classes" | "workouts" | "alerts" | "plans" | "progress" | "quick" | "more";
 
 export const TABS_BY_ROLE: Record<GymRole, readonly TabKey[]> = {
-  OWNER: ["dashboard", "members", "classes", "alerts", "more"],
-  MANAGER: ["dashboard", "members", "classes", "alerts", "more"],
+  OWNER: ["dashboard", "members", "classes", "more"],
+  MANAGER: ["dashboard", "members", "classes", "more"],
   FRONT_DESK: ["dashboard", "members", "classes", "more"],
-  TRAINER: ["schedule", "clients", "classes", "plans", "more"],
-  // The 4th member tab is the shop when the gym has one on show (see tabsFor).
-  MEMBER: ["home", "classes", "workouts", "progress", "more"],
+  TRAINER: ["schedule", "clients", "plans", "more"],
+  MEMBER: ["home", "classes", "workouts", "more"],
 };
 
-/** Routes a role may open without a tab of their own: members reach their card from Home. */
-export const EXTRA_ROUTES_BY_ROLE: Partial<Record<GymRole, readonly TabKey[]>> = { MEMBER: ["card"] };
+/**
+ * Routes a role may open without a tab of their own (from Home, the Dashboard bell or Quick actions).
+ * Every role has "quick": the middle slot of the bar, which opens Quick actions instead of a screen.
+ */
+export const EXTRA_ROUTES_BY_ROLE: Record<GymRole, readonly TabKey[]> = {
+  OWNER: ["alerts", "quick"],
+  MANAGER: ["alerts", "quick"],
+  FRONT_DESK: ["quick"],
+  TRAINER: ["classes", "quick"],
+  MEMBER: ["card", "progress", "quick"],
+};
 
 /** Declaration order of the tab routes (the visible order follows it). */
-export const ALL_TABS: readonly TabKey[] = ["home", "dashboard", "schedule", "card", "shop", "members", "followups", "clients", "classes", "workouts", "alerts", "plans", "progress", "more"];
+export const ALL_TABS: readonly TabKey[] = ["home", "dashboard", "schedule", "card", "shop", "members", "followups", "clients", "classes", "workouts", "alerts", "plans", "progress", "quick", "more"];
 
 export const TAB_META: Record<TabKey, { title: string; icon: string; iconActive: string }> = {
   home: { title: "Home", icon: "home-outline", iconActive: "home" },
@@ -35,6 +43,7 @@ export const TAB_META: Record<TabKey, { title: string; icon: string; iconActive:
   alerts: { title: "Alerts", icon: "notifications-outline", iconActive: "notifications" },
   plans: { title: "Plans", icon: "clipboard-outline", iconActive: "clipboard" },
   progress: { title: "Progress", icon: "trending-up-outline", iconActive: "trending-up" },
+  quick: { title: "Quick actions", icon: "apps-outline", iconActive: "apps" },
   more: { title: "More", icon: "ellipsis-horizontal-circle-outline", iconActive: "ellipsis-horizontal-circle" },
 };
 
@@ -43,26 +52,34 @@ export type GymFlags = { shop?: boolean; followUps?: boolean } | null | undefine
 export function tabsFor(role: GymRole | null | undefined, gym?: GymFlags): readonly TabKey[] {
   if (!role) return [];
   const tabs = TABS_BY_ROLE[role];
-  if (role === "MEMBER" && gym?.shop) return tabs.map((t) => (t === "progress" ? "shop" : t));
-  // The front desk calls leads all day, so Follow-ups gets a tab after Members.
-  if (role === "FRONT_DESK" && gym?.followUps) return tabs.flatMap((t) => (t === "members" ? [t, "followups" as const] : [t]));
+  // The front desk calls leads all day, so Follow-ups takes the Classes tab (Classes opens from Quick actions).
+  if (role === "FRONT_DESK" && gym?.followUps) return tabs.map((t) => (t === "classes" ? "followups" : t));
   return tabs;
 }
 
 /**
- * Tabs plus routes the role may open without a tab (members: their card, and Progress or Shop;
- * owners and managers: Follow-ups, opened from the Dashboard card).
+ * Tabs plus routes the role may open without a tab (members: their card, Progress and, when the gym
+ * has one, the shop; owners and managers: Alerts and Follow-ups; the front desk: Classes when
+ * Follow-ups took its tab; trainers: Classes).
  */
 export function routesFor(role: GymRole | null | undefined, gym?: GymFlags): readonly TabKey[] {
   if (!role) return [];
   const tabs = tabsFor(role, gym);
-  const extra =
-    role === "MEMBER"
-      ? [...(EXTRA_ROUTES_BY_ROLE.MEMBER ?? []), tabs.includes("shop") ? "progress" : "shop"]
-      : (role === "OWNER" || role === "MANAGER") && gym?.followUps
-        ? ["followups"]
-        : (EXTRA_ROUTES_BY_ROLE[role] ?? []);
-  return [...tabs, ...(extra as TabKey[])];
+  const extra: TabKey[] = [...EXTRA_ROUTES_BY_ROLE[role]];
+  if (role === "MEMBER" && gym?.shop) extra.push("shop");
+  if ((role === "OWNER" || role === "MANAGER") && gym?.followUps) extra.push("followups");
+  if (role === "FRONT_DESK" && !tabs.includes("classes")) extra.push("classes");
+  return [...tabs, ...extra.filter((k) => !tabs.includes(k))];
+}
+
+/**
+ * The order the tab screens are declared in: the role's tabs with the Quick actions slot third (the
+ * middle of four), then every other route (hidden or not allowed). The bar shows them in this order.
+ */
+export function screenOrder(role: GymRole | null | undefined, gym?: GymFlags): readonly TabKey[] {
+  const tabs = tabsFor(role, gym);
+  const first: TabKey[] = [...tabs.slice(0, 2), "quick", ...tabs.slice(2)];
+  return [...first, ...ALL_TABS.filter((k) => !first.includes(k))];
 }
 
 export function homeTab(role: GymRole): TabKey {

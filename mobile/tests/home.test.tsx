@@ -248,7 +248,7 @@ describe("reaching an announcement and progress", () => {
     expect(screen.getByLabelText(/Pongal hours/).props.accessibilityState).toMatchObject({ selected: false });
   });
 
-  it("More lists Progress when the Shop tab has taken its place", async () => {
+  it("More lists Progress (it has no tab of its own), with or without the shop", async () => {
     routes["GET /me"] = { body: { user: { id: "u", name: "Priya Raman", email: null, phone: null, isSuperAdmin: false }, gyms: [] } };
     const { unmount } = await show(<MoreScreen />);
     expect(await screen.findByText("Priya Raman")).toBeTruthy();
@@ -257,7 +257,7 @@ describe("reaching an announcement and progress", () => {
     __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Priya Raman" }, gym: gym({ shop: false }) });
     await show(<MoreScreen />);
     expect(await screen.findByText("Priya Raman")).toBeTruthy();
-    expect(screen.queryByText("Progress")).toBeNull();
+    expect(screen.getByText("Progress")).toBeTruthy();
   });
 });
 
