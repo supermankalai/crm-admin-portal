@@ -40,7 +40,7 @@ export default async function LeadFormsPage({ params }: { params: Promise<{ gymS
 
   return (
     <>
-      <PageHeader title="Lead forms" description="Your public join page: people book a free trial and arrive here as leads." />
+      <PageHeader title="Lead forms" />
       <MetaBannerFor ctx={ctx} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">

@@ -18,7 +18,7 @@ const days = (n: number) => (n % 30 === 0 ? `${n / 30} month${n === 30 ? "" : "s
 export default async function StudioPage({ params }: { params: Promise<{ gymSlug: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "plans.manage")) return <AccessDenied what="GymPilot Studio" />;
-  const header = <PageHeader title="GymPilot Studio" description="Exercise videos in the member app. Free with the plans you choose: a reason to pick a longer membership." />;
+  const header = <PageHeader title="GymPilot Studio" />;
   if (!studioAvailable(ctx)) {
     return (
       <>

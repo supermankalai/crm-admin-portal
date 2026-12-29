@@ -48,7 +48,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader title="Audit log" description="Who changed what, and when. Entries can't be edited or deleted. Personal details are redacted." />
+      <PageHeader title="Audit log" />
       <Panel body="flush">
         <form className="flex flex-wrap items-end gap-3 border-b px-5 py-4 sm:px-6" action={base} aria-label="Filter the audit log">
           <div className="grid gap-1.5">

@@ -75,7 +75,7 @@ export default async function MetaAdsPage({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader title="Meta ads" description="Leads from Facebook and Instagram lead ads arrive here on their own, and Meta learns who joins." />
+      <PageHeader title="Meta ads" />
       <MetaBanner slug={slug} status={c?.status ?? null} reason={c?.statusReason ?? null} hideLink />
 
       {error && (

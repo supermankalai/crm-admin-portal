@@ -40,7 +40,6 @@ export default async function SchedulePage({ params, searchParams }: { params: P
     <>
       <PageHeader
         title="My schedule"
-        description="Your shifts, the classes you teach and your personal training sessions this week."
         actions={
           ctx.staffId ? (
             <Button asChild variant="outline">

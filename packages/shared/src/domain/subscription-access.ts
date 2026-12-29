@@ -49,3 +49,18 @@ export const READ_ONLY_MESSAGES: Record<ReadOnlyReason, string> = {
   cancelled: "This gym's subscription was cancelled. Your data is kept, but the gym is read-only.",
   no_subscription: "This gym has no active subscription, so it is read-only.",
 };
+
+/** How long "Hide" keeps the trial strip away. */
+export const TRIAL_STRIP_HIDE_MS = DAY_MS;
+
+/** The cookie that remembers when someone hid this gym's trial strip (epoch ms). */
+export function trialStripCookie(gymSlug: string): string {
+  return `gp_trial_hidden_${gymSlug}`;
+}
+
+/** Whether the trial strip stays hidden: for a day after Hide, never on the trial's last day. */
+export function trialStripHidden(hiddenAt: string | undefined, now: number, daysRemaining: number): boolean {
+  if (daysRemaining <= 1 || !hiddenAt || !/^\d+$/.test(hiddenAt)) return false;
+  const at = Number(hiddenAt);
+  return at <= now && now - at < TRIAL_STRIP_HIDE_MS;
+}

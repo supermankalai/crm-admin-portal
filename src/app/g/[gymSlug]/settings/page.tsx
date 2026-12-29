@@ -46,7 +46,6 @@ export default async function SettingsPage({ params, searchParams }: { params: P
     <>
       <PageHeader
         title="Settings"
-        description="Your gym's details, opening hours and branding. Every change is recorded in the audit log."
         actions={
           hasPermission(ctx, "billing.manage") && (
             <Button asChild variant="outline">

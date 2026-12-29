@@ -45,7 +45,6 @@ export default async function PtOverviewPage({ params }: { params: Promise<{ gym
     <>
       <PageHeader
         title="Personal training"
-        description={isManager ? "Who trains whom, their goals, sessions and results." : "Your PT clients, their goals, sessions and results."}
         actions={
           canWrite && (
             <div className="flex flex-wrap gap-2">

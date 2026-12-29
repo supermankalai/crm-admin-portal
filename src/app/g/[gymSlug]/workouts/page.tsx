@@ -36,7 +36,6 @@ export default async function WorkoutsPage({ params, searchParams }: { params: P
     <>
       <PageHeader
         title="Workout plans"
-        description="Plans trainers write for clients, and templates to give to anyone. Clients follow active plans in the member app."
         actions={
           canWrite && (
             <Button asChild>

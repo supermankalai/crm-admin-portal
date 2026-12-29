@@ -56,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { CommandSearch, type CommandLink } from "@/components/layout/command-search";
 import { useSlidingPill } from "@/components/motion/use-sliding-pill";
 import { PoweredBy } from "@/components/layout/powered-by";
+import { SideMenu, SideMenuGroup, SideMenuMark, sideMenuItemClass } from "@/components/layout/side-menu";
 import { useThemeToggle } from "@/components/layout/theme-toggle";
 import { cn, initials } from "@/lib/utils";
 
@@ -288,7 +289,7 @@ function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] })
   }, [activeHref]);
 
   return (
-    <nav ref={rowRef} aria-label={`${hub.label} pages`} className="mb-6.5 w-fit max-w-full overflow-x-auto pb-0.5 print:hidden">
+    <nav ref={rowRef} aria-label={`${hub.label} pages`} className="mb-6.5 w-fit max-w-full overflow-x-auto pb-0.5 xl:hidden print:hidden">
       {/* One positioned box around every strip, so the pill can slide from one strip to the next. */}
       <div className="relative flex w-max gap-3">
         {pill && (
@@ -323,6 +324,36 @@ function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] })
         ))}
       </div>
     </nav>
+  );
+}
+
+/** The same pages as HubTabs, as a menu on the left on wide screens. Groups (Grow) get a heading each. */
+function HubSideMenu({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
+  const item = (i: (typeof hub.items)[number]) => {
+    const Icon = i.icon ? TAB_ICONS[i.icon as NavIcon] : undefined;
+    return (
+      <Link key={i.href} href={i.href} aria-current={i.active ? "page" : undefined} className={sideMenuItemClass(i.active)}>
+        {Icon && (
+          <SideMenuMark active={i.active}>
+            <Icon strokeWidth={1.75} />
+          </SideMenuMark>
+        )}
+        <span className="min-w-0 truncate">{i.label}</span>
+      </Link>
+    );
+  };
+  return (
+    <SideMenu label={`${hub.label} pages`} heading={hub.items.some((i) => i.group) ? undefined : hub.label}>
+      {tabStrips(hub.items).map((strip) =>
+        strip.group ? (
+          <SideMenuGroup key={strip.items[0].href} label={strip.group}>
+            {strip.items.map(item)}
+          </SideMenuGroup>
+        ) : (
+          strip.items.map(item)
+        )
+      )}
+    </SideMenu>
   );
 }
 
@@ -419,8 +450,17 @@ export function GymShell({
       <div className="print:hidden">{banner}</div>
 
       <main id="main" className="mx-auto w-full max-w-[1680px] flex-1 px-4 pt-4 pb-36 md:px-10 md:pt-6 print:p-0">
-        {currentHub && currentHub.items.length > 1 && <HubTabs hub={currentHub} />}
-        {children}
+        {currentHub && currentHub.items.length > 1 ? (
+          <div className="xl:flex xl:items-start xl:gap-8">
+            <HubSideMenu hub={currentHub} />
+            <div className="min-w-0 flex-1">
+              <HubTabs hub={currentHub} />
+              {children}
+            </div>
+          </div>
+        ) : (
+          children
+        )}
       </main>
 
       <Dock hubs={hubs} />
