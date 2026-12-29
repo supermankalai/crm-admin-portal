@@ -5,6 +5,7 @@ import { WA_KINDS } from "@/domain/whatsapp";
 import type { OwnerClient } from "@/server/db/owner";
 import { logger } from "@/server/logger";
 import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
+import { runLeadAutomation, type LeadAutoRun } from "./lead-automation";
 import { queueDailyReminders } from "./queue";
 import { sendDue } from "./send";
 import { waAlert, whatsappCrypto } from "./shared";
@@ -22,7 +23,7 @@ const HEALTH_EVERY_MS = 60 * 60_000;
 /** Meta's updates are kept this long after they're handled, for troubleshooting. */
 const EVENT_KEEP_MS = 30 * 86_400_000;
 
-export type WhatsAppJobsResult = { queued: number; sent: number; failed: number; expired: number; events: number; templates: number; usage: number; errors: number };
+export type WhatsAppJobsResult = { queued: number; sent: number; failed: number; expired: number; events: number; templates: number; usage: number; errors: number; leads: LeadAutoRun };
 
 const ACTIVE_GYM = { status: { in: ["ACTIVE", "TRIAL"] as ("ACTIVE" | "TRIAL")[] }, subscription: { plan: { featureMarketing: true } } };
 
@@ -57,7 +58,7 @@ export async function pollHealth(db: OwnerClient, graph: WhatsAppGraph, now = ne
 }
 
 export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now = new Date()): Promise<WhatsAppJobsResult> {
-  const r: WhatsAppJobsResult = { queued: 0, sent: 0, failed: 0, expired: 0, events: 0, templates: 0, usage: 0, errors: 0 };
+  const r: WhatsAppJobsResult = { queued: 0, sent: 0, failed: 0, expired: 0, events: 0, templates: 0, usage: 0, errors: 0, leads: { started: 0, queued: 0, finished: 0, stopped: 0 } };
   const step = async (name: string, gymId: string | null, fn: () => Promise<void>) => {
     try {
       await fn();
@@ -82,6 +83,14 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
     await step("reminders", c.gymId, async () => {
       const q = await queueDailyReminders(db, c.gymId, now);
       r.queued += q.expiring + q.expired;
+    });
+    // Automatic lead messages (lead follow-ups part 2), queued before the send step below.
+    await step("leads", c.gymId, async () => {
+      const l = await runLeadAutomation(db, c.gymId, now);
+      r.leads.started += l.started;
+      r.leads.queued += l.queued;
+      r.leads.finished += l.finished;
+      r.leads.stopped += l.stopped;
     });
   }
 
