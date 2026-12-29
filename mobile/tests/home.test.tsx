@@ -196,16 +196,29 @@ describe("plan card", () => {
     const brand = deriveBrand("#E0CE3A", "dark");
     const renew = StyleSheet.flatten(screen.getByRole("button", { name: "Renew plan" }).props.style) as { backgroundColor?: string };
     expect(renew.backgroundColor).toBe(brand.fill);
-    expect((StyleSheet.flatten(screen.getByText("Renew plan").props.style) as { color?: string }).color).toBe(brand.onFill);
+    expect((StyleSheet.flatten(screen.getByText("Renew").props.style) as { color?: string }).color).toBe(brand.onFill);
     expect(contrastRatio(brand.onFill, brand.fill)).toBeGreaterThanOrEqual(4.5);
+    // Days left in the gym colour beside the plan, the plan's state in a pressed-in chip.
+    expect((StyleSheet.flatten((await screen.findByText("18")).props.style) as { color?: string }).color).toBe(brand.accent);
+    expect(StyleSheet.flatten(screen.getByTestId("plan-state").props.style).boxShadow).toBe(NEU.dark.inset);
+    expect(screen.getByText("My membership")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+  });
+
+  it("plan card shows when the plan ends and opens the membership details", async () => {
+    const current = { id: "ms1", planName: "Quarterly", planType: "QUARTERLY", state: "active", startDate: "2026-12-01", endDate: "2027-01-21", daysRemaining: 18, classCreditsRemaining: null, frozen: null, cancelledAt: null };
+    routes["GET /member/membership"] = { body: { member: { name: "Priya Raman", memberNumber: "M-0042", photoUrl: null, gender: null }, current, upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 } } };
+    await show();
+    expect(await screen.findByText("Ends 21 Jan 2027")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Membership details" }));
+    expect(mockPush).toHaveBeenCalledWith("/card/membership");
   });
 });
 
 describe("home without polling or made-up numbers", () => {
-  it("shows the name from the cached membership, not the live card", async () => {
+  it("shows the member number from the cached membership, not the live card", async () => {
     await show();
-    expect(await screen.findByText("Priya Raman")).toBeTruthy();
-    expect(screen.getByText("M-0042")).toBeTruthy();
+    expect(await screen.findByText("M-0042")).toBeTruthy();
     const calls = (global.fetch as jest.Mock).mock.calls.map((c) => String(c[0]));
     expect(calls.some((u) => u.includes("/member/card"))).toBe(false);
   });
@@ -269,7 +282,7 @@ describe("new Home: profile picture and shop", () => {
     routes["POST /member/profile/photo"] = { status: 201, body: { photoUrl: "/api/mobile/v1/files/f1?u=u&g=g&e=1&s=x" } };
     await show();
     // The button works once the member's details have loaded.
-    expect(await screen.findByText("Priya Raman")).toBeTruthy();
+    expect(await screen.findByText("M-0042")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Add a profile photo"));
     await fireEvent.press(await screen.findByText("Choose from library"));
     await waitFor(() => expect(sent.some((r) => r.key === "POST /member/profile/photo")).toBe(true));
@@ -285,7 +298,7 @@ describe("new Home: profile picture and shop", () => {
     routes["PUT /member/profile/gender"] = { body: { gender: "MALE" } };
     await show();
     expect(await screen.findByTestId("avatar-neutral")).toBeTruthy();
-    expect(await screen.findByText("Priya Raman")).toBeTruthy();
+    expect(await screen.findByText("M-0042")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Add a profile photo"));
     await fireEvent.press(await screen.findByRole("button", { name: "Male" }));
     await waitFor(() => expect(sent.find((r) => r.key === "PUT /member/profile/gender")?.body).toBe(JSON.stringify({ gender: "MALE" })));
