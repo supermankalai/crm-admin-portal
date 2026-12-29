@@ -290,4 +290,26 @@ describe("the follow-ups list", () => {
     const readOnly = { ...desk, access: { ...desk.access, writable: false } };
     await expect(followUpList(readOnly, {})).resolves.toMatchObject({ scope: "mine" });
   });
+
+  it("a New lead without a sequence is still listed", async () => {
+    await seed("noSequence", desk, "94000 00020", {});
+    expect((await db().lead.findUniqueOrThrow({ where: { id: ids.noSequence } })).autoStatus).toBeNull();
+    const r = await followUpList(desk, { scope: "mine", day: "today" });
+    expect(r.leads.find((l) => l.id === ids.noSequence)).toMatchObject({ note: "New enquiry", dated: false });
+  });
+
+  it("a New lead with a running sequence isn't, unless staff dated it or the sequence ended", async () => {
+    await seed("running", desk, "94000 00021", { autoStatus: "RUNNING", autoStartedAt: new Date() });
+    await seed("finished", desk, "94000 00022", { autoStatus: "FINISHED", autoEndReason: "CALL_TASK" });
+    const before = await followUpList(desk, { scope: "mine", day: "today" });
+    const got = before.leads.map((l) => l.id);
+    expect(got).not.toContain(ids.running);
+    expect(got).toContain(ids.finished);
+    // The day's count follows the same rule as the list.
+    expect(before.counts.today).toBe(before.leads.length);
+    await db().lead.update({ where: { id: ids.running }, data: { nextFollowUpAt: localDateTime(today(), "23:45", TZ) } });
+    const after = await followUpList(desk, { scope: "mine", day: "today" });
+    expect(after.leads.map((l) => l.id)).toContain(ids.running);
+    expect(after.counts.today).toBe(before.counts.today + 1);
+  });
 });

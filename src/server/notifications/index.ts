@@ -1,7 +1,8 @@
 import "server-only";
 import { TZDate } from "@date-fns/tz";
 import { OFFLINE_ALERT_AFTER_MS } from "@/domain/biometric";
-import { addDays, diffDays, formatDate, formatDateTime, fromDateString, localDate, toDateString, type DateString } from "@/domain/dates";
+import { addDays, diffDays, formatDate, formatDateTime, fromDateString, localDate, localDateTime, toDateString, type DateString } from "@/domain/dates";
+import { LEAD_NOTES } from "@/domain/lead-automation";
 import { formatInvoiceNumber } from "@/domain/billing";
 import {
   CLASS_REMINDER_MINUTES,
@@ -43,6 +44,7 @@ import {
   ptReminderTrainerText,
 } from "@/domain/pt";
 import type { Tx } from "@/server/db/context";
+import { followUpNow } from "@/server/services/whatsapp/lead-automation";
 
 /**
  * Alert generation and delivery.
@@ -204,7 +206,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
   if (gym.subscription?.plan.featureLiveSessions) await liveStarting(tx, gymId, gym.timezone, now, toMember, direct);
   if (gym.subscription?.plan.featureBiometricDevices) await deviceAlerts(tx, gymId, gym.timezone, now, subjects);
   if (gym.subscription?.plan.featureMarketing) {
-    await leadAlerts(tx, gymId, today, now, direct);
+    await leadAlerts(tx, gymId, gym.timezone, today, now, direct);
     await metaAlerts(tx, gymId, direct);
   }
 
@@ -397,7 +399,39 @@ async function metaAlerts(tx: Tx, gymId: string, direct: OutgoingNotification[])
   }
 }
 
-async function leadAlerts(tx: Tx, gymId: string, today: DateString, now: Date, direct: OutgoingNotification[]) {
+/**
+ * Came for the trial but hasn't joined: two days after the visit, from 10:00, a call task while the trial
+ * still runs (follow-ups part 2). Once per trial membership: staff clearing it doesn't bring it back, and a
+ * lead with a follow-up already set is left alone.
+ */
+async function cameForTrialTasks(tx: Tx, gymId: string, timeZone: string, today: DateString, now: Date) {
+  if (now < localDateTime(today, "10:00", timeZone)) return;
+  const visited = await tx.lead.findMany({
+    where: { gymId, stage: "TRIAL_VISITED", nextFollowUpAt: null, trialMembershipId: { not: null }, trialVisitedAt: { lt: new Date(now.getTime() - 24 * 3_600_000) } },
+    select: { id: true, trialMembershipId: true, trialVisitedAt: true },
+    take: 2000,
+  });
+  const due = visited.filter((l) => addDays(localDate(l.trialVisitedAt!, timeZone), 2) <= today);
+  if (!due.length) return;
+  const running = new Set(
+    (
+      await tx.membership.findMany({
+        where: { gymId, id: { in: due.map((l) => l.trialMembershipId!) }, status: { not: "CANCELLED" }, endDate: { gte: fromDateString(today) } },
+        select: { id: true },
+      })
+    ).map((m) => m.id)
+  );
+  const candidates = due.filter((l) => running.has(l.trialMembershipId!));
+  if (!candidates.length) return;
+  const done = await tx.leadActivity.findMany({ where: { gymId, leadId: { in: candidates.map((l) => l.id) }, kind: "FOLLOW_UP_SET", automatic: true }, select: { leadId: true, data: true } });
+  for (const l of candidates) {
+    const data = { task: "came_for_trial", membershipId: l.trialMembershipId };
+    if (done.some((a) => a.leadId === l.id && (a.data as typeof data | null)?.task === data.task && (a.data as typeof data | null)?.membershipId === data.membershipId)) continue;
+    await followUpNow(tx, gymId, l.id, LEAD_NOTES.cameForTrial, now, { onlyIfNone: true, data });
+  }
+}
+
+async function leadAlerts(tx: Tx, gymId: string, timeZone: string, today: DateString, now: Date, direct: OutgoingNotification[]) {
   const OPEN_TRIAL = ["TRIAL_BOOKED", "TRIAL_VISITED"] as const;
   // Trials that have ended: set the follow-up (once per trial membership).
   const ended = await tx.lead.findMany({
@@ -428,6 +462,8 @@ async function leadAlerts(tx: Tx, gymId: string, today: DateString, now: Date, d
       }
     }
   }
+
+  await cameForTrialTasks(tx, gymId, timeZone, today, now);
 
   const fresh = await tx.lead.findMany({
     where: { gymId, newNotifiedAt: null, stage: { in: ["NEW", "CONTACTED", ...OPEN_TRIAL] } },

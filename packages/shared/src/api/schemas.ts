@@ -371,7 +371,17 @@ const followUpLeadSchema = z.object({
   dated: z.boolean(),
   note: z.string(),
   unassigned: z.boolean(),
+  /** Staff contact only; automatic messages aren't counted (since follow-ups part 2). */
   lastContact: z.object({ kind: z.enum(["CALL", "WHATSAPP", "NOTE"]), at: isoDateTime, outcome: callOutcomeEnum.nullable() }).nullable(),
+  /**
+   * Follow-ups part 2 (absent from older servers): the latest automatic WhatsApp sent to the lead. kind is a
+   * WhatsApp message kind (LEAD_FIRST, TRIAL_AFTER…); step and of ("2 of 3") are set for enquiry messages only.
+   */
+  autoWhatsApp: z.object({ at: isoDateTime, kind: z.string(), step: z.number().int().nullable(), of: z.number().int().nullable() }).nullable().optional(),
+  /** They replied on WhatsApp since staff last saved an outcome. */
+  repliedAt: isoDateTime.nullable().optional(),
+  /** Staff can read replies in the gym's WhatsApp Business app (coexistence). */
+  canReadReplies: z.boolean().optional(),
 });
 const nextStepSchema = z
   .discriminatedUnion("kind", [z.object({ kind: z.literal("followUp"), at: isoDateTime }), z.object({ kind: z.literal("trial"), date: dateOnly }), z.object({ kind: z.literal("lost") })])
@@ -398,6 +408,8 @@ export const followUpSummarySchema = z.object({
   total: z.number().int(),
   /** firstName, stage and dated let the app ask "How did the call go?" after a call from the card (absent from older servers). */
   next: z.object({ id: z.string(), name: z.string(), firstName: z.string().optional(), stage: z.enum(LEAD_STAGES).optional(), dated: z.boolean().optional(), phone: z.string(), dueAt: isoDateTime }).nullable(),
+  /** Gym-wide automatic WhatsApp to leads today, and leads who replied today (follow-ups part 2; absent from older servers). */
+  autoWhatsApp: z.object({ sentToday: z.number().int(), repliedToday: z.number().int() }).optional(),
 });
 
 export const staffDashboardResponseSchema = z.object({

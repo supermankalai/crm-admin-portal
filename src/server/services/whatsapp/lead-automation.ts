@@ -158,14 +158,21 @@ export async function leadAutomationFacts(tx: Tx, gymId: string, leadIds: string
  * Set the follow-up to now with a note, unless an earlier one is already set (design, Replies: a
  * later follow-up moves earlier; an earlier or overdue one stays). Returns whether it was set.
  */
-export async function followUpNow(tx: Tx, gymId: string, leadId: string, note: string, now: Date, opts: { onlyIfNone?: boolean } = {}): Promise<boolean> {
+export async function followUpNow(
+  tx: Tx,
+  gymId: string,
+  leadId: string,
+  note: string,
+  now: Date,
+  opts: { onlyIfNone?: boolean; data?: Record<string, unknown> } = {}
+): Promise<boolean> {
   const r = await tx.lead.updateMany({
     where: { id: leadId, gymId, OR: opts.onlyIfNone ? [{ nextFollowUpAt: null }] : [{ nextFollowUpAt: null }, { nextFollowUpAt: { gt: now } }] },
     data: { nextFollowUpAt: now, nextFollowUpNote: note, followUpNotifiedAt: null },
   });
   if (!r.count) return false;
   const gym = await tx.gym.findUniqueOrThrow({ where: { id: gymId }, select: { timezone: true } });
-  await addActivity(tx, gymId, leadId, "FOLLOW_UP_SET", { automatic: true, body: `${formatDateTime(now, gym.timezone)}: ${note}` });
+  await addActivity(tx, gymId, leadId, "FOLLOW_UP_SET", { automatic: true, body: `${formatDateTime(now, gym.timezone)}: ${note}`, data: opts.data });
   return true;
 }
 

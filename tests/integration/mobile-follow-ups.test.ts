@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { currentGymSchema, staffDashboardResponseSchema } from "@fitcrm/shared/api/schemas";
+import { currentGymSchema, staffDashboardResponseSchema, staffFollowUpsResponseSchema } from "@fitcrm/shared/api/schemas";
 import * as loginRoute from "@/app/api/mobile/v1/auth/login/route";
 import * as selectGymRoute from "@/app/api/mobile/v1/auth/select-gym/route";
 import * as gymRoute from "@/app/api/mobile/v1/gym/route";
@@ -128,5 +128,87 @@ describe("follow-ups over the mobile API", () => {
     // What an app built before this change knows: the same schemas without the new keys.
     expect(staffDashboardResponseSchema.omit({ followUps: true }).safeParse(dashboard).success).toBe(true);
     expect(currentGymSchema.omit({ followUps: true }).safeParse(gym).success).toBe(true);
+  });
+});
+
+describe("automatic WhatsApp on the follow-ups list (follow-ups part 2)", () => {
+  type Card = { id: string; lastContact: unknown; autoWhatsApp?: { at: string; kind: string; step: number | null; of: number | null } | null; repliedAt?: string | null; canReadReplies?: boolean };
+  const db = () => getOwnerDb();
+  const HOUR = 3_600_000;
+  let n = 0;
+  /** A lead due today (so it is on Today's list), with the WhatsApp agreement. */
+  async function dueLead(firstName: string) {
+    const desk = (await resolveTenant({ ...w.users.deskA, isSuperAdmin: false }, "gym-a"))!;
+    const phone = `98700 0000${++n}`;
+    const { leadId: id } = await createLead(desk, leadInputSchema.parse({ firstName, lastName: "W", phone, source: "WALK_IN", whatsappAgreed: true, followUp: { dueAt: `${tomorrow()}T11:00`, note: "" } }), meta);
+    await db().lead.update({ where: { id }, data: { nextFollowUpAt: localDateTime(today(), "00:01", TZ) } });
+    return id;
+  }
+  const sent = (id: string, kind: string, key: string, at: Date) =>
+    db().whatsAppMessage.create({ data: { gymId: w.gymA.id, leadId: id, kind: kind as never, dedupeKey: `${key}:${id}`, paramsEnc: "x", status: "SENT", sentAt: at, createdAt: at, nextTryAt: at, notAfter: new Date(at.getTime() + 24 * HOUR) } });
+  const list = async (day = "today") => {
+    const r = await callApi<{ leads: Card[] }>(followUpsRoute.GET, { token: tokens.desk, query: { scope: "everyone", day } });
+    expect(r.status).toBe(200);
+    expect(staffFollowUpsResponseSchema.safeParse(r.body).success).toBe(true);
+    return r.body.leads;
+  };
+
+  beforeAll(async () => {
+    // Reminder 2 is on and live, so a lead that had Reminder 1 has 3 messages in all; the gym reads replies.
+    await db().whatsAppTemplate.create({ data: { gymId: w.gymA.id, kind: "LEAD_REMINDER_2", enabled: true, enabledAt: new Date(Date.now() - 7 * 24 * HOUR), liveName: "gp_lead_reminder_2_1" } });
+    await db().whatsAppConnection.create({ data: { gymId: w.gymA.id, wabaId: "waba-fu", phoneNumberId: "pn-fu", displayPhone: "+91 90000 00000", verifiedName: "Gym A", coexistence: true, connectedById: w.staff.ownerA.id } });
+  });
+
+  it("lastContact ignores automatic activities", async () => {
+    const id = await dueLead("Auto");
+    await db().leadActivity.createMany({
+      data: [
+        { gymId: w.gymA.id, leadId: id, kind: "WHATSAPP_AUTO", automatic: true, body: "WhatsApp sent automatically: First reply" },
+        { gymId: w.gymA.id, leadId: id, kind: "WHATSAPP", automatic: true, body: "Sent by the system" },
+      ],
+    });
+    expect((await list()).find((l) => l.id === id)).toMatchObject({ lastContact: null, autoWhatsApp: null, repliedAt: null, canReadReplies: true });
+  });
+
+  it("the list says what WhatsApp sent and who replied", async () => {
+    const id = await dueLead("Seq");
+    await sent(id, "LEAD_FIRST", "lead-first", new Date(Date.now() - 3 * 24 * HOUR));
+    const r1At = new Date(Date.now() - HOUR);
+    await sent(id, "LEAD_REMINDER_1", "lead-r1", r1At);
+    expect((await list()).find((l) => l.id === id)?.autoWhatsApp).toEqual({ at: r1At.toISOString(), kind: "LEAD_REMINDER_1", step: 2, of: 3 });
+    await sent(id, "LEAD_REMINDER_2", "lead-r2", new Date(Date.now() - 60_000));
+    expect((await list()).find((l) => l.id === id)?.autoWhatsApp).toMatchObject({ kind: "LEAD_REMINDER_2", step: 3, of: 3 });
+
+    // A reply after the last outcome shows; a Talked saved after it hides it.
+    const repliedAt = new Date(Date.now() - 30_000);
+    await db().lead.update({ where: { id }, data: { waRepliedAt: repliedAt } });
+    expect((await list()).find((l) => l.id === id)?.repliedAt).toBe(repliedAt.toISOString());
+    const saved = await callApi(outcomeRoute.POST, { token: tokens.desk, params: { leadId: id }, body: { outcome: "TALKED", dueAt: `${tomorrow()}T11:00`, note: "", fromCall: true } });
+    expect(saved.status).toBe(200);
+    expect((await list("tomorrow")).find((l) => l.id === id)?.repliedAt).toBeNull();
+  });
+
+  it("a trial message has no step", async () => {
+    const id = await dueLead("Trial");
+    await sent(id, "TRIAL_AFTER", "trial-after", new Date(Date.now() - HOUR));
+    expect((await list()).find((l) => l.id === id)?.autoWhatsApp).toMatchObject({ kind: "TRIAL_AFTER", step: null, of: null });
+  });
+
+  it("the dashboard counts today's automatic messages and replies", async () => {
+    await db().whatsAppMessage.deleteMany({ where: { gymId: w.gymA.id } });
+    await db().lead.updateMany({ where: { gymId: w.gymA.id }, data: { waRepliedAt: null } });
+    const a = await dueLead("Today1");
+    const b = await dueLead("Today2");
+    const yesterday = localDateTime(addDays(today(), -1), "12:00", TZ);
+    await sent(a, "LEAD_FIRST", "lead-first", new Date());
+    await sent(b, "LEAD_FIRST", "lead-first", new Date());
+    await sent(a, "LEAD_REMINDER_1", "lead-r1", yesterday);
+    await db().lead.update({ where: { id: a }, data: { waRepliedAt: new Date() } });
+    await db().lead.update({ where: { id: b }, data: { waRepliedAt: yesterday } });
+    // Messages to members don't count.
+    await db().whatsAppMessage.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, kind: "WELCOME", dedupeKey: `welcome:${w.memberA.id}`, paramsEnc: "x", status: "SENT", sentAt: new Date(), notAfter: new Date(Date.now() + HOUR) } });
+    const dashboard = await callApi<{ followUps: { autoWhatsApp?: unknown } }>(dashboardRoute.GET, { token: tokens.desk });
+    expect(dashboard.body.followUps.autoWhatsApp).toEqual({ sentToday: 2, repliedToday: 1 });
+    expect(staffDashboardResponseSchema.safeParse(dashboard.body).success).toBe(true);
   });
 });
