@@ -3,27 +3,7 @@
 import Link from "next/link";
 import { useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import {
-  ArrowDownUp,
-  ArrowLeft,
-  Check,
-  CircleCheck,
-  CircleDashed,
-  CircleX,
-  Fingerprint,
-  Hourglass,
-  Loader2,
-  Plus,
-  Search,
-  Snowflake,
-  Ticket,
-  Upload,
-  UserMinus,
-  Users,
-  UserX,
-  type LucideIcon,
-} from "lucide-react";
-import { SideMenu, SideMenuMark, sideMenuItemClass } from "@/components/layout/side-menu";
+import { ArrowDownUp, ArrowLeft, Check, Loader2, Plus, Search, Upload, Users, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/members/member-avatar";
 import { StatusDot } from "@/components/status-dot";
@@ -47,18 +27,6 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: "name", label: "Name (A–Z)" },
   { key: "number", label: "Member number" },
 ];
-/** Each filter's mark in the left menu. */
-const FILTER_ICONS: Record<string, LucideIcon> = {
-  all: Users,
-  active: CircleCheck,
-  ending: Hourglass,
-  expired: CircleX,
-  frozen: Snowflake,
-  none: CircleDashed,
-  trial: Ticket,
-  inactive: UserMinus,
-  nofinger: Fingerprint,
-};
 /** Rows that rise in one after another; the rest appear at once. */
 const STAGGERED = 12;
 
@@ -217,14 +185,14 @@ export function MembersBrowser({
           </div>
           <div className="flex flex-wrap gap-2">
             {deletionRequests && (
-              <Button asChild variant="outline" className="xl:hidden">
+              <Button asChild variant="outline">
                 <Link href={deletionRequests.href}>
                   <UserX aria-hidden /> {deletionRequests.count === 1 ? "1 deletion request" : `${deletionRequests.count} deletion requests`}
                 </Link>
               </Button>
             )}
             {canImport && (
-              <Button asChild variant="outline" className="xl:hidden">
+              <Button asChild variant="outline">
                 <Link href={`${base}/import`}>
                   <Upload aria-hidden /> Import from Excel
                 </Link>
@@ -244,49 +212,14 @@ export function MembersBrowser({
       <div
         className={cn(
           "grid items-start gap-6",
-          mode !== "import" && "lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] xl:grid-cols-[216px_minmax(300px,360px)_minmax(0,1fr)]"
+          mode !== "import" && "lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]"
         )}
       >
-        {mode !== "import" && (
-          <SideMenu label={`Show ${title.toLowerCase()}`} heading={title}>
-            {chips.map((c) => {
-              const Icon = FILTER_ICONS[c.key] ?? Users;
-              const active = c.key === filters.status;
-              return (
-                <button key={c.key} type="button" aria-pressed={active} onClick={() => choose({ status: c.key as Status })} className={sideMenuItemClass(active)}>
-                  <SideMenuMark active={active}>
-                    <Icon strokeWidth={1.75} />
-                  </SideMenuMark>
-                  <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                  <span className="text-[13px] font-normal text-muted-foreground tabular-nums">{c.count.toLocaleString("en-IN")}</span>
-                </button>
-              );
-            })}
-            {(canImport || deletionRequests) && <hr className="mx-3 my-3 border-border" />}
-            {canImport && (
-              <Link href={`${base}/import`} className={sideMenuItemClass(false)}>
-                <SideMenuMark active={false}>
-                  <Upload strokeWidth={1.75} />
-                </SideMenuMark>
-                Import from Excel
-              </Link>
-            )}
-            {deletionRequests && (
-              <Link href={deletionRequests.href} className={sideMenuItemClass(false)}>
-                <SideMenuMark active={false}>
-                  <UserX strokeWidth={1.75} />
-                </SideMenuMark>
-                <span className="min-w-0 flex-1 truncate">Deletion requests</span>
-                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive tabular-nums">{deletionRequests.count}</span>
-              </Link>
-            )}
-          </SideMenu>
-        )}
         {mode !== "import" && (
           <section
             aria-label={`${title} list`}
             className={cn(
-              "flex flex-col rounded-[22px] border bg-card p-3.5 shadow-card lg:sticky lg:top-[84px] lg:max-h-[calc(100svh-84px-128px)]",
+              "flex flex-col rounded-[22px] border bg-card p-3.5 shadow-card lg:sticky lg:top-[84px] lg:max-h-[calc(100svh-84px-32px)]",
               mode !== "index" && "hidden lg:flex"
             )}
           >
@@ -324,7 +257,7 @@ export function MembersBrowser({
               </DropdownMenu>
             </div>
 
-            <Segmented label={`Show ${title.toLowerCase()}`} items={chips} active={filters.status} onSelect={(key) => choose({ status: key as Status })} className="mt-3 mb-2 xl:hidden" />
+            <Segmented label={`Show ${title.toLowerCase()}`} items={chips} active={filters.status} onSelect={(key) => choose({ status: key as Status })} className="mt-3 mb-2" />
 
             <p className="sr-only" aria-live="polite">
               {list && !loading ? `${list.total} ${list.total === 1 ? "match" : "matches"}` : ""}

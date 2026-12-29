@@ -1,7 +1,7 @@
 /**
- * The web app's dock (docs/superpowers/specs/2026-12-27-web-redesign-design.md): pages are
- * grouped into up to six hubs. A hub shows only when the user can see at least one of its pages,
- * and its dock link opens the first of them.
+ * The web app's main menu, the left sidebar (first the dock: docs/superpowers/specs/2026-12-27-web-redesign-design.md). Pages are
+ * grouped into up to six hubs (sections). A hub shows only when the user can see at least one of its pages,
+ * and a hub with one page links straight to it.
  */
 export type HubKey = "desk" | "members" | "money" | "classes" | "grow" | "setup";
 
@@ -90,13 +90,7 @@ export function tabStrips<T extends { group?: string }>(items: T[]): { group?: s
   return strips;
 }
 
-/**
- * Where to scroll a row of tabs so the open tab shows, with `margin` px beside it. Positions are in
- * the row's own coordinates. Unchanged when the tab is already in view.
- */
-export function tabScrollLeft(view: { scrollLeft: number; width: number }, tab: { left: number; width: number }, margin = 16): number {
-  const right = tab.left + tab.width;
-  if (right > view.scrollLeft + view.width) return right + margin - view.width;
-  if (tab.left < view.scrollLeft) return Math.max(0, tab.left - margin);
-  return view.scrollLeft;
+/** The sidebar's open sections after moving to a page: the current one opens; others stay as they were. */
+export function withCurrentOpen(open: HubKey[], current: HubKey | null): HubKey[] {
+  return current === null || open.includes(current) ? open : [...open, current];
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { gymUrl } from "@/lib/gym-url";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,6 +13,7 @@ import {
   ChartColumn,
   Check,
   ChevronDown,
+  ChevronRight,
   Clapperboard,
   ClipboardList,
   CreditCard,
@@ -23,6 +25,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Menu,
   MessageCircle,
   Moon,
   Plus,
@@ -40,9 +43,10 @@ import {
   UserPlus,
   Users,
   Wallet,
+  X,
   type LucideIcon,
 } from "lucide-react";
-import { buildHubs, tabScrollLeft, tabStrips, type HubKey } from "@/domain/hubs";
+import { buildHubs, tabStrips, withCurrentOpen, type HubKey } from "@/domain/hubs";
 import type { NavIcon } from "@/components/layout/nav-config";
 import {
   DropdownMenu,
@@ -54,9 +58,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { CommandSearch, type CommandLink } from "@/components/layout/command-search";
-import { useSlidingPill } from "@/components/motion/use-sliding-pill";
 import { PoweredBy } from "@/components/layout/powered-by";
-import { SideMenu, SideMenuGroup, SideMenuMark, sideMenuItemClass } from "@/components/layout/side-menu";
 import { useThemeToggle } from "@/components/layout/theme-toggle";
 import { cn, initials } from "@/lib/utils";
 
@@ -129,16 +131,19 @@ function GymMark({ name, color, logoUrl, className }: { name: string; color: str
   );
 }
 
-function GymSwitcher({ gym, gyms }: Pick<ShellProps, "gym" | "gyms">) {
+function GymSwitcher({ gym, gyms, wide = false }: Pick<ShellProps, "gym" | "gyms"> & { wide?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="flex min-w-0 items-center gap-2.5 rounded-2xl p-1 pr-2 text-left transition-colors hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/5"
+          className={cn(
+            "flex min-w-0 items-center gap-2.5 rounded-2xl p-1 pr-2 text-left transition-colors hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/5",
+            wide && "w-full"
+          )}
           aria-label={`Current gym: ${gym.name}. Switch gym`}
         >
           <GymMark name={gym.name} color={gym.brandColor} logoUrl={gym.logoUrl} />
-          <span className="hidden max-w-[200px] truncate text-[15px] font-semibold tracking-tight sm:block">{gym.name}</span>
+          <span className={cn("max-w-[200px] truncate text-[15px] font-semibold tracking-tight", wide ? "flex-1" : "hidden sm:block")}>{gym.name}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
@@ -216,144 +221,122 @@ function AccountMenu({ user, roleLabel, logoutAction }: Pick<ShellProps, "user" 
   );
 }
 
-/** Floating glass dock: one button per hub, with an ink pill that slides to the current hub. */
-function Dock({ hubs }: { hubs: ReturnType<typeof buildHubs>["hubs"] }) {
-  const activeKey = hubs.find((h) => h.active)?.key ?? null;
-  const { register, pill } = useSlidingPill(activeKey);
+type SidebarHub = ReturnType<typeof buildHubs>["hubs"][number];
 
-  if (hubs.length < 2) return null;
+const sidebarItem = (active: boolean) =>
+  cn(
+    "group/item flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+    active ? "bg-brand/10 font-semibold text-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--brand)_18%,transparent)]" : "text-muted-foreground hover:bg-accent hover:text-foreground"
+  );
+
+/** One page under a section, with its own icon. */
+function SidebarPage({ item, onNavigate }: { item: SidebarHub["items"][number]; onNavigate?: () => void }) {
+  const Icon = item.icon ? TAB_ICONS[item.icon as NavIcon] : undefined;
   return (
-    <nav
-      aria-label="Main menu"
-      className="fixed bottom-3 left-1/2 z-40 flex max-w-[calc(100%-1rem)] -translate-x-1/2 overflow-x-auto rounded-[22px] border border-white/70 bg-white/80 p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150 sm:bottom-6 print:hidden dark:border-white/10 dark:bg-[#1b2029]/80"
-    >
-      <div className="relative flex gap-0.5">
-        {pill && (
-          <span
-            aria-hidden
-            className="absolute inset-y-0 left-0 rounded-2xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
-            style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
-          />
-        )}
-        {hubs.map((h) => {
-          const Icon = HUB_ICONS[h.key];
-          return (
-            <Link
-              key={h.key}
-              ref={register(h.key)}
-              href={h.href}
-              aria-current={h.active ? "page" : undefined}
-              className={cn(
-                "relative flex min-w-[64px] flex-col items-center gap-1 rounded-2xl px-2.5 pt-2.5 pb-2 text-[11.5px] font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-w-[72px]",
-                h.active ? "text-primary-foreground" : "text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5",
-                h.active && !pill && "bg-primary"
-              )}
-            >
-              <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
-              {h.label}
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <li>
+      <Link href={item.href} aria-current={item.active ? "page" : undefined} onClick={onNavigate} className={cn(sidebarItem(item.active), "min-h-9 gap-2.5 py-1.5 pl-3")}>
+        {Icon && <Icon className={cn("size-4 shrink-0 transition-colors", item.active ? "text-brand" : "opacity-75 group-hover/item:opacity-100")} strokeWidth={1.75} aria-hidden />}
+        <span className="min-w-0 truncate">{item.label}</span>
+      </Link>
+    </li>
   );
 }
 
 /**
- * Pages inside the current hub, shown above the page when the hub has more than one. Each group of
- * tabs (Grow) gets its own strip; screen readers hear the group's name. The ink pill slides to the
- * open tab, also across strips. When the row doesn't fit (phones) it scrolls sideways, and the open
- * tab is scrolled into view.
+ * The main menu: one entry per section. A section with one page (Desk, Members) is a link to it;
+ * the others open to list their pages underneath, Grow's in its groups. The current section opens.
  */
-function HubTabs({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
-  const activeHref = hub.items.find((i) => i.active)?.href ?? null;
-  const { register, pill } = useSlidingPill(activeHref);
-  const rowRef = useRef<HTMLElement>(null);
-
-  useLayoutEffect(() => {
-    const show = () => {
-      const row = rowRef.current;
-      const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
-      if (!row || !tab) return;
-      row.scrollLeft = tabScrollLeft({ scrollLeft: row.scrollLeft, width: row.clientWidth }, { left: tab.offsetLeft, width: tab.offsetWidth });
-    };
-    show();
-    // Tabs widen once the web font loads; check again then.
-    let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) show();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeHref]);
+function SidebarNav({ hubs, current, onNavigate }: { hubs: SidebarHub[]; current: HubKey | null; onNavigate?: () => void }) {
+  const [open, setOpen] = useState<HubKey[]>(() => (current ? [current] : []));
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    setOpen((o) => withCurrentOpen(o, current));
+  }
 
   return (
-    <nav ref={rowRef} aria-label={`${hub.label} pages`} className="mb-6.5 w-fit max-w-full overflow-x-auto pb-0.5 xl:hidden print:hidden">
-      {/* One positioned box around every strip, so the pill can slide from one strip to the next. */}
-      <div className="relative flex w-max gap-3">
-        {pill && (
-          <span
-            aria-hidden
-            className="absolute left-0 rounded-xl bg-primary transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.7,.2,1)]"
-            style={{ top: pill.y, height: pill.h, width: pill.w, transform: `translateX(${pill.x}px)` }}
-          />
-        )}
-        {tabStrips(hub.items).map((strip) => (
-          <div key={strip.items[0].href} role={strip.group ? "group" : undefined} aria-label={strip.group} className="flex gap-1 rounded-2xl border bg-card p-1 shadow-xs">
-            {strip.items.map((i) => {
-              const Icon = i.icon ? TAB_ICONS[i.icon as NavIcon] : undefined;
-              return (
-                <Link
-                  key={i.href}
-                  ref={register(i.href)}
-                  href={i.href}
-                  aria-current={i.active ? "page" : undefined}
-                  className={cn(
-                    "relative flex h-9 items-center gap-2 rounded-xl pr-3.5 pl-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                    i.active ? "text-primary-foreground" : "text-foreground hover:bg-accent",
-                    i.active && !pill && "bg-primary"
-                  )}
-                >
-                  {Icon && <Icon className="size-4 shrink-0 opacity-85" strokeWidth={1.75} aria-hidden />}
-                  {i.label}
+    <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-3 py-2">
+      <ul className="flex flex-col gap-0.5">
+        {hubs.map((h) => {
+          const HubIcon = HUB_ICONS[h.key];
+          if (h.items.length === 1) {
+            const only = h.items[0];
+            return (
+              <li key={h.key}>
+                <Link href={only.href} aria-current={only.active ? "page" : undefined} onClick={onNavigate} className={sidebarItem(only.active)}>
+                  <HubIcon className={cn("size-[18px] shrink-0", only.active && "text-brand")} strokeWidth={1.75} aria-hidden />
+                  <span className="min-w-0 truncate">{only.label}</span>
                 </Link>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+              </li>
+            );
+          }
+          const isOpen = open.includes(h.key);
+          const listId = `sidebar-${h.key}`;
+          return (
+            <li key={h.key}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={listId}
+                onClick={() => setOpen((o) => (o.includes(h.key) ? o.filter((k) => k !== h.key) : [...o, h.key]))}
+                className={cn(sidebarItem(false), h.active && "font-semibold text-foreground")}
+              >
+                <HubIcon className={cn("size-[18px] shrink-0", h.active && "text-brand")} strokeWidth={1.75} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{h.label}</span>
+                <ChevronRight className={cn("size-4 shrink-0 transition-transform duration-200", isOpen && "rotate-90")} aria-hidden />
+              </button>
+              {/* Always rendered so it can slide open; inert while closed, so Tab skips its links. */}
+              <div
+                id={listId}
+                inert={!isOpen}
+                className={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none",
+                  isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                <div className="mt-0.5 mb-1.5 ml-[21px] border-l pl-2.5">
+                  {tabStrips(h.items).map((strip) =>
+                    strip.group ? (
+                      <div key={strip.items[0].href} role="group" aria-labelledby={`${listId}-${strip.items[0].href}`} className="mt-1.5 first:mt-0">
+                        <p id={`${listId}-${strip.items[0].href}`} className="px-3 pt-1 pb-1 text-[11.5px] font-medium text-muted-foreground/80">
+                          {strip.group}
+                        </p>
+                        <ul className="flex flex-col gap-0.5">
+                          {strip.items.map((i) => (
+                            <SidebarPage key={i.href} item={i} onNavigate={onNavigate} />
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <ul key={strip.items[0].href} className="flex flex-col gap-0.5">
+                        {strip.items.map((i) => (
+                          <SidebarPage key={i.href} item={i} onNavigate={onNavigate} />
+                        ))}
+                      </ul>
+                    )
+                  )}
+                </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }
 
-/** The same pages as HubTabs, as a menu on the left on wide screens. Groups (Grow) get a heading each. */
-function HubSideMenu({ hub }: { hub: ReturnType<typeof buildHubs>["hubs"][number] }) {
-  const item = (i: (typeof hub.items)[number]) => {
-    const Icon = i.icon ? TAB_ICONS[i.icon as NavIcon] : undefined;
-    return (
-      <Link key={i.href} href={i.href} aria-current={i.active ? "page" : undefined} className={sideMenuItemClass(i.active)}>
-        {Icon && (
-          <SideMenuMark active={i.active}>
-            <Icon strokeWidth={1.75} />
-          </SideMenuMark>
-        )}
-        <span className="min-w-0 truncate">{i.label}</span>
-      </Link>
-    );
-  };
+/** The sidebar's contents: the gym at the top, the menu, and the GymPilot line at the bottom. */
+function SidebarBody({ gym, gyms, hubs, current, onNavigate }: Pick<ShellProps, "gym" | "gyms"> & { hubs: SidebarHub[]; current: HubKey | null; onNavigate?: () => void }) {
   return (
-    <SideMenu label={`${hub.label} pages`} heading={hub.items.some((i) => i.group) ? undefined : hub.label}>
-      {tabStrips(hub.items).map((strip) =>
-        strip.group ? (
-          <SideMenuGroup key={strip.items[0].href} label={strip.group}>
-            {strip.items.map(item)}
-          </SideMenuGroup>
-        ) : (
-          strip.items.map(item)
-        )
-      )}
-    </SideMenu>
+    <>
+      <div className="flex h-[68px] shrink-0 items-center border-b px-3">
+        <GymSwitcher gym={gym} gyms={gyms} wide />
+      </div>
+      <SidebarNav hubs={hubs} current={current} onNavigate={onNavigate} />
+      <PoweredBy className="shrink-0 border-t px-5 py-3" />
+    </>
   );
 }
 
@@ -380,8 +363,8 @@ export function GymShell({
 }: ShellProps) {
   const pathname = usePathname();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { hubs, current } = buildHubs(nav, pathname, base);
-  const currentHub = hubs.find((h) => h.key === current);
 
   // Ctrl/⌘+K anywhere, or "/" when not typing, opens the command search.
   useEffect(() => {
@@ -401,24 +384,47 @@ export function GymShell({
   const searchLabel = canSearchMembers ? "Search members, or type what to do" : "Type what to do";
 
   return (
-    <div className="flex min-h-svh flex-col" style={{ "--brand": gym.brandColor } as CSSProperties}>
+    <div className="min-h-svh lg:pl-[260px] print:pl-0" style={{ "--brand": gym.brandColor } as CSSProperties}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:bg-card focus:p-2">
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-xl print:hidden">
-        <div className="mx-auto flex h-[68px] max-w-[1680px] items-center gap-3 px-4 md:px-10">
-          <GymSwitcher gym={gym} gyms={gyms} />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r bg-card shadow-[1px_0_0_rgb(16_24_40/2%),8px_0_24px_-20px_rgb(16_24_40/18%)] lg:flex print:hidden">
+        <SidebarBody gym={gym} gyms={gyms} hubs={hubs} current={current} />
+      </aside>
+
+      {/* Phones and tablets: the same menu slides in from the left. */}
+      <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#101828]/35 backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 lg:hidden" />
+          <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col bg-card shadow-float data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left lg:hidden">
+            <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
+            <SidebarBody gym={gym} gyms={gyms} hubs={hubs} current={current} onNavigate={() => setMenuOpen(false)} />
+            <DialogPrimitive.Close className="absolute top-4 right-3 grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none" aria-label="Close menu">
+              <X className="size-4" aria-hidden />
+            </DialogPrimitive.Close>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-xl print:hidden">
+        <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-3 px-4 md:px-8">
+          <Button variant="outline" size="icon" className="size-10 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Menu aria-hidden />
+          </Button>
+          <div className="min-w-0 lg:hidden">
+            <GymSwitcher gym={gym} gyms={gyms} />
+          </div>
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="mx-auto hidden h-11 max-w-[560px] flex-1 items-center gap-2.5 rounded-full border bg-card pr-2 pl-4 text-left text-sm text-muted-foreground shadow-xs transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex"
+            className="hidden h-11 max-w-[560px] flex-1 items-center gap-2.5 rounded-full border bg-card pr-2 pl-4 text-left text-sm text-muted-foreground shadow-xs transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex"
           >
             <Search className="size-[18px] shrink-0" aria-hidden />
             <span className="flex-1 truncate">{searchLabel}</span>
             <kbd className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Ctrl K</kbd>
           </button>
-          <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          <div className="ml-auto flex items-center gap-2">
             <Button variant="outline" size="icon" className="size-10 sm:hidden" onClick={() => setSearchOpen(true)} aria-label={searchLabel}>
               <Search />
             </Button>
@@ -449,21 +455,9 @@ export function GymShell({
 
       <div className="print:hidden">{banner}</div>
 
-      <main id="main" className="mx-auto w-full max-w-[1680px] flex-1 px-4 pt-4 pb-36 md:px-10 md:pt-6 print:p-0">
-        {currentHub && currentHub.items.length > 1 ? (
-          <div className="xl:flex xl:items-start xl:gap-8">
-            <HubSideMenu hub={currentHub} />
-            <div className="min-w-0 flex-1">
-              <HubTabs hub={currentHub} />
-              {children}
-            </div>
-          </div>
-        ) : (
-          children
-        )}
+      <main id="main" className="mx-auto w-full max-w-[1600px] px-4 pt-5 pb-16 md:px-8 md:pt-6 print:p-0">
+        {children}
       </main>
-
-      <Dock hubs={hubs} />
 
       <CommandSearch
         open={searchOpen}
