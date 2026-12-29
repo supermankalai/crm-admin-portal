@@ -3,6 +3,7 @@ import { Text } from "@/components/text";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ResponseOf } from "@fitcrm/shared/api/contract";
+import { autoSummaryText } from "@fitcrm/shared/domain/follow-ups";
 import { IconSquare } from "@/components/blocks";
 import { PressScale } from "@/components/motion";
 import { StatusChip } from "@/components/status-chip";
@@ -14,7 +15,8 @@ export type FollowUpSummary = NonNullable<ResponseOf<"staffDashboard">["followUp
 
 /**
  * Today's follow-ups at a glance: how many to call, how many are overdue and how far through the
- * day's list. Counts only; the whole card opens Follow-ups, where the calling happens.
+ * day's list, and what GymPilot sent on WhatsApp by itself today. Counts only; the whole card
+ * opens Follow-ups, where the calling happens.
  */
 export function FollowUpsCard({ data }: { data: FollowUpSummary }) {
   const router = useRouter();
@@ -22,7 +24,11 @@ export function FollowUpsCard({ data }: { data: FollowUpSummary }) {
   const { mark } = useBrand();
   const t = useTheme();
   const title = data.scope === "mine" ? "My follow-ups today" : "Follow-ups today";
-  const label = [title + ": " + (data.toCall ? `${data.toCall} to call` : "nobody to call"), data.overdue ? `${data.overdue} overdue` : null, data.total ? `${data.done} of ${data.total} done` : null].filter(Boolean).join(", ");
+  // Follow-ups part 2; absent from an older server, and hidden on a day with nothing to say.
+  const auto = data.autoWhatsApp && (data.autoWhatsApp.sentToday > 0 || data.autoWhatsApp.repliedToday > 0) ? data.autoWhatsApp : null;
+  const autoLine = auto ? autoSummaryText(auto.sentToday) : null;
+  const autoLabel = auto ? `. ${autoLine}${auto.repliedToday ? `, ${auto.repliedToday} replied` : ""}` : "";
+  const label = [title + ": " + (data.toCall ? `${data.toCall} to call` : "nobody to call"), data.overdue ? `${data.overdue} overdue` : null, data.total ? `${data.done} of ${data.total} done` : null].filter(Boolean).join(", ") + autoLabel;
   return (
     <PressScale
       accessibilityRole="button"
@@ -44,6 +50,13 @@ export function FollowUpsCard({ data }: { data: FollowUpSummary }) {
               <View style={{ width: `${Math.round((data.done / data.total) * 100)}%`, backgroundColor: mark }} className="h-full rounded-full" />
             </View>
             <Text className="text-xs font-medium text-muted">{`${data.done} of ${data.total} done`}</Text>
+          </View>
+        ) : null}
+        {auto ? (
+          <View className="mt-1 flex-row items-center gap-2 border-t border-line pt-2.5">
+            <Ionicons name="chatbubble-ellipses-outline" size={15} color={t.muted} />
+            <Text className="min-w-0 flex-1 text-xs font-medium text-muted">{autoLine}</Text>
+            {auto.repliedToday > 0 ? <StatusChip label={`${auto.repliedToday} replied`} tone="green" /> : null}
           </View>
         ) : null}
       </View>

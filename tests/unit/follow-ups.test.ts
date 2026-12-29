@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { localDateTime } from "@/domain/dates";
 import {
+  autoSummaryText,
+  autoWhatsAppText,
   clock,
   dayText,
   defaultChoice,
@@ -13,6 +15,8 @@ import {
   laterToday,
   nextStepText,
   outcomesFor,
+  repliedHint,
+  repliedText,
   savedText,
   whenText,
 } from "@/domain/follow-ups";
@@ -139,5 +143,40 @@ describe("the web's first follow-up", () => {
     expect(firstFollowUpDueAt("NEXT_WEEK", "2026-12-27", null, "09:30")).toBe("2027-01-03T09:30");
     expect(firstFollowUpDueAt("PICK", "2026-12-27", "2027-01-15", "11:00")).toBe("2027-01-15T11:00");
     expect(firstFollowUpDueAt("PICK", "2026-12-27", null, "11:00")).toBeNull();
+  });
+});
+
+describe("automatic WhatsApp on the app (follow-ups part 2)", () => {
+  it("says which automatic message went, when, and its place in the reminders", () => {
+    const now = at("2026-12-29", "12:00");
+    expect(autoWhatsAppText({ at: at("2026-12-29", "10:00"), kind: "LEAD_REMINDER_1", step: 2, of: 3 }, now, TZ)).toBe("WhatsApp sent automatically today, 10:00 AM (2 of 3)");
+    expect(autoWhatsAppText({ at: at("2026-12-28", "19:00"), kind: "LEAD_FIRST", step: 1, of: 1 }, now, TZ)).toBe("WhatsApp sent automatically yesterday, 7:00 PM (1 of 1)");
+    expect(autoWhatsAppText({ at: at("2026-12-20", "09:05"), kind: "LEAD_REMINDER_2", step: 3, of: 3 }, now, TZ)).toBe("WhatsApp sent automatically on 20 Dec, 9:05 AM (3 of 3)");
+  });
+
+  it("names trial messages instead of counting them", () => {
+    const now = at("2026-12-30", "12:00");
+    expect(autoWhatsAppText({ at: at("2026-12-28", "18:00"), kind: "TRIAL_TOMORROW", step: null, of: null }, now, TZ)).toBe("WhatsApp sent automatically on 28 Dec (Trial is tomorrow)");
+    expect(autoWhatsAppText({ at: at("2026-12-30", "08:00"), kind: "TRIAL_BOOKED", step: null, of: null }, now, TZ)).toBe("WhatsApp sent automatically today (Trial booked)");
+  });
+
+  it("still says something for a reminder without its count, or a message this app doesn't know", () => {
+    const now = at("2026-12-29", "12:00");
+    expect(autoWhatsAppText({ at: at("2026-12-29", "10:00"), kind: "LEAD_REMINDER_1", step: 2, of: null }, now, TZ)).toBe("WhatsApp sent automatically today, 10:00 AM (Reminder 1)");
+    expect(autoWhatsAppText({ at: at("2026-12-29", "10:00"), kind: "SOMETHING_NEW", step: null, of: null }, now, TZ)).toBe("WhatsApp sent automatically today");
+  });
+
+  it("says when they replied and what to do about it", () => {
+    const now = at("2026-12-29", "12:00");
+    expect(repliedText(at("2026-12-29", "09:42"), now, TZ)).toBe("Replied on WhatsApp, 9:42 AM");
+    expect(repliedText(at("2026-12-28", "09:42"), now, TZ)).toBe("Replied on WhatsApp yesterday, 9:42 AM");
+    expect(repliedText(at("2026-12-26", "21:10"), now, TZ)).toBe("Replied on WhatsApp on 26 Dec, 9:10 PM");
+    expect(repliedHint(true)).toBe("Read it in the gym's WhatsApp, then answer");
+    expect(repliedHint(false)).toBe("Call them back");
+  });
+
+  it("counts today's automatic messages for the dashboard", () => {
+    expect(autoSummaryText(3)).toBe("GymPilot sent 3 WhatsApp messages to enquiries today");
+    expect(autoSummaryText(1)).toBe("GymPilot sent 1 WhatsApp message to enquiries today");
   });
 });

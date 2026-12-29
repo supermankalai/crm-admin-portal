@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, diffDays, fromDateString, localDate, localTime, type DateString } from "./dates";
 import type { LeadStage } from "./marketing";
 import type { GymRole } from "./permissions";
+import { WA_ENQUIRY_KINDS, WA_KIND_LABEL } from "./whatsapp";
 
 /**
  * Lead follow-ups (docs/superpowers/specs/2026-12-27-lead-follow-ups-design.md): what can happen on
@@ -137,11 +138,16 @@ export function whenText(at: Date, now: Date, tz: string): string {
 
 export type LastContact = { kind: "CALL" | "WHATSAPP" | "NOTE"; at: Date; outcome: CallOutcome | null };
 
+/** A past time's day: "today", "yesterday" or "on 28 Dec". */
+function pastDay(at: Date, now: Date, tz: string): string {
+  const date = localDate(at, tz);
+  const diff = diffDays(localDate(now, tz), date);
+  return diff === 0 ? "today" : diff === -1 ? "yesterday" : `on ${dayMonth(date)}`;
+}
+
 export function lastContactText(c: LastContact | null, now: Date, tz: string): string {
   if (!c) return "Not contacted yet";
-  const date = localDate(c.at, tz);
-  const diff = diffDays(localDate(now, tz), date);
-  const day = diff === 0 ? "today" : diff === -1 ? "yesterday" : `on ${dayMonth(date)}`;
+  const day = pastDay(c.at, now, tz);
   const what = c.outcome ? `: ${CALL_OUTCOME_LABELS[c.outcome].toLowerCase()}` : "";
   if (c.kind === "WHATSAPP") return `WhatsApp opened ${day}, ${clock(localTime(c.at, tz))}`;
   return `${c.kind === "CALL" ? "Called" : "Noted"} ${day}${what}`;
@@ -162,4 +168,37 @@ export function savedText(r: { nextFollowUpAt: Date | null; trialStartDate: Date
   if (r.trialStartDate) return `Trial booked for ${dayText(r.trialStartDate)}.`;
   if (r.nextFollowUpAt) return `Saved. Next call with ${firstName}: ${weekday(localDate(r.nextFollowUpAt, tz))}, ${clock(localTime(r.nextFollowUpAt, tz))}.`;
   return "Saved.";
+}
+
+/**
+ * The last automatic WhatsApp to a lead (follow-ups part 2). `kind` is a plain string, as the API
+ * sends it, so a message kind added after this app was built still reads, without its name.
+ */
+export type AutoWhatsApp = { at: Date; kind: string; step: number | null; of: number | null };
+
+/** "WhatsApp sent automatically today, 10:00 AM (2 of 3)" for enquiry reminders; trial messages are named instead. */
+export function autoWhatsAppText(a: AutoWhatsApp, now: Date, tz: string): string {
+  const day = pastDay(a.at, now, tz);
+  const label: string | undefined = (WA_KIND_LABEL as Record<string, string>)[a.kind];
+  if ((WA_ENQUIRY_KINDS as readonly string[]).includes(a.kind)) {
+    const which = a.step !== null && a.of !== null ? `${a.step} of ${a.of}` : label;
+    return `WhatsApp sent automatically ${day}, ${clock(localTime(a.at, tz))} (${which})`;
+  }
+  return label ? `WhatsApp sent automatically ${day} (${label})` : `WhatsApp sent automatically ${day}`;
+}
+
+/** "Replied on WhatsApp, 9:42 AM" today, else "Replied on WhatsApp yesterday, 9:42 AM" or "… on 28 Dec, 9:42 AM". */
+export function repliedText(at: Date, now: Date, tz: string): string {
+  const day = pastDay(at, now, tz);
+  return `Replied on WhatsApp${day === "today" ? "" : ` ${day}`}, ${clock(localTime(at, tz))}`;
+}
+
+/** What to do about a reply: GymPilot never keeps the text, so staff read it in the gym's own WhatsApp if they can. */
+export function repliedHint(canRead: boolean): string {
+  return canRead ? "Read it in the gym's WhatsApp, then answer" : "Call them back";
+}
+
+/** The Dashboard line for today's automatic messages to leads. */
+export function autoSummaryText(sentToday: number): string {
+  return `GymPilot sent ${sentToday} WhatsApp message${sentToday === 1 ? "" : "s"} to enquiries today`;
 }

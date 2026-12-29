@@ -199,6 +199,41 @@ describe("follow-ups screen", () => {
     await show(<FollowUpsScreen />);
     expect(await screen.findByText("Nobody to call")).toBeTruthy();
   });
+
+  it("shows what WhatsApp sent and that they replied", async () => {
+    routes["GET /staff/follow-ups"] = {
+      ...LIST,
+      leads: [
+        { ...LIST.leads[0], autoWhatsApp: { at: "2026-12-27T03:30:00.000Z", kind: "LEAD_FIRST", step: 1, of: 3 }, repliedAt: "2026-12-27T04:12:00.000Z", canReadReplies: true },
+        { ...LIST.leads[1], autoWhatsApp: { at: "2026-12-26T12:30:00.000Z", kind: "TRIAL_TOMORROW", step: null, of: null }, repliedAt: null, canReadReplies: true },
+      ],
+    };
+    await show(<FollowUpsScreen />);
+    expect(await screen.findByText("WhatsApp sent automatically today, 9:00 AM (1 of 3)")).toBeTruthy();
+    expect(screen.getByText("Replied on WhatsApp, 9:42 AM")).toBeTruthy();
+    expect(screen.getByText("Read it in the gym's WhatsApp, then answer")).toBeTruthy();
+    expect(screen.getByText("WhatsApp sent automatically yesterday (Trial is tomorrow)")).toBeTruthy();
+    // Only Arun replied.
+    expect(screen.getAllByText(/Replied on WhatsApp/)).toHaveLength(1);
+  });
+
+  it("a reply the gym can't read in its WhatsApp says to call back", async () => {
+    routes["GET /staff/follow-ups"] = { ...LIST, leads: [{ ...LIST.leads[0], autoWhatsApp: null, repliedAt: "2026-12-26T04:12:00.000Z", canReadReplies: false }] };
+    await show(<FollowUpsScreen />);
+    expect(await screen.findByText("Replied on WhatsApp yesterday, 9:42 AM")).toBeTruthy();
+    expect(screen.getByText("Call them back")).toBeTruthy();
+    expect(screen.queryByText(/WhatsApp sent automatically/)).toBeNull();
+  });
+
+  it("renders an old-shaped response", async () => {
+    // LIST is what a server from before follow-ups part 2 sends: no autoWhatsApp, repliedAt or canReadReplies.
+    await show(<FollowUpsScreen />);
+    expect(await screen.findByText("Arun Kumar")).toBeTruthy();
+    expect(screen.getByText("Called yesterday: no answer")).toBeTruthy();
+    expect(screen.queryByText(/WhatsApp sent automatically/)).toBeNull();
+    expect(screen.queryByText(/Replied on WhatsApp/)).toBeNull();
+    expect(screen.queryByText("Call them back")).toBeNull();
+  });
 });
 
 const DASHBOARD = { today: "2026-12-27", checkInsToday: 12, activeMembers: 140, newThisMonth: 6, currency: "INR", revenue: { todayMinor: 0, monthMinor: 0 }, expiring: [], overdue: { count: 0, totalMinor: 0 }, todaysClasses: [] };
@@ -265,6 +300,29 @@ describe("follow-ups card on the dashboard", () => {
     await show(<DashboardTab />);
     expect(await screen.findByText("Check-ins today")).toBeTruthy();
     expect(screen.queryByText("Follow-ups today")).toBeNull();
+  });
+
+  it("the dashboard card shows today's automatic messages", async () => {
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: { ...SUMMARY, autoWhatsApp: { sentToday: 5, repliedToday: 3 } } };
+    const first = await show(<DashboardTab />);
+    expect(await screen.findByText("GymPilot sent 5 WhatsApp messages to enquiries today")).toBeTruthy();
+    expect(screen.getByText("3 replied")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Follow-ups today: 4 to call, 1 overdue, 2 of 6 done. GymPilot sent 5 WhatsApp messages to enquiries today, 3 replied. Open follow-ups" })).toBeTruthy();
+    await first.unmount();
+
+    // An older server sends no autoWhatsApp: no line.
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: SUMMARY };
+    const second = await show(<DashboardTab />);
+    expect(await screen.findByText("4 to call")).toBeTruthy();
+    expect(screen.queryByText(/GymPilot sent/)).toBeNull();
+    await second.unmount();
+
+    // Nothing sent and nobody replied today: no line either.
+    routes["GET /staff/dashboard"] = { ...DASHBOARD, followUps: { ...SUMMARY, autoWhatsApp: { sentToday: 0, repliedToday: 0 } } };
+    await show(<DashboardTab />);
+    expect(await screen.findByText("4 to call")).toBeTruthy();
+    expect(screen.queryByText(/GymPilot sent/)).toBeNull();
+    expect(screen.queryByText(/replied$/)).toBeNull();
   });
 });
 
