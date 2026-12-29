@@ -290,13 +290,18 @@ describe("webhook", () => {
     const raw = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value }] }] });
     await storeWhatsAppWebhook(raw, sign(raw));
     const stored = JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload);
-    for (const secret of ["919811111111", "See you", "Ravi"]) expect(stored).not.toContain(secret);
+    // The text and the name are never stored; the sender's number waits only until it is handled (lead replies).
+    for (const secret of ["See you", "Ravi"]) expect(stored).not.toContain(secret);
     await processWebhookEvents(db(), graph, T());
     expect((await rows(w.gymA.id))[0].status).toBe("DELIVERED");
     expect((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload).toEqual({});
 
+    await db().whatsAppWebhookEvent.deleteMany({});
     const chat = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value: { metadata: { phone_number_id: PHONE_A }, messages: [{ from: "919811111111", type: "text", text: { body: "Hello" } }] } }] }] });
-    expect(await storeWhatsAppWebhook(chat, sign(chat))).toBe(0);
+    expect(await storeWhatsAppWebhook(chat, sign(chat))).toBe(1);
+    expect(JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload)).not.toContain("Hello");
+    await processWebhookEvents(db(), graph, T());
+    expect(JSON.stringify(await db().whatsAppWebhookEvent.findMany({ select: { payload: true } }))).not.toContain("919811111111");
   });
 
   it("tells owners when Meta pauses wording, and stops using wording Meta no longer has", async () => {

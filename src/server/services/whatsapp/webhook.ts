@@ -1,14 +1,18 @@
 import "server-only";
+import { LEAD_NOTES } from "@/domain/lead-automation";
+import { OPEN_STAGES } from "@/domain/marketing";
 import { classifyWaError, isStopWord } from "@/domain/whatsapp";
 import type { Prisma } from "@/generated/prisma/client";
 import { phoneBlindIndex } from "@/server/crypto";
-import { withAnonymous } from "@/server/db/context";
+import { withAnonymous, type Tx } from "@/server/db/context";
 import type { OwnerClient } from "@/server/db/owner";
 import { AppError, UnauthenticatedError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { whatsappConfig } from "@/server/meta/config";
 import { verifyMetaSignature } from "@/server/meta/signature";
 import type { WhatsAppGraph } from "@/server/whatsapp/graph";
+import { addActivity } from "../marketing/shared";
+import { applyStop, followUpNow } from "./lead-automation";
 import { cancelQueued } from "./queue";
 import { waAlert, whatsappCrypto } from "./shared";
 import { applyTemplateStatus } from "./templates";
@@ -53,12 +57,13 @@ export async function storeWhatsAppWebhook(rawBody: string, signature: string | 
 }
 
 type StatusUpdate = { id?: string; status?: string; timestamp?: string; errors?: { code?: number; title?: string; message?: string }[] };
-type Incoming = { from?: string; type?: string; text?: { body?: string }; button?: { text?: string }; stop?: boolean };
+type Incoming = { from?: string; type?: string; timestamp?: string; text?: { body?: string }; button?: { text?: string }; stop?: boolean; reply?: boolean };
 
 /**
- * What is stored of a "messages" change: delivery statuses without the client's number, and STOP
- * replies with the sender's number only. Chat text, names and other replies are never kept (null:
- * nothing to store). Other fields carry no client data and are kept as sent.
+ * What is stored of a "messages" change: delivery statuses without the client's number; STOP with the
+ * sender's number only; any other reply as its sender's number and time only, so a lead's reply can be
+ * noticed (lead follow-ups part 2). Text, names and media are never kept (null: nothing to store), and
+ * the numbers are cleared once handled. Other fields carry no client data and are kept as sent.
  */
 function keepOnlyNeeded(field: string | null, value: Record<string, unknown>): Record<string, unknown> | null {
   if (field !== "messages") return value;
@@ -68,8 +73,10 @@ function keepOnlyNeeded(field: string | null, value: Record<string, unknown>): R
     timestamp: s.timestamp,
     errors: (s.errors ?? []).map((e) => ({ code: e.code, title: e.title })),
   }));
-  const stops = ((value.messages ?? []) as Incoming[]).filter((m) => m.from && isStopWord(m.text?.body ?? m.button?.text ?? "")).map((m) => ({ from: m.from, stop: true }));
-  return statuses.length || stops.length ? { statuses, messages: stops } : null;
+  const messages = ((value.messages ?? []) as Incoming[])
+    .filter((m) => m.from)
+    .map((m) => (isStopWord(m.text?.body ?? m.button?.text ?? "") ? { from: m.from, stop: true } : { from: m.from, timestamp: m.timestamp, reply: true }));
+  return statuses.length || messages.length ? { statuses, messages } : null;
 }
 
 /** Apply stored webhook changes, oldest first. Returns how many were handled. */
@@ -102,8 +109,13 @@ async function applyEvent(db: OwnerClient, graph: WhatsAppGraph | null, gymId: s
   if (field === "messages") {
     for (const s of (value.statuses ?? []) as StatusUpdate[]) await applyStatus(db, conn, s, now);
     for (const m of (value.messages ?? []) as Incoming[]) {
+      if (!m.from) continue;
       const text = m.text?.body ?? m.button?.text ?? "";
-      if (m.from && (m.stop === true || isStopWord(text))) await optOutByPhone(db, gymId, m.from, now);
+      if (m.stop === true || isStopWord(text)) await optOutByPhone(db, gymId, m.from, now);
+      else if (m.reply === true) {
+        const at = m.timestamp && /^\d+$/.test(m.timestamp) ? new Date(Number(m.timestamp) * 1000) : now;
+        await db.$transaction((tx) => applyReply(tx, gymId, m.from!, at, now));
+      }
     }
     return;
   }
@@ -172,13 +184,51 @@ async function applyStatus(db: OwnerClient, conn: { id: string; gymId: string; s
   });
 }
 
-/** A STOP reply: everyone at the gym with that phone number is switched off. */
+const blindIndexOf = (gymId: string, from: string) => phoneBlindIndex(gymId, `+${from.replace(/\D/g, "")}`);
+const REPLY_WINDOW_MS = 30 * 86_400_000;
+
+/**
+ * A reply (not STOP) from a lead GymPilot messaged in the last 30 days (design: "Replies"): the most
+ * recently messaged open lead with that number is marked replied, its enquiry reminders stop, and it
+ * goes on Follow-ups. Further replies count once until staff save a call outcome. Others are ignored.
+ */
+export async function applyReply(tx: Tx, gymId: string, from: string, at: Date, now: Date): Promise<boolean> {
+  const bi = blindIndexOf(gymId, from);
+  if (!bi) return false;
+  const since = new Date(now.getTime() - REPLY_WINDOW_MS);
+  const leads = await tx.lead.findMany({
+    where: { gymId, phoneBlindIndex: bi, stage: { in: [...OPEN_STAGES] }, waMessages: { some: { sentAt: { gte: since } } } },
+    select: { id: true, waRepliedAt: true, waMessages: { where: { sentAt: { gte: since } }, orderBy: { sentAt: "desc" }, take: 1, select: { sentAt: true } } },
+  });
+  const lead = leads.sort((a, b) => (b.waMessages[0]?.sentAt?.getTime() ?? 0) - (a.waMessages[0]?.sentAt?.getTime() ?? 0))[0];
+  if (!lead) return false;
+  if (lead.waRepliedAt) {
+    // Already on Follow-ups for a reply: only a call outcome saved since then makes a new reply count.
+    const outcomes = await tx.leadActivity.findMany({ where: { gymId, leadId: lead.id, kind: { in: ["CALL", "NOTE"] }, automatic: false, at: { gt: lead.waRepliedAt } }, select: { data: true } });
+    if (!outcomes.some((a) => !!(a.data as { outcome?: string } | null)?.outcome)) return false;
+  }
+  await tx.lead.update({ where: { id: lead.id }, data: { waRepliedAt: at }, select: { id: true } });
+  await addActivity(tx, gymId, lead.id, "WHATSAPP_REPLY", { automatic: true, body: LEAD_NOTES.replied });
+  await applyStop(tx, gymId, lead.id, "REPLIED", now);
+  await followUpNow(tx, gymId, lead.id, LEAD_NOTES.replied, now);
+  return true;
+}
+
+/** A STOP reply: everyone at the gym with that phone number is switched off, members and leads. */
 async function optOutByPhone(db: OwnerClient, gymId: string, from: string, now: Date) {
-  const bi = phoneBlindIndex(gymId, `+${from.replace(/\D/g, "")}`);
+  const bi = blindIndexOf(gymId, from);
   if (!bi) return;
   const members = await db.member.findMany({ where: { gymId, phoneBlindIndex: bi }, select: { id: true } });
   for (const m of members) {
     await db.member.update({ where: { id: m.id }, data: { whatsappOptIn: false, whatsappOptOutAt: now, whatsappOptOutSource: "STOP_REPLY" } });
     await cancelQueued(db, gymId, { memberId: m.id }, "opted_out");
+  }
+  const leads = await db.lead.findMany({ where: { gymId, phoneBlindIndex: bi }, select: { id: true } });
+  for (const l of leads) {
+    await db.$transaction(async (tx) => {
+      await tx.lead.update({ where: { id: l.id }, data: { whatsappUpdates: false, waOptOutAt: now }, select: { id: true } });
+      await applyStop(tx, gymId, l.id, "OPTED_OUT", now);
+      await cancelQueued(tx, gymId, { leadId: l.id }, "opted_out");
+    });
   }
 }

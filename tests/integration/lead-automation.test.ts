@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate, localDateTime, type DateString } from "@/domain/dates";
 import { normalisePhone } from "@/domain/phone";
@@ -10,6 +11,7 @@ import { bookTrial } from "@/server/services/marketing/trial";
 import { runWhatsAppJobs } from "@/server/services/whatsapp/jobs";
 import { runLeadAutomation } from "@/server/services/whatsapp/lead-automation";
 import { whatsappCrypto } from "@/server/services/whatsapp/shared";
+import { processWebhookEvents, storeWhatsAppWebhook } from "@/server/services/whatsapp/webhook";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { FakeWhatsAppGraph } from "../support/fake-whatsapp";
@@ -166,6 +168,92 @@ describe("the sequence", () => {
     const now = at(F(), "09:05");
     await run(now);
     expect(await leadRow(l.id)).toMatchObject({ autoStatus: "STOPPED", autoEndReason: "NO_WHATSAPP", nextFollowUpAt: now, nextFollowUpNote: "WhatsApp didn't reach them — call them" });
+  });
+});
+
+describe("replies", () => {
+  const sign = (raw: string) => `sha256=${createHmac("sha256", "test-meta-app-secret-000000000001").update(raw).digest("hex")}`;
+  const hook = (messages: object[]) => JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field: "messages", value: { metadata: { phone_number_id: "5550002" }, messages } }] }] });
+  const say = async (phone: string, body: string, when = new Date()) => {
+    const raw = hook([{ from: normalisePhone(phone)!.slice(1), type: "text", timestamp: String(Math.floor(when.getTime() / 1000)), text: { body } }]);
+    return storeWhatsAppWebhook(raw, sign(raw));
+  };
+  const process = (now = new Date()) => processWebhookEvents(db(), null, now);
+  const sentFirst = (leadId: string) => message(leadId, "LEAD_FIRST", `lead-first:${leadId}`, new Date(Date.now() - 3_600_000));
+
+  beforeEach(async () => {
+    await db().whatsAppWebhookEvent.deleteMany({});
+  });
+
+  it("a reply is stored without its text, and the number is gone once handled", async () => {
+    expect(await say(nextPhone(), "ok see you")).toBe(1);
+    const stored = JSON.stringify((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload);
+    expect(stored).not.toContain("ok see you");
+    expect(stored).not.toContain('"text"');
+    await process();
+    expect((await db().whatsAppWebhookEvent.findFirstOrThrow()).payload).toEqual({});
+  });
+
+  it("a reply stops the reminders and puts the lead on Follow-ups", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone, autoStatus: "RUNNING", autoStartedAt: new Date(Date.now() - 2 * 3_600_000) });
+    await sentFirst(l.id);
+    const r1 = await message(l.id, "LEAD_REMINDER_1", `lead-r1:${l.id}`, new Date(), "QUEUED");
+    const said = new Date(Date.now() - 60_000);
+    await say(phone, "yes please", said);
+    const now = new Date();
+    await process(now);
+    expect(await leadRow(l.id)).toMatchObject({ autoStatus: "STOPPED", autoEndReason: "REPLIED", nextFollowUpAt: now, nextFollowUpNote: "Replied on WhatsApp", followUpNotifiedAt: null });
+    expect((await leadRow(l.id)).waRepliedAt!.getTime()).toBe(Math.floor(said.getTime() / 1000) * 1000);
+    expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: r1.id } })).status).toBe("CANCELLED");
+    expect(await db().leadActivity.findMany({ where: { leadId: l.id, kind: "WHATSAPP_REPLY" } })).toMatchObject([{ automatic: true, body: "Replied on WhatsApp" }]);
+  });
+
+  it("a second reply changes nothing", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone, autoStatus: "RUNNING", autoStartedAt: new Date(Date.now() - 2 * 3_600_000) });
+    await sentFirst(l.id);
+    await say(phone, "yes", new Date(Date.now() - 120_000));
+    await process();
+    const first = (await leadRow(l.id)).waRepliedAt;
+    await say(phone, "hello?", new Date(Date.now() - 60_000));
+    await process();
+    expect((await leadRow(l.id)).waRepliedAt).toEqual(first);
+    expect(await db().leadActivity.count({ where: { leadId: l.id, kind: "WHATSAPP_REPLY" } })).toBe(1);
+  });
+
+  it("trial messages keep going after a reply", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone, stage: "TRIAL_BOOKED" });
+    await message(l.id, "TRIAL_BOOKED", "trial-booked:m1", new Date(Date.now() - 3_600_000));
+    const tomorrow = await message(l.id, "TRIAL_TOMORROW", "trial-tomorrow:m1:2027-01-01", new Date(), "QUEUED");
+    await say(phone, "ok thanks");
+    await process();
+    expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: tomorrow.id } })).status).toBe("QUEUED");
+    expect((await leadRow(l.id)).nextFollowUpNote).toBe("Replied on WhatsApp");
+  });
+
+  it("a reply from a number we never messaged is ignored", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone });
+    await say(phone, "hi");
+    await process();
+    expect(await leadRow(l.id)).toMatchObject({ waRepliedAt: null, nextFollowUpAt: null });
+    expect(await db().leadActivity.count({ where: { leadId: l.id } })).toBe(0);
+  });
+
+  it("STOP switches off the lead and the member with that phone", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone, autoStatus: "RUNNING", autoStartedAt: new Date() });
+    const r1 = await message(l.id, "LEAD_REMINDER_1", `lead-r1:${l.id}`, new Date(), "QUEUED");
+    const m = await db().member.create({
+      data: { gymId: w.gymA.id, memberNumber: 700 + phoneN, firstName: "Kavya", lastName: "R", checkInCode: `KV${700 + phoneN}`, phoneBlindIndex: phoneBlindIndex(w.gymA.id, normalisePhone(phone))!, whatsappOptIn: true },
+    });
+    await say(phone, "STOP");
+    await process();
+    expect(await leadRow(l.id)).toMatchObject({ whatsappUpdates: false, waOptOutAt: expect.any(Date), autoStatus: "STOPPED", autoEndReason: "OPTED_OUT" });
+    expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: r1.id } })).status).toBe("CANCELLED");
+    expect((await db().member.findUniqueOrThrow({ where: { id: m.id } })).whatsappOptIn).toBe(false);
   });
 });
 
