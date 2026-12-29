@@ -144,6 +144,8 @@ export async function disconnectWhatsApp(ctx: TenantContext, graph: WhatsAppGrap
   if (token) await graph.unsubscribeApp(conn.wabaId, token).catch(() => logger.warn("whatsapp: unsubscribe on disconnect failed"));
   await inTenant(ctx, async (tx) => {
     await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "disconnected" } });
+    // Enquiry sequences end here; reconnecting doesn't restart them (lead follow-ups part 2).
+    await tx.lead.updateMany({ where: { gymId: ctx.gym.id, autoStatus: "RUNNING" }, data: { autoStatus: "STOPPED", autoEndReason: "DISCONNECTED", autoEndedAt: new Date() } });
     await tx.whatsAppConnection.update({
       where: { id: conn.id },
       // The PIN stays (encrypted): the number is still registered with it, and reconnecting needs it.

@@ -1,13 +1,14 @@
 import "server-only";
 import { localDate, localTime } from "@/domain/dates";
 import { isAuthError } from "@/domain/meta";
+import { WA_KINDS } from "@/domain/whatsapp";
 import type { OwnerClient } from "@/server/db/owner";
 import { logger } from "@/server/logger";
 import { WhatsAppApiError, type WhatsAppGraph } from "@/server/whatsapp/graph";
 import { queueDailyReminders } from "./queue";
 import { sendDue } from "./send";
 import { waAlert, whatsappCrypto } from "./shared";
-import { pollPendingTemplates } from "./templates";
+import { pollPendingTemplates, submitMissingKinds } from "./templates";
 import { syncUsage } from "./usage";
 import { processWebhookEvents } from "./webhook";
 
@@ -75,7 +76,7 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
 
   const conns = await db.whatsAppConnection.findMany({
     where: { status: { not: "DISCONNECTED" }, gym: ACTIVE_GYM },
-    select: { id: true, gymId: true, wabaId: true, tokenEnc: true, currency: true, lastUsageSyncAt: true, gym: { select: { timezone: true } } },
+    select: { id: true, gymId: true, status: true, wabaId: true, tokenEnc: true, currency: true, lastUsageSyncAt: true, gym: { select: { timezone: true } } },
   });
   for (const c of conns) {
     await step("reminders", c.gymId, async () => {
@@ -93,6 +94,18 @@ export async function runWhatsAppJobs(db: OwnerClient, graph: WhatsAppGraph, now
   await step("templates", null, async () => {
     r.templates = await pollPendingTemplates(db, graph, now);
   });
+
+  // Messages added after a gym connected (the lead messages) go to Meta once, switched off.
+  const rowCounts = await db.whatsAppTemplate.groupBy({ by: ["gymId"], where: { gymId: { in: conns.map((c) => c.gymId) } }, _count: { _all: true } });
+  const haveRows = new Map(rowCounts.map((x) => [x.gymId, x._count._all]));
+  for (const c of conns) {
+    if (c.status !== "CONNECTED" || (haveRows.get(c.gymId) ?? 0) >= WA_KINDS.length) continue;
+    const token = whatsappCrypto(c.gymId, c.id).decToken(c.tokenEnc);
+    if (!token) continue;
+    await step("new templates", c.gymId, async () => {
+      await submitMissingKinds((fn) => fn(db), graph, { gymId: c.gymId, wabaId: c.wabaId, token });
+    });
+  }
   await step("health", null, async () => {
     await pollHealth(db, graph, now);
   });

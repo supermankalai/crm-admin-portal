@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { WA_KINDS } from "@/domain/whatsapp";
 import { NotFoundError } from "@/server/errors";
 import { memberMessages, whatsappTab } from "@/server/services/whatsapp/history";
 import { messageCrypto, whatsappCrypto } from "@/server/services/whatsapp/shared";
@@ -99,7 +100,7 @@ describe("the WhatsApp tab", () => {
     });
     const tab = await whatsappTab(desk);
     expect(tab.canManage).toBe(false);
-    expect(tab.templates).toHaveLength(4);
+    expect(tab.templates).toHaveLength(WA_KINDS.length);
     expect(tab.status.connection).toMatchObject({ displayPhone: "+91 98765 43210" });
     expect(JSON.stringify(tab)).not.toMatch(/business-token|tokenEnc|pinEnc/);
     expect((await whatsappTab(owner)).canManage).toBe(true);

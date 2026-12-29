@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { WA_DEFAULT_BODY, WA_KINDS } from "@/domain/whatsapp";
+import { templateName, WA_DEFAULT_BODY, WA_KINDS, WA_LEAD_KINDS, type WaLeadKind } from "@/domain/whatsapp";
 import { WhatsAppApiError } from "@/server/whatsapp/graph";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { whatsappCrypto } from "@/server/services/whatsapp/shared";
-import { applyTemplateStatus, pollPendingTemplates, saveTemplate, submitDefaultTemplates, templateList } from "@/server/services/whatsapp/templates";
+import { applyTemplateStatus, pollPendingTemplates, saveTemplate, submitDefaultTemplates, submitMissingKinds, templateList } from "@/server/services/whatsapp/templates";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { FakeWhatsAppGraph } from "../support/fake-whatsapp";
@@ -59,7 +59,7 @@ afterAll(disconnectAll);
 
 describe("default wording", () => {
   it("is sent to Meta for review at connect, all switched off", async () => {
-    expect([...graph.templates.keys()].sort()).toEqual(["gp_expired_1", "gp_expiring_1", "gp_payment_1", "gp_welcome_1"]);
+    expect([...graph.templates.keys()].sort()).toEqual(WA_KINDS.map((k) => templateName(k, 1)).sort());
     expect(graph.templates.get("gp_welcome_1")!.body).toBe(WA_DEFAULT_BODY.WELCOME);
     const w1 = await row("WELCOME");
     expect(w1).toMatchObject({ enabled: false, liveName: null, pendingName: "gp_welcome_1", pendingStatus: "PENDING", pendingBody: WA_DEFAULT_BODY.WELCOME });
@@ -96,7 +96,7 @@ describe("default wording Meta refused", () => {
     graph.failNext = refuse();
     graph.failOn = "createTemplate";
     await submitDefaultTemplates(run, graph, conn());
-    expect([...graph.templates.keys()].sort()).toHaveLength(3);
+    expect([...graph.templates.keys()].sort()).toHaveLength(WA_KINDS.length - 1);
   });
 
   it("the owner can send a never-submitted message to Meta without changing its wording", async () => {
@@ -159,7 +159,7 @@ describe("Meta's review", () => {
   it("polls pending versions at most every 10 minutes", async () => {
     for (const name of [...graph.templates.keys()]) graph.review(name, "APPROVED");
     const now = new Date();
-    expect(await pollPendingTemplates(db(), graph, now)).toBe(4);
+    expect(await pollPendingTemplates(db(), graph, now)).toBe(WA_KINDS.length);
     await saveTemplate(owner, graph, { kind: "EXPIRED", body: "Hi {name}, your {plan} plan at {gym} ended on {end_date}. We hope to see you back soon!", enabled: true });
     graph.review("gp_expired_2", "APPROVED");
     expect(await pollPendingTemplates(db(), graph, new Date(now.getTime() + 5 * 60_000))).toBe(0);
@@ -205,6 +205,37 @@ describe("the owner's settings", () => {
 
   it("is for managers only", async () => {
     await expect(saveTemplate(desk, graph, { kind: "WELCOME", body: WA_DEFAULT_BODY.WELCOME, enabled: true })).rejects.toThrow(ForbiddenError);
-    expect((await templateList(desk)).length).toBe(4);
+    expect((await templateList(desk)).length).toBe(WA_KINDS.length);
+  });
+});
+
+describe("lead messages (follow-ups part 2)", () => {
+  const leadRow = (kind: WaLeadKind) => db().whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: w.gymA.id, kind } } });
+
+  it("new kinds are submitted once, with their category", async () => {
+    // A gym connected before lead messages existed: only the four member rows.
+    for (const k of WA_LEAD_KINDS) graph.templates.delete(templateName(k, 1));
+    await db().whatsAppTemplate.deleteMany({ where: { gymId: w.gymA.id, kind: { in: [...WA_LEAD_KINDS] } } });
+    expect(await submitMissingKinds(run, graph, conn())).toBe(7);
+    expect(graph.templates.get("gp_lead_first_1")!.category).toBe("MARKETING");
+    expect(graph.templates.get("gp_trial_booked_1")!.category).toBe("UTILITY");
+    expect(await submitMissingKinds(run, graph, conn())).toBe(0);
+    expect(await db().whatsAppTemplate.count({ where: { gymId: w.gymA.id } })).toBe(WA_KINDS.length);
+    expect(await leadRow("LEAD_REMINDER_2")).toMatchObject({ enabled: false, pendingName: "gp_lead_reminder_2_1", pendingStatus: "PENDING" });
+  });
+
+  it("Meta's approval of a reminder's wording makes it live", async () => {
+    graph.review("gp_lead_reminder_1_1", "APPROVED", null, "MARKETING");
+    await pollPendingTemplates(db(), graph, new Date(Date.now() + 11 * 60_000));
+    expect(await leadRow("LEAD_REMINDER_1")).toMatchObject({ liveName: "gp_lead_reminder_1_1", liveCategory: "MARKETING", pendingName: null });
+  });
+
+  it("switching on records enabledAt, and saving again while on keeps it", async () => {
+    expect((await leadRow("LEAD_FIRST")).enabledAt).toBeNull();
+    await saveTemplate(owner, graph, { kind: "LEAD_FIRST", body: WA_DEFAULT_BODY.LEAD_FIRST, enabled: true });
+    const first = (await leadRow("LEAD_FIRST")).enabledAt;
+    expect(first).toBeInstanceOf(Date);
+    await saveTemplate(owner, graph, { kind: "LEAD_FIRST", body: WA_DEFAULT_BODY.LEAD_FIRST, enabled: true });
+    expect((await leadRow("LEAD_FIRST")).enabledAt).toEqual(first);
   });
 });

@@ -84,12 +84,13 @@ export class FakeWhatsAppGraph implements WhatsAppGraph {
     if (had && had !== pin) throw FakeWhatsAppGraph.error(133005);
     this.registered.set(phoneNumberId, pin);
   }
-  async createTemplate(wabaId: string, _token: string, t: { name: string; body: string; examples: Record<string, string> }) {
+  async createTemplate(wabaId: string, _token: string, t: { name: string; body: string; examples: Record<string, string>; category?: "UTILITY" | "MARKETING" }) {
     this.check("createTemplate");
     if (this.templates.has(t.name)) throw FakeWhatsAppGraph.error(100);
     const id = `tpl-${++this.seq}`;
-    this.templates.set(t.name, { id, name: t.name, status: "PENDING", category: "UTILITY", rejectedReason: null, body: t.body, wabaId });
-    return { id, status: "PENDING", category: "UTILITY" };
+    const category = t.category ?? "UTILITY";
+    this.templates.set(t.name, { id, name: t.name, status: "PENDING", category, rejectedReason: null, body: t.body, wabaId });
+    return { id, status: "PENDING", category };
   }
   async getTemplates(wabaId: string, _token: string, names: string[]) {
     this.check("getTemplates");

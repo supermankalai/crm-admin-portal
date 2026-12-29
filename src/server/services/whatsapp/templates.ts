@@ -1,5 +1,5 @@
 import "server-only";
-import { WA_DEFAULT_BODY, WA_KINDS, WA_SAMPLE_VALUES, checkBody, templateName, type WaKind } from "@/domain/whatsapp";
+import { WA_CATEGORY, WA_DEFAULT_BODY, WA_KINDS, WA_SAMPLE_VALUES, checkBody, templateName, type WaKind } from "@/domain/whatsapp";
 import type { WaTemplateInput } from "@/lib/validation/whatsapp";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import type { Tx } from "@/server/db/context";
@@ -12,7 +12,7 @@ import type { TenantContext } from "@/server/tenant/types";
 import { assertWhatsApp, requireConnection, waAlert, whatsappCrypto, type WaConn, type WaRunner } from "./shared";
 
 /**
- * The four messages' wording (design: "Messages and wording"). Each change is a NEW Meta template
+ * The messages' wording (design: "Messages and wording"). Each change is a NEW Meta template
  * (gp_<kind>_<n>), so the approved (live) wording keeps sending until Meta approves the new one;
  * then the new one goes live and the old template is deleted. One version waits at a time.
  */
@@ -20,9 +20,10 @@ import { assertWhatsApp, requireConnection, waAlert, whatsappCrypto, type WaConn
 const POLL_EVERY_MS = 10 * 60_000;
 
 const versionOf = (name: string | null | undefined): number => Number(/_(\d+)$/.exec(name ?? "")?.[1] ?? 0);
+/** gp_<kind>_<n>: the kind may hold digits and underscores itself (gp_lead_reminder_1_2). */
 const kindOf = (name: string): WaKind | null => {
-  const m = /^gp_(welcome|expiring|expired|payment)_\d+$/.exec(name);
-  return m ? (m[1].toUpperCase() as WaKind) : null;
+  const k = /^gp_([a-z0-9_]+)_\d+$/.exec(name)?.[1].toUpperCase();
+  return k && (WA_KINDS as readonly string[]).includes(k) ? (k as WaKind) : null;
 };
 
 export async function ensureTemplateRows(tx: Tx, gymId: string): Promise<void> {
@@ -36,7 +37,26 @@ export async function ensureTemplateRows(tx: Tx, gymId: string): Promise<void> {
 export async function submitDefaultTemplates(run: WaRunner, graph: WhatsAppGraph, conn: WaConn): Promise<void> {
   await run((tx) => ensureTemplateRows(tx, conn.gymId));
   const rows = await run((tx) => tx.whatsAppTemplate.findMany({ where: { gymId: conn.gymId } }));
+  await submitRows(run, graph, conn, rows, await graph.getTemplates(conn.wabaId, conn.token, []));
+}
+
+/**
+ * A gym connected before some messages existed (the lead messages): their rows are added and only
+ * those are sent to Meta, switched off. Returns how many rows were added. Meta is asked first, so a
+ * failed call adds nothing and the next run tries again.
+ */
+export async function submitMissingKinds(run: WaRunner, graph: WhatsAppGraph, conn: WaConn): Promise<number> {
+  const have = await run((tx) => tx.whatsAppTemplate.count({ where: { gymId: conn.gymId } }));
+  if (have >= WA_KINDS.length) return 0;
   const existing = await graph.getTemplates(conn.wabaId, conn.token, []);
+  const created = await run((tx) => tx.whatsAppTemplate.createManyAndReturn({ data: WA_KINDS.map((kind) => ({ gymId: conn.gymId, kind })), skipDuplicates: true }));
+  if (created.length) await submitRows(run, graph, conn, created, existing);
+  return created.length;
+}
+
+type TemplateRow = Awaited<ReturnType<Tx["whatsAppTemplate"]["findMany"]>>[number];
+
+async function submitRows(run: WaRunner, graph: WhatsAppGraph, conn: WaConn, rows: TemplateRow[], existing: Awaited<ReturnType<WhatsAppGraph["getTemplates"]>>): Promise<void> {
   for (const row of rows) {
     if (row.liveName || (row.pendingName && row.pendingStatus === "PENDING")) continue;
     const mine = existing.filter((t) => kindOf(t.name) === row.kind).sort((a, b) => versionOf(b.name) - versionOf(a.name));
@@ -70,7 +90,7 @@ async function submitVersion(run: WaRunner, graph: WhatsAppGraph, conn: WaConn, 
   const name = templateName(kind, version);
   let created: { id: string };
   try {
-    created = await graph.createTemplate(conn.wabaId, conn.token, { name, body, examples: WA_SAMPLE_VALUES });
+    created = await graph.createTemplate(conn.wabaId, conn.token, { name, body, examples: WA_SAMPLE_VALUES, category: WA_CATEGORY[kind] });
   } catch (error) {
     if (error instanceof WhatsAppApiError) throw new AppError(`Meta didn't accept the wording: ${error.message}`, "wa_template", 502);
     throw error;
@@ -112,7 +132,12 @@ export async function saveTemplate(ctx: TenantContext, graph: WhatsAppGraph, inp
   await run(async (tx) => {
     await tx.whatsAppTemplate.update({
       where: { gymId_kind: { gymId: ctx.gym.id, kind: input.kind } },
-      data: { enabled: input.enabled, ...(input.kind === "EXPIRING" && input.daysBefore ? { daysBefore: input.daysBefore } : {}) },
+      data: {
+        enabled: input.enabled,
+        // Lead messages go only for agreements and bookings after this (design: "Switching off and on").
+        ...(input.enabled && !row.enabled ? { enabledAt: new Date() } : {}),
+        ...(input.kind === "EXPIRING" && input.daysBefore ? { daysBefore: input.daysBefore } : {}),
+      },
     });
     if (!input.enabled) {
       await tx.whatsAppMessage.updateMany({ where: { gymId: ctx.gym.id, kind: input.kind, status: "QUEUED" }, data: { status: "CANCELLED", statusReason: "switched_off" } });

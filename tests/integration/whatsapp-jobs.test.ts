@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate, localDateTime, type DateString } from "@/domain/dates";
-import type { WaKind } from "@/domain/whatsapp";
+import { WA_KINDS, type WaKind } from "@/domain/whatsapp";
 import { memberSchema } from "@/lib/validation/members";
 import { UnauthenticatedError, ValidationError } from "@/server/errors";
 import { createMember } from "@/server/services/members/commands";
@@ -355,6 +355,15 @@ describe("the jobs worker", () => {
     await db().whatsAppWebhookEvent.create({ data: { gymId: w.gymA.id, field: "messages", payload: {}, status: "DONE", receivedAt: new Date(Date.now() - DAY) } });
     await runWhatsAppJobs(db(), graph, new Date());
     expect(await db().whatsAppWebhookEvent.count()).toBe(1);
+  });
+
+  it("sends a gym's new messages (the lead ones) to Meta once, switched off", async () => {
+    await runWhatsAppJobs(db(), graph, new Date());
+    expect(await db().whatsAppTemplate.count({ where: { gymId: w.gymA.id } })).toBe(WA_KINDS.length);
+    expect(await db().whatsAppTemplate.findUniqueOrThrow({ where: { gymId_kind: { gymId: w.gymA.id, kind: "LEAD_FIRST" } } })).toMatchObject({ enabled: false, pendingName: "gp_lead_first_1" });
+    const created = graph.calls.filter((c) => c === "createTemplate").length;
+    await runWhatsAppJobs(db(), graph, new Date());
+    expect(graph.calls.filter((c) => c === "createTemplate").length).toBe(created);
   });
 
   it("skips a gym whose plan no longer includes marketing", async () => {

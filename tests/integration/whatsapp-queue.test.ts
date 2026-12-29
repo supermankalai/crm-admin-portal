@@ -1,20 +1,26 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addDays, fromDateString, localDate, localDateTime, type DateString } from "@/domain/dates";
+import { addDays, formatDate, fromDateString, localDate, localDateTime, type DateString } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
+import { normalisePhone } from "@/domain/phone";
+import { WA_DEFAULT_BODY, WA_LEAD_KINDS, type WaLeadKind } from "@/domain/whatsapp";
 import { joinFormSchema } from "@/lib/validation/marketing";
 import { memberSchema } from "@/lib/validation/members";
+import { phoneBlindIndex } from "@/server/crypto";
 import { ForbiddenError } from "@/server/errors";
 import { recordPayment, refundPayment, voidInvoice } from "@/server/services/billing/payments";
 import { sellMembership } from "@/server/services/billing/sell";
 import { submitJoinForm } from "@/server/services/marketing/join-form";
+import { leadCrypto } from "@/server/services/marketing/shared";
 import { bookTrial } from "@/server/services/marketing/trial";
 import { createMember } from "@/server/services/members/commands";
 import { importMembers } from "@/server/services/members/import";
 import { bulkConsent, setConsent } from "@/server/services/whatsapp/consent";
-import { queueDailyReminders } from "@/server/services/whatsapp/queue";
-import { messageCrypto } from "@/server/services/whatsapp/shared";
+import { queueDailyReminders, queueLeadMessage } from "@/server/services/whatsapp/queue";
+import { sendDue } from "@/server/services/whatsapp/send";
+import { messageCrypto, whatsappCrypto } from "@/server/services/whatsapp/shared";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
+import { FakeWhatsAppGraph } from "../support/fake-whatsapp";
 import { createTwoGyms, type World } from "../support/fixtures";
 import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
 
@@ -255,5 +261,95 @@ describe("consent", () => {
     expect((await db().member.findUniqueOrThrow({ where: { id: a } })).whatsappOptInSource).toBe("BULK");
     expect((await db().member.findUniqueOrThrow({ where: { id: stop } })).whatsappOptIn).toBe(false);
     expect(await db().auditLog.count({ where: { action: "whatsapp.bulk_consent" } })).toBe(1);
+  });
+});
+
+describe("lead messages (follow-ups part 2)", () => {
+  const T = () => at("12:00", addDays(today(), 1));
+  let leadN = 0;
+
+  beforeEach(async () => {
+    const c = await db().whatsAppConnection.findUniqueOrThrow({ where: { gymId: w.gymA.id } });
+    await db().whatsAppConnection.update({ where: { id: c.id }, data: { tokenEnc: whatsappCrypto(w.gymA.id, c.id).encToken("business-token") } });
+    for (const kind of WA_LEAD_KINDS) {
+      await db().whatsAppTemplate.create({ data: { gymId: w.gymA.id, kind, enabled: true, enabledAt: new Date(Date.now() - 7 * DAY), liveName: `gp_${kind.toLowerCase()}_1`, liveBody: WA_DEFAULT_BODY[kind], liveVersion: 1 } });
+    }
+  });
+
+  /** An agreed lead whose enquiry sequence is running (set directly; the planner step starts it in real use). */
+  async function agreedLead(over: Partial<{ phone: string; whatsappUpdatesAt: Date | null; waOptOutAt: Date | null; stage: "NEW" | "TRIAL_BOOKED" }> = {}) {
+    const phone = over.phone ?? nextPhone();
+    const id = `lead${++leadN}x${Date.now()}`;
+    return db().lead.create({
+      data: {
+        id,
+        gymId: w.gymA.id,
+        firstName: "Kavya",
+        lastName: "R",
+        phoneEnc: leadCrypto(w.gymA.id, id).encPhone(normalisePhone(phone)!),
+        phoneBlindIndex: phoneBlindIndex(w.gymA.id, normalisePhone(phone))!,
+        source: "WALK_IN",
+        stage: over.stage ?? "NEW",
+        whatsappUpdates: over.whatsappUpdatesAt !== null,
+        whatsappUpdatesAt: over.whatsappUpdatesAt === undefined ? new Date(Date.now() - 60_000) : over.whatsappUpdatesAt,
+        whatsappUpdatesSource: over.whatsappUpdatesAt === null ? null : "STAFF",
+        waOptOutAt: over.waOptOutAt ?? null,
+        autoStatus: "RUNNING",
+        autoStartedAt: new Date(),
+      },
+    });
+  }
+  const queueLead = (leadId: string, kind: WaLeadKind, key: string, now = T()) =>
+    db().$transaction((tx) => queueLeadMessage(tx, w.gymA.id, { leadId, kind, dedupeKey: key, notAfter: new Date(now.getTime() + DAY), now }));
+
+  it("a lead message is queued with the lead's name and sent to the lead's phone", async () => {
+    const phone = nextPhone();
+    const lead = await agreedLead({ phone });
+    expect(await queueLead(lead.id, "LEAD_FIRST", `lead-first:${lead.id}`)).toBe("queued");
+    const [m] = await msgs("LEAD_FIRST");
+    expect(m).toMatchObject({ leadId: lead.id, memberId: null, status: "QUEUED" });
+    expect(messageCrypto(w.gymA.id, m.id).decParams(m.paramsEnc)).toEqual({ name: "Kavya", gym: "Iron Temple" });
+
+    const graph = new FakeWhatsAppGraph();
+    await sendDue(db(), graph, T());
+    expect(graph.sent).toHaveLength(1);
+    expect(graph.sent[0]).toMatchObject({ to: normalisePhone(phone)!.slice(1), name: "gp_lead_first_1" });
+    expect((await msgs("LEAD_FIRST"))[0].status).toBe("SENT");
+    expect(await db().leadActivity.findMany({ where: { leadId: lead.id } })).toMatchObject([{ kind: "WHATSAPP_AUTO", automatic: true, body: "WhatsApp sent automatically: First reply" }]);
+  });
+
+  it("a queued reminder is cancelled at send time after the sequence stopped", async () => {
+    const lead = await agreedLead();
+    await queueLead(lead.id, "LEAD_REMINDER_1", `lead-r1:${lead.id}`);
+    await db().lead.update({ where: { id: lead.id }, data: { autoStatus: "STOPPED", autoEndReason: "REPLIED" } });
+    const graph = new FakeWhatsAppGraph();
+    await sendDue(db(), graph, T());
+    expect(graph.sent).toHaveLength(0);
+    expect((await msgs("LEAD_REMINDER_1"))[0]).toMatchObject({ status: "CANCELLED", statusReason: "sequence_over" });
+  });
+
+  it("a lead who never agreed, or replied STOP later, or whose number STOPped as a member, is skipped", async () => {
+    const never = await agreedLead({ whatsappUpdatesAt: null });
+    expect(await queueLead(never.id, "LEAD_FIRST", `lead-first:${never.id}`)).toBe("skipped");
+    const stopped = await agreedLead({ waOptOutAt: new Date() });
+    expect(await queueLead(stopped.id, "LEAD_FIRST", `lead-first:${stopped.id}`)).toBe("skipped");
+    const phone = nextPhone();
+    const asMember = await agreedLead({ phone });
+    await db().member.create({
+      data: { gymId: w.gymA.id, memberNumber: 900 + leadN, firstName: "Kavya", lastName: "R", checkInCode: `KR${900 + leadN}`, phoneBlindIndex: phoneBlindIndex(w.gymA.id, normalisePhone(phone))!, whatsappOptOutAt: new Date() },
+    });
+    expect(await queueLead(asMember.id, "LEAD_FIRST", `lead-first:${asMember.id}`)).toBe("skipped");
+    // A fresh tick after an old STOP counts.
+    const again = await agreedLead({ waOptOutAt: new Date(Date.now() - DAY) });
+    expect(await queueLead(again.id, "LEAD_FIRST", `lead-first:${again.id}`)).toBe("queued");
+  });
+
+  it("Trial booked carries the trial's start date", async () => {
+    const lead = await agreedLead();
+    const start = addDays(today(), 2);
+    const { membershipId } = await bookTrial(desk, { leadId: lead.id, startDate: start, managerOverride: false }, meta);
+    expect(await queueLead(lead.id, "TRIAL_BOOKED", `trial-booked:${membershipId}`, new Date())).toBe("queued");
+    const [m] = await msgs("TRIAL_BOOKED");
+    expect(messageCrypto(w.gymA.id, m.id).decParams(m.paramsEnc)).toEqual({ name: "Kavya", gym: "Iron Temple", date: formatDate(start, TZ) });
   });
 });
