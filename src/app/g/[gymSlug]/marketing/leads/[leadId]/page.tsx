@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { Panel } from "@/components/panel";
@@ -20,7 +20,7 @@ import { marketingAvailable } from "@/server/services/marketing/shared";
 import { getMarketingSettings } from "@/server/services/marketing/trial";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { cn } from "@/lib/utils";
-import { AssignSelect, AutomaticMessagesButton, BookTrialDialog, DeleteLeadDialog, FollowUpDialog, LeadDialog, LinkMemberButtons, LogButtons, MarkLostDialog, ReopenButton, StageMenu, type LeadFormInitial } from "../../lead-forms";
+import { AssignSelect, AutomaticMessagesButton, BookTrialDialog, DeleteLeadDialog, FollowUpDialog, LeadDialog, LinkMemberButtons, LogButtons, MarkLostDialog, RecordAgreementButton, ReopenButton, StageMenu, type LeadFormInitial } from "../../lead-forms";
 import { MetaBannerFor, NotInPlan, StageDot } from "../../marketing-shared";
 
 const META_EVENTS: [MetaEventName, string][] = [
@@ -229,7 +229,7 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
                 </StatusDot>
               )}
               {!auto.agreement && canWrite && open && (
-                <LeadDialog
+                <RecordAgreementButton
                   gymSlug={slug}
                   timezone={tz}
                   staff={options.staff}
@@ -237,13 +237,6 @@ export default async function LeadPage({ params }: { params: Promise<{ gymSlug: 
                   canAssignOthers={canManage}
                   autoFirstReply={options.autoFirstReply}
                   initial={editInitial}
-                  trigger={(openForm) => (
-                    <div>
-                      <Button size="sm" variant="outline" onClick={openForm}>
-                        <Pencil aria-hidden /> Record their WhatsApp agreement
-                      </Button>
-                    </div>
-                  )}
                 />
               )}
               {auto.upcoming.length > 0 ? (
