@@ -101,7 +101,7 @@ date format).
 | --- | --- | --- | --- | --- | --- |
 | LEAD_FIRST | First reply | Right away when the sequence starts | 24 hours after | Hi {name}, thanks for asking about {gym}! Your first workout here is free. Reply to this message and we will help you pick a day. | MARKETING |
 | LEAD_REMINDER_1 | Reminder 1 | Day after First reply was sent, 10:00 | 21:00 that day | Hi {name}, still thinking about joining {gym}? Reply here with a day that suits you for your free trial. | MARKETING |
-| LEAD_REMINDER_2 | Reminder 2 | 3 days after First reply was sent, 10:00 | 21:00 that day | {name}, your free trial at {gym} is still waiting. Reply YES and our team will call you. | MARKETING |
+| LEAD_REMINDER_2 | Reminder 2 | 3 days after First reply was sent, 10:00 | 21:00 that day | Hi {name}, your free trial at {gym} is still waiting. Reply YES and our team will call you. | MARKETING |
 | TRIAL_BOOKED | Trial booked | Right away when a trial is booked | 24 hours after, and never after 21:00 on the trial's first day | Your free trial at {gym} starts on {date}. Bring sports shoes, a towel and water. See you soon, {name}! | UTILITY |
 | TRIAL_TOMORROW | Trial is tomorrow | 18:00 the day before the trial starts | 21:00 that day | Hi {name}, your free trial at {gym} is tomorrow. Just tell the front desk your name when you arrive. | UTILITY |
 | TRIAL_AFTER | After the trial | 2 hours after the first trial check-in | 21:00 that day | Thanks for training with us today, {name}! Want to keep going at {gym}? Reply here and we will share the plans. | MARKETING |

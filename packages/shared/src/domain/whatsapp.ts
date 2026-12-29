@@ -3,17 +3,65 @@ import { isAuthError } from "./meta";
 
 /**
  * WhatsApp automatic messages (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md):
- * the four kinds, their wording rules, timing and how Meta's errors are treated.
+ * the kinds, their wording rules, timing and how Meta's errors are treated. The seven lead kinds are
+ * lead follow-ups part 2 (docs/superpowers/specs/2026-12-29-lead-follow-ups-part-2-design.md).
  */
 
-export const WA_KINDS = ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"] as const;
+export const WA_MEMBER_KINDS = ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"] as const;
+export const WA_ENQUIRY_KINDS = ["LEAD_FIRST", "LEAD_REMINDER_1", "LEAD_REMINDER_2"] as const;
+export const WA_TRIAL_KINDS = ["TRIAL_BOOKED", "TRIAL_TOMORROW", "TRIAL_AFTER", "TRIAL_MISSED"] as const;
+export const WA_LEAD_KINDS = [...WA_ENQUIRY_KINDS, ...WA_TRIAL_KINDS] as const;
+export const WA_KINDS = [...WA_MEMBER_KINDS, ...WA_LEAD_KINDS] as const;
 export type WaKind = (typeof WA_KINDS)[number];
+export type WaLeadKind = (typeof WA_LEAD_KINDS)[number];
+export type WaEnquiryKind = (typeof WA_ENQUIRY_KINDS)[number];
+export type WaTrialKind = (typeof WA_TRIAL_KINDS)[number];
+
+export function isLeadKind(kind: WaKind): kind is WaLeadKind {
+  return (WA_LEAD_KINDS as readonly string[]).includes(kind);
+}
+export function isEnquiryKind(kind: WaKind): kind is WaEnquiryKind {
+  return (WA_ENQUIRY_KINDS as readonly string[]).includes(kind);
+}
 
 export const WA_KIND_LABEL: Record<WaKind, string> = {
   WELCOME: "Welcome",
   EXPIRING: "Membership expiring",
   EXPIRED: "Membership expired",
   PAYMENT: "Payment received",
+  LEAD_FIRST: "First reply",
+  LEAD_REMINDER_1: "Reminder 1",
+  LEAD_REMINDER_2: "Reminder 2",
+  TRIAL_BOOKED: "Trial booked",
+  TRIAL_TOMORROW: "Trial is tomorrow",
+  TRIAL_AFTER: "After the trial",
+  TRIAL_MISSED: "Missed the trial",
+};
+
+/** How each message is submitted to Meta: confirmations as UTILITY, anything that sells as MARKETING. */
+export const WA_CATEGORY: Record<WaKind, "UTILITY" | "MARKETING"> = {
+  WELCOME: "UTILITY",
+  EXPIRING: "UTILITY",
+  EXPIRED: "UTILITY",
+  PAYMENT: "UTILITY",
+  LEAD_FIRST: "MARKETING",
+  LEAD_REMINDER_1: "MARKETING",
+  LEAD_REMINDER_2: "MARKETING",
+  TRIAL_BOOKED: "UTILITY",
+  TRIAL_TOMORROW: "UTILITY",
+  TRIAL_AFTER: "MARKETING",
+  TRIAL_MISSED: "MARKETING",
+};
+
+/** When each lead message goes, as the WhatsApp page says it. */
+export const WA_TIMING: Record<WaLeadKind, string> = {
+  LEAD_FIRST: "Right away when a lead is added. After 9 pm it waits until 8 am.",
+  LEAD_REMINDER_1: "Next day, 10 AM, if nothing has happened.",
+  LEAD_REMINDER_2: "Day 3, 10 AM. The last message before the call task.",
+  TRIAL_BOOKED: "Right away when a trial is booked.",
+  TRIAL_TOMORROW: "The evening before, 6 PM.",
+  TRIAL_AFTER: "2 hours after their first trial check-in.",
+  TRIAL_MISSED: "The day after the trial ends with no visit, 10 AM.",
 };
 
 /** The details each message may use, in the order Meta receives them. */
@@ -22,6 +70,13 @@ export const WA_PLACEHOLDERS: Record<WaKind, readonly string[]> = {
   EXPIRING: ["name", "gym", "plan", "end_date"],
   EXPIRED: ["name", "gym", "plan", "end_date"],
   PAYMENT: ["name", "gym", "amount", "paid_on"],
+  LEAD_FIRST: ["name", "gym"],
+  LEAD_REMINDER_1: ["name", "gym"],
+  LEAD_REMINDER_2: ["name", "gym"],
+  TRIAL_BOOKED: ["name", "gym", "date"],
+  TRIAL_TOMORROW: ["name", "gym"],
+  TRIAL_AFTER: ["name", "gym"],
+  TRIAL_MISSED: ["name", "gym"],
 };
 
 export const WA_DEFAULT_BODY: Record<WaKind, string> = {
@@ -29,6 +84,13 @@ export const WA_DEFAULT_BODY: Record<WaKind, string> = {
   EXPIRING: "Hi {name}, your {plan} membership at {gym} ends on {end_date}. Please renew at the front desk to keep training without a break.",
   EXPIRED: "Hi {name}, your {plan} membership at {gym} ended on {end_date}. We'd love to see you back, renew at the front desk anytime.",
   PAYMENT: "Hi {name}, thank you for your payment. We received {amount} at {gym} on {paid_on}. Please keep this message as your receipt.",
+  LEAD_FIRST: "Hi {name}, thanks for asking about {gym}! Your first workout here is free. Reply to this message and we will help you pick a day.",
+  LEAD_REMINDER_1: "Hi {name}, still thinking about joining {gym}? Reply here with a day that suits you for your free trial.",
+  LEAD_REMINDER_2: "Hi {name}, your free trial at {gym} is still waiting. Reply YES and our team will call you.",
+  TRIAL_BOOKED: "Your free trial at {gym} starts on {date}. Bring sports shoes, a towel and water. See you soon, {name}!",
+  TRIAL_TOMORROW: "Hi {name}, your free trial at {gym} is tomorrow. Just tell the front desk your name when you arrive.",
+  TRIAL_AFTER: "Thanks for training with us today, {name}! Want to keep going at {gym}? Reply here and we will share the plans.",
+  TRIAL_MISSED: "We missed you at {gym}, {name}. No problem! Reply here and we will book a new day for your free trial.",
 };
 
 /** Sample values for previews and for Meta's template review. */
@@ -39,6 +101,7 @@ export const WA_SAMPLE_VALUES: Record<string, string> = {
   end_date: "10 Jan 2027",
   amount: "₹3,000.00",
   paid_on: "5 Jan 2027",
+  date: "Wed 31 Dec",
 };
 
 export const WA_BODY_MIN = 10;
@@ -95,7 +158,7 @@ function clean(value: string | undefined): string {
   return v || "-";
 }
 
-/** Reminders go out 09:00–20:00 gym time; welcome and payment 08:00–21:00. */
+/** Reminders go out 09:00–20:00 gym time; welcome, payment and every lead message 08:00–21:00. */
 export function inQuietHours(kind: WaKind, localHour: number): boolean {
   const [from, to] = kind === "EXPIRING" || kind === "EXPIRED" ? [9, 20] : [8, 21];
   return localHour < from || localHour >= to;

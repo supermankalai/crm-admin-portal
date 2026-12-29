@@ -75,6 +75,9 @@ export const LEAD_ACTIVITY_KINDS = [
   "FORM_RESUBMITTED",
   "META_RECEIVED",
   "META_REPEAT",
+  "WHATSAPP_AUTO",
+  "WHATSAPP_REPLY",
+  "AUTO_STOPPED",
 ] as const;
 export type LeadActivityKind = (typeof LEAD_ACTIVITY_KINDS)[number];
 export const LEAD_ACTIVITY_LABELS: Record<LeadActivityKind, string> = {
@@ -96,6 +99,9 @@ export const LEAD_ACTIVITY_LABELS: Record<LeadActivityKind, string> = {
   FORM_RESUBMITTED: "Filled the form again",
   META_RECEIVED: "Lead ad received",
   META_REPEAT: "Enquired again via Meta ad",
+  WHATSAPP_AUTO: "WhatsApp sent automatically",
+  WHATSAPP_REPLY: "Replied on WhatsApp",
+  AUTO_STOPPED: "Automatic messages stopped",
 };
 
 /** Free trial length a gym can choose, in days. */

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { checkBody, renderBody, WA_DAYS_BEFORE, WA_KIND_LABEL, WA_PLACEHOLDERS, WA_SAMPLE_VALUES, type WaKind } from "@/domain/whatsapp";
+import { checkBody, renderBody, WA_DAYS_BEFORE, WA_KIND_LABEL, WA_PLACEHOLDERS, WA_SAMPLE_VALUES, WA_TIMING, type WaKind } from "@/domain/whatsapp";
 import { bulkWhatsAppConsentAction, disconnectWhatsAppAction, refreshWhatsAppUsageAction, saveWhatsAppTemplateAction } from "./actions";
 
 /** Client pieces of the WhatsApp tab (docs/superpowers/specs/2026-12-20-whatsapp-messages-design.md, "Screens"). */
@@ -20,6 +20,7 @@ const WHEN: Record<WaKind, string> = {
   EXPIRING: "Before a membership ends, if it hasn't been renewed.",
   EXPIRED: "The day after a membership ended, if it wasn't renewed.",
   PAYMENT: "When a payment is recorded.",
+  ...WA_TIMING,
 };
 
 export type MessageCardData = {
