@@ -9,7 +9,7 @@ import { useBrand } from "@/hooks/use-brand";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { date, dayLabel, time } from "@/lib/format";
-import { useHomeSummary, useMembership } from "@/lib/member-queries";
+import { useCancelFreezeRequest, useHomeSummary, useMembership } from "@/lib/member-queries";
 import { useTheme } from "@/lib/theme";
 
 /**
@@ -27,6 +27,7 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
   const well = useWellStyle();
   const tz = gym?.timezone ?? "UTC";
   const summary = useHomeSummary();
+  const cancelFreeze = useCancelFreezeRequest();
   // Name and number from the membership query: cached for offline, no 30-second polling (that's for the live card).
   const membership = useMembership();
   const me = membership.data?.member;
@@ -35,7 +36,9 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
   const days = s?.state === "active" && s.daysLeft !== null ? s.daysLeft : null;
   const total = current ? diffDays(current.startDate, current.endDate) + 1 : null;
   const share = days !== null && total ? Math.max(0, Math.min(1, days / total)) : null;
-  const state = !s ? null : s.state === "active" ? { label: "Active", colour: t.good } : s.state === "frozen" ? { label: "Frozen", colour: t.warn } : { label: "No plan", colour: t.muted };
+  // A freeze waiting for the gym (absent from servers before guest passes and freeze requests).
+  const asked = s?.freezeRequest ?? null;
+  const state = !s ? null : asked ? { label: "Freeze requested", colour: t.warn } : s.state === "active" ? { label: "Active", colour: t.good } : s.state === "frozen" ? { label: "Frozen", colour: t.warn } : { label: "No plan", colour: t.muted };
   const ends = current ? (current.state === "frozen" && current.frozen ? `Frozen until ${date(current.frozen.to)}` : `Ends ${date(current.endDate)}`) : null;
 
   return (
@@ -90,6 +93,22 @@ export function MemberCard({ onRenew }: { onRenew: () => void }) {
             <Text className="text-[13px] font-semibold text-ink">{`${s.visitsThisMonth} ${s.visitsThisMonth === 1 ? "visit" : "visits"} this month`}</Text>
             {s.nextClass ? <Text className="text-[13px] text-muted">{`Next class: ${s.nextClass.name}, ${dayLabel(s.nextClass.startsAt, tz)} at ${time(s.nextClass.startsAt, tz)}`}</Text> : null}
           </View>
+          {asked ? (
+            <View testID="freeze-asked" style={well} className="gap-2 rounded-2xl p-3">
+              <Text className="text-[13px] text-ink">{`You asked to freeze for ${asked.days} ${asked.days === 1 ? "day" : "days"} from ${date(asked.startDate)}. Waiting for the gym; if approved, your plan ends ${date(asked.newEndDate)}.`}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel freeze request"
+                disabled={cancelFreeze.isPending}
+                onPress={() => cancelFreeze.mutate(asked.id)}
+                className="min-h-11 flex-row items-center gap-1.5 self-start"
+              >
+                <Ionicons name="close-circle-outline" size={18} color={t.muted} />
+                <Text className="text-[13px] font-bold text-ink">{cancelFreeze.isPending ? "Cancelling…" : "Cancel request"}</Text>
+              </Pressable>
+              {cancelFreeze.error ? <Text className="text-[13px] text-bad">{errorMessage(cancelFreeze.error)}</Text> : null}
+            </View>
+          ) : null}
         </>
       )}
 

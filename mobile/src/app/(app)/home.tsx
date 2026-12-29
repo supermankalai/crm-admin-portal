@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnnouncementsPreview } from "@/components/home/announcements-preview";
 import { BannerCarousel } from "@/components/home/banner-carousel";
+import { FriendRow } from "@/components/home/friend-row";
 import { MemberCard } from "@/components/home/member-card";
 import { ProgressPreview } from "@/components/home/progress-preview";
 import { RenewSheet } from "@/components/home/renew-sheet";
@@ -84,6 +85,10 @@ export default function HomeScreen() {
           <StudioRow onOpen={() => openInMore(router, "/more/studio")} />
         </Entrance>
       ) : null}
+
+      <Entrance index={4} playKey="home">
+        <FriendRow onOpen={() => openInMore(router, "/more/friends")} />
+      </Entrance>
 
       <Entrance index={4} playKey="home">
         <AnnouncementsPreview />

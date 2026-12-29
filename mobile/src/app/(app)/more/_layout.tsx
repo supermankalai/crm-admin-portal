@@ -29,6 +29,9 @@ export default function MoreLayout() {
       <Stack.Screen name="studio/index" options={{ title: "GymPilot Studio" }} />
       <Stack.Screen name="studio/[group]" options={{ title: "Studio" }} />
       <Stack.Screen name="profile" options={{ title: "My details" }} />
+      <Stack.Screen name="friends" options={{ title: "Bring a friend" }} />
+      <Stack.Screen name="guest-pass" options={{ title: "Send a guest pass" }} />
+      <Stack.Screen name="freeze" options={{ title: "Freeze my plan" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete my account", presentation: "modal" }} />
     </Stack>
   );

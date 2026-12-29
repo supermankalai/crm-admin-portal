@@ -6,13 +6,14 @@ import { diffDays } from "@fitcrm/shared/domain/dates";
 import { IconSquare, InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
+import { FreezeRequestRow } from "@/components/freeze-request-row";
 import { FormError, Skeleton } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { date, dayLabel, endsIn, localDay, money, time } from "@/lib/format";
 import { useStaffAlerts } from "@/lib/staff-queries";
 
-/** What needs attention: memberships about to end, unpaid invoices, and classes that are full. */
+/** What needs attention: freeze requests to answer, memberships about to end, unpaid invoices, and classes that are full. */
 export default function AlertsTab() {
   const router = useRouter();
   const { gym } = useSession();
@@ -38,6 +39,14 @@ export default function AlertsTab() {
             {a.overdue ? <Stat value={String(a.overdue.length)} label="overdue payments" divider /> : null}
             <Stat value={String(a.fullClasses.length)} label="full classes" />
           </StatStrip>
+
+          {a.freezeRequests ? (
+            <Group title="Freeze requests" count={a.freezeRequests.length} empty="No freeze requests waiting.">
+              {a.freezeRequests.map((r, i) => (
+                <FreezeRequestRow key={r.id} r={r} today={today} first={i === 0} />
+              ))}
+            </Group>
+          ) : null}
 
           <Group title="Memberships ending in 7 days" count={a.expiring.length} empty="No memberships ending this week.">
             {a.expiring.map((e) => {

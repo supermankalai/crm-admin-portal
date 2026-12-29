@@ -1,4 +1,4 @@
-import type { ResponseOf } from "@fitcrm/shared/api/contract";
+import type { RequestOf, ResponseOf } from "@fitcrm/shared/api/contract";
 import type { Gender } from "@fitcrm/shared/domain/gender";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/hooks/use-session";
@@ -209,4 +209,47 @@ export function useRefreshAfterPurchase() {
   const slug = useGymSlug();
   const qc = useQueryClient();
   return () => Promise.all(["membership", "card", "home-summary", "online-plans", "studio"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
+}
+
+// ─────────────────────────────── Freeze requests and guest passes ───────────────────────────────
+
+export type FreezeInfo = ResponseOf<"memberFreeze">;
+export type Referrals = ResponseOf<"memberReferrals">;
+
+/** The plan's freeze days and a request waiting for the gym (always fetched fresh: the gym may have answered). */
+export function useFreezeInfo() {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "freeze"), queryFn: () => api.call("memberFreeze"), staleTime: 0 });
+}
+
+/** A request changes the freeze screen, Home's plan card and the membership. */
+function useRefreshFreeze() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return () => Promise.all(["freeze", "home-summary", "membership"].map((k) => qc.invalidateQueries({ queryKey: gymKey(slug, k) })));
+}
+
+export function useRequestFreeze() {
+  const refresh = useRefreshFreeze();
+  return useMutation({ mutationFn: (body: RequestOf<"memberFreezeRequest">["body"]) => api.call("memberFreezeRequest", { body }), onSuccess: refresh });
+}
+
+export function useCancelFreezeRequest() {
+  const refresh = useRefreshFreeze();
+  return useMutation({ mutationFn: (requestId: string) => api.call("memberFreezeCancel", { params: { requestId } }), onSettled: refresh });
+}
+
+/** Guest passes left, the member's code and link, and the friends they invited (names: memory only). */
+export function useReferrals(enabled = true) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "referrals"), queryFn: () => api.call("memberReferrals"), meta: { sensitive: true }, enabled });
+}
+
+export function useSendGuestPass() {
+  const slug = useGymSlug();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RequestOf<"memberGuestPass">["body"]) => api.call("memberGuestPass", { body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: gymKey(slug, "referrals") }),
+  });
 }

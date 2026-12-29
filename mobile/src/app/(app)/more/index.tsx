@@ -66,6 +66,8 @@ export default function MoreScreen() {
         <Card className="p-0">
           <ListRow icon="person-circle-outline" title="My details" subtitle="Contact details and emergency contact" onPress={() => router.push("/more/profile")} />
           <ListRow icon="card-outline" title="My membership" subtitle="Plan, dates, freeze and credits" onPress={() => router.push("/card/membership")} />
+          <ListRow icon="snow-outline" title="Freeze my plan" subtitle="Ask the gym to pause your plan" onPress={() => router.push("/more/freeze")} />
+          <ListRow icon="people-outline" title="Bring a friend" subtitle="Guest passes and your referral link" onPress={() => router.push("/more/friends")} />
           <ListRow icon="footsteps-outline" title="Attendance" subtitle="Your check-in history" onPress={() => router.push("/more/attendance")} />
           {!tabsFor(gym.role, gym).includes("progress") ? (
             <ListRow icon="trending-up-outline" title="Progress" subtitle="Weight, measurements and photos" onPress={() => router.push("/progress")} />

@@ -18,6 +18,7 @@ const STAGE_TONE: Record<LeadStage, "violet" | "zinc" | "sky" | "green" | "red">
 const CONTACT_ICON = { CALL: "call-outline", WHATSAPP: "logo-whatsapp", NOTE: "document-text-outline" } as const;
 
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const guestDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * One lead to call: who, when, what to do, the last automatic WhatsApp, the last contact, a reply
@@ -35,6 +36,10 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
   const auto = lead.autoWhatsApp ? { ...lead.autoWhatsApp, at: new Date(lead.autoWhatsApp.at) } : null;
   const replied = lead.repliedAt ? new Date(lead.repliedAt) : null;
   const green = toneColours("green", t);
+  // A member's guest (absent from servers before guest passes).
+  const guest = lead.guestOf ?? null;
+  const guestToday = guest ? guest.visitDate === localDate(now, tz) : false;
+  const sky = toneColours("sky", t);
 
   const call = () => {
     setOpenError(null);
@@ -66,6 +71,7 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
             <Text className="text-base font-bold text-ink">{lead.name}</Text>
             <StatusChip label={LEAD_STAGE_LABELS[lead.stage]} tone={STAGE_TONE[lead.stage]} />
             {showUnassigned && lead.unassigned ? <StatusChip label="Unassigned" tone="amber" /> : null}
+            {guest ? <StatusChip label={guestToday ? "Guest today" : "Guest"} tone="sky" /> : null}
           </View>
           <Text className="text-[13px] text-muted">
             {lead.phone} · {lead.source}
@@ -76,6 +82,17 @@ export function LeadCard({ lead, now, tz, showUnassigned, onDone }: { lead: Foll
           <Text className={`text-[13px] font-bold ${chip === "Overdue" ? "text-bad" : "text-muted"}`}>{when}</Text>
         </View>
       </View>
+      {guest ? (
+        <View testID="guest-of" className="flex-row items-start gap-2.5 rounded-2xl p-3" style={{ backgroundColor: sky.bg }}>
+          <Ionicons name="ticket-outline" size={18} color={sky.fg} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-sm font-bold" style={{ color: sky.fg }}>
+              {`Guest of ${guest.memberName} · ${guest.memberNumber}`}
+            </Text>
+            <Text className="text-[13px] text-ink">{guestToday ? "Free visit today. Welcome them at the desk." : `Free visit on ${guestDay(guest.visitDate)}.`}</Text>
+          </View>
+        </View>
+      ) : null}
       {lead.note ? <Text className="text-sm text-muted">{lead.note}</Text> : null}
       {auto ? (
         <View className="flex-row items-center gap-1.5">

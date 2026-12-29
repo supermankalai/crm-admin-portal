@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";
+import { useRouter } from "expo-router";
+import { openInMore } from "@/nav/more-links";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { IconSquare, SectionHeading } from "@/components/blocks";
 import { RenewSheet } from "@/components/home/renew-sheet";
@@ -60,6 +62,7 @@ function MembershipCard({ m, emphasise }: { m: MembershipView; emphasise?: boole
 
 /** Plan, status, dates, freeze, class credits and renewal reminder. */
 export default function MembershipScreen() {
+  const router = useRouter();
   const q = useMembership();
   const d = q.data;
   const [renewing, setRenewing] = useState(false);
@@ -89,6 +92,7 @@ export default function MembershipScreen() {
                 <EmptyState icon="card-outline" title="No active membership" description="Join a plan in the app or at the front desk." />
               )}
               <Button label={d.current ? "Renew plan" : "Join a plan"} variant={d.renewal || !d.current ? "primary" : "secondary"} icon="refresh-outline" onPress={() => setRenewing(true)} />
+              {d.current ? <Button label="Freeze my plan" variant="secondary" icon="snow-outline" onPress={() => openInMore(router, "/more/freeze")} /> : null}
               {d.upcoming.length ? <SectionHeading title="Coming up" /> : null}
               {d.upcoming.map((m) => (
                 <MembershipCard key={m.id} m={m} />
