@@ -19,6 +19,8 @@ import { addMemberNote, createMember, setMemberPhoto, softDeleteMember, updateMe
 import { browserList } from "@/server/services/members/browser";
 import { importMembers, previewMemberImport } from "@/server/services/members/import";
 import { cancelMembership, freezeMembership, unfreezeMembership } from "@/server/services/members/memberships";
+import { approveFreezeRequest, declineFreezeRequest } from "@/server/services/members/freeze-requests";
+import { declineFreezeSchema } from "@/lib/validation/guest-freeze";
 import { createMemberAppInvite, setMemberAppAccess } from "@/server/services/member-app-invites";
 
 const refresh = (slug: string, memberId?: string) => {
@@ -81,6 +83,22 @@ export const unfreezeMembershipAction = gymAction({ permission: "members.edit", 
   const result = await unfreezeMembership(ctx, input.membershipId, await getRequestMeta());
   refresh(ctx.gym.slug, input.memberId);
   return { newEndDate: result.newEndDate };
+});
+
+const freezeRequestRef = z.object({ requestId: z.string().min(1).max(64), memberId: z.string().min(1).max(64) });
+
+/** Approve a member's freeze request: the same freeze staff make by hand, from the day they asked. */
+export const approveFreezeRequestAction = gymAction({ permission: "members.edit", schema: freezeRequestRef, write: true }, async (ctx, input) => {
+  const result = await approveFreezeRequest(ctx, input.requestId, await getRequestMeta());
+  refresh(ctx.gym.slug, input.memberId);
+  return result;
+});
+
+/** Decline a member's freeze request; the member sees the reason. */
+export const declineFreezeRequestAction = gymAction({ permission: "members.edit", schema: freezeRequestRef.extend(declineFreezeSchema.shape), write: true }, async (ctx, input) => {
+  await declineFreezeRequest(ctx, input.requestId, input.note, await getRequestMeta());
+  refresh(ctx.gym.slug, input.memberId);
+  return { declined: true };
 });
 
 export const cancelMembershipAction = gymAction({ permission: "members.edit", schema: cancelMembershipSchema.extend({ memberId: z.string().min(1).max(64) }), write: true }, async (ctx, input) => {

@@ -18,6 +18,8 @@ export type LeadAutomationView = {
   oldTickOnly: boolean;
   blocked: string | null;
   stopped: { at: Date; by: string | null } | null;
+  /** A member's guest: the enquiry messages never start (the member sent the invite). */
+  guest: boolean;
   upcoming: { at: Date; label: string }[];
   canStop: boolean;
   canResume: boolean;
@@ -26,7 +28,7 @@ export type LeadAutomationView = {
 export async function leadAutomationView(tx: Tx, ctx: TenantContext, leadId: string): Promise<LeadAutomationView> {
   const lead = await tx.lead.findFirstOrThrow({
     where: { id: leadId, gymId: ctx.gym.id },
-    select: { stage: true, whatsappUpdates: true, whatsappUpdatesAt: true, whatsappUpdatesSource: true, whatsappUpdatesById: true, autoOffAt: true, autoOffById: true },
+    select: { stage: true, whatsappUpdates: true, whatsappUpdatesAt: true, whatsappUpdatesSource: true, whatsappUpdatesById: true, autoOffAt: true, autoOffById: true, autoEndReason: true },
   });
   const now = new Date();
   const facts = (await leadAutomationFacts(tx, ctx.gym.id, [leadId], now)).get(leadId)!;
@@ -41,6 +43,7 @@ export async function leadAutomationView(tx: Tx, ctx: TenantContext, leadId: str
     oldTickOnly: lead.whatsappUpdates && !lead.whatsappUpdatesAt,
     blocked: plan.blocked,
     stopped: lead.autoOffAt ? { at: lead.autoOffAt, by: name(lead.autoOffById) } : null,
+    guest: lead.autoEndReason === "GUEST_PASS",
     upcoming: plan.upcoming,
     canStop: manage && !lead.autoOffAt && isOpenStage(lead.stage as LeadStage),
     canResume: manage && !!lead.autoOffAt,

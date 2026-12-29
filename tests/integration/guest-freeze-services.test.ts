@@ -7,6 +7,7 @@ import { generateGymNotifications } from "@/server/notifications";
 import { listInbox } from "@/server/services/app-inbox";
 import { sellMembership } from "@/server/services/billing/sell";
 import { guestPassSettings, memberReferrals, sendGuestPass, updateGuestPassSettings } from "@/server/services/marketing/guest-pass";
+import { getLead } from "@/server/services/marketing/queries";
 import { createMember } from "@/server/services/members/commands";
 import { approveFreezeRequest, cancelFreezeRequest, declineFreezeRequest, memberFreezeInfo, pendingFreezeRequests, requestFreeze } from "@/server/services/members/freeze-requests";
 import { resolveMemberContext, type MemberContext } from "@/server/tenant/member";
@@ -172,6 +173,13 @@ describe("guest passes", () => {
     const r = await memberReferrals(alice);
     expect(r).toMatchObject({ passesLeft: 0, blocked: expect.stringMatching(/used this month/), invites: [{ name: "Rahul K", status: "visiting", visitDate: addDays(today(), 2) }] });
     await expect(sendGuestPass(alice, pass({ phone: "98765 43299" }), meta)).rejects.toThrow("You've used this month's guest pass.");
+  });
+
+  it("the lead page says the friend agreed through the guest pass, and why nothing goes by itself", async () => {
+    await sendGuestPass(alice, pass(), meta);
+    const lead = await db().lead.findFirstOrThrow({ where: { gymId: w.gymA.id } });
+    const view = (await getLead(owner, lead.id)).automation;
+    expect(view).toMatchObject({ agreement: { source: "GUEST_PASS" }, guest: true, upcoming: [], stopped: null });
   });
 
   it("gives one neutral answer for a number it can't take, and checks the day and the plan", async () => {

@@ -21,7 +21,9 @@ export type LeadAutoEndReason =
   | "NO_WHATSAPP"
   | "DISCONNECTED"
   | "FIRST_NOT_SENT"
-  | "CALL_TASK";
+  | "CALL_TASK"
+  /** A member's guest: the member sent the invite, so First reply and its reminders don't go. */
+  | "GUEST_PASS";
 
 export type OutboxFact = { status: string; createdAt: Date; sentAt: Date | null; errorCode: number | null };
 
