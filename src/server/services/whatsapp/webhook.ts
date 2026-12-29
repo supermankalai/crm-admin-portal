@@ -63,10 +63,13 @@ type Incoming = { from?: string; type?: string; timestamp?: string; text?: { bod
  * What is stored of a "messages" change: delivery statuses without the client's number; STOP with the
  * sender's number only; any other reply as its sender's number and time only, so a lead's reply can be
  * noticed (lead follow-ups part 2). Text, names and media are never kept (null: nothing to store), and
- * the numbers are cleared once handled. Other fields carry no client data and are kept as sent.
+ * the numbers are cleared once handled, or when the event gives up. Only the fields GymPilot acts on are
+ * kept; anything else (echoes of the gym's own chats, history, contacts under coexistence) isn't stored.
  */
+const ACCOUNT_FIELDS = new Set(["message_template_status_update", "template_category_update", "phone_number_quality_update", "phone_number_name_update", "account_update"]);
+
 function keepOnlyNeeded(field: string | null, value: Record<string, unknown>): Record<string, unknown> | null {
-  if (field !== "messages") return value;
+  if (field !== "messages") return field && ACCOUNT_FIELDS.has(field) ? value : null;
   const statuses = ((value.statuses ?? []) as StatusUpdate[]).map((s) => ({
     id: s.id,
     status: s.status,
@@ -91,9 +94,12 @@ export async function processWebhookEvents(db: OwnerClient, graph: WhatsAppGraph
       done++;
     } catch (error) {
       const attempts = e.attempts + 1;
+      const failed = attempts >= MAX_ATTEMPTS;
+      // Giving up: senders' numbers aren't kept, only the delivery statuses.
+      const scrubbed = failed && e.field === "messages" ? { payload: { statuses: ((e.payload ?? {}) as { statuses?: Prisma.JsonArray }).statuses ?? [], messages: [] } } : {};
       await db.whatsAppWebhookEvent.update({
         where: { id: e.id },
-        data: { attempts, status: attempts >= MAX_ATTEMPTS ? "FAILED" : "PENDING", lastError: error instanceof Error ? error.message.slice(0, 300) : "unknown" },
+        data: { attempts, status: failed ? "FAILED" : "PENDING", lastError: error instanceof Error ? error.message.slice(0, 300) : "unknown", ...scrubbed },
       });
       logger.warn("whatsapp webhook event failed", { gymId: e.gymId, field: e.field, attempts });
     }

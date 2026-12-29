@@ -22,7 +22,11 @@ const TALKED_OUTCOMES = new Set(["TALKED", "BUSY"]);
 
 export type LeadAutoRun = { started: number; queued: number; finished: number; stopped: number };
 
-/** The gym's connection and its seven lead messages, as the planner sees them. */
+/**
+ * The gym's connection and its seven lead messages, as the planner sees them. Connected means the
+ * sender will use it: CONNECTED, or PAYMENT_NEEDED (paused for a while, then retried). A connection
+ * that needs reconnecting starts nothing, and running sequences stop, so leads go back to Follow-ups.
+ */
 export async function leadAutomationSettings(tx: Tx, gymId: string): Promise<LeadAutoSettings> {
   const [conn, rows] = await Promise.all([
     tx.whatsAppConnection.findUnique({ where: { gymId }, select: { status: true } }),
@@ -35,7 +39,7 @@ export async function leadAutomationSettings(tx: Tx, gymId: string): Promise<Lea
       return [k, { on: !!r?.enabled, live: !!r?.liveName && !r.liveBlocked, enabledAt: r?.enabledAt ?? null }];
     })
   ) as LeadAutoSettings["kinds"];
-  return { connected: !!conn && conn.status !== "DISCONNECTED", kinds };
+  return { connected: conn?.status === "CONNECTED" || conn?.status === "PAYMENT_NEEDED", kinds };
 }
 
 /** The dedupe key each lead kind's row has for this lead and its current trial. */
@@ -118,8 +122,10 @@ export async function leadAutomationFacts(tx: Tx, gymId: string, leadIds: string
         bookedAt = latest(bookedAt, a.at);
         continue;
       }
+      const data = a.data as { outcome?: string; enquiredAgain?: boolean } | null;
+      if (data?.enquiredAgain) continue; // logged by Add enquiry, not staff talking to them
       staffContactAt = latest(staffContactAt, a.at);
-      const outcome = (a.data as { outcome?: string } | null)?.outcome;
+      const outcome = data?.outcome;
       if ((a.kind === "CALL" || a.kind === "NOTE") && outcome && TALKED_OUTCOMES.has(outcome)) talkedAt = latest(talkedAt, a.at);
     }
     const ms = l.trialMembershipId ? trialById.get(l.trialMembershipId) : undefined;

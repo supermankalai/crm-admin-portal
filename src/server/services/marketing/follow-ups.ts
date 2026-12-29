@@ -104,7 +104,7 @@ export type FollowUpLead = {
   /** The latest call, WhatsApp chat or outcome by staff (automatic messages aren't contact). */
   lastContact: { kind: "CALL" | "WHATSAPP" | "NOTE"; at: string; outcome: CallOutcome | null } | null;
   /** The latest automatic WhatsApp sent to the lead; step and of for enquiry messages ("2 of 3"). */
-  autoWhatsApp: { at: string; kind: WaLeadKind; step: 1 | 2 | 3 | null; of: number | null } | null;
+  autoWhatsApp: { at: string; kind: WaLeadKind; step: number | null; of: number | null } | null;
   /** They replied on WhatsApp since the last outcome staff saved. */
   repliedAt: string | null;
   /** The gym uses its WhatsApp number in the WhatsApp Business app too (coexistence), so staff can read replies there. */
@@ -200,9 +200,10 @@ const LEAD_SELECT = {
   waRepliedAt: true,
 } satisfies Prisma.LeadSelect;
 
-const ENQUIRY_STEP = { LEAD_FIRST: 1, LEAD_REMINDER_1: 2, LEAD_REMINDER_2: 3 } as const;
-
-/** Per lead: the latest automatic WhatsApp sent, with its place in the enquiry sequence. */
+/**
+ * Per lead: the latest automatic WhatsApp sent, with its place in the enquiry sequence: the number
+ * of enquiry messages sent so far, so a skipped reminder never reads "3 of 2".
+ */
 async function autoWhatsAppFor(tx: Tx, ctx: TenantContext, leadIds: string[]): Promise<Map<string, NonNullable<FollowUpLead["autoWhatsApp"]>>> {
   const out = new Map<string, NonNullable<FollowUpLead["autoWhatsApp"]>>();
   if (!leadIds.length) return out;
@@ -212,15 +213,20 @@ async function autoWhatsAppFor(tx: Tx, ctx: TenantContext, leadIds: string[]): P
     orderBy: { sentAt: "desc" },
   });
   const latest = new Map<string, { kind: WaLeadKind; sentAt: Date }>();
-  for (const r of rows) if (r.leadId && !latest.has(r.leadId) && isLeadKind(r.kind)) latest.set(r.leadId, { kind: r.kind, sentAt: r.sentAt! });
+  const enquiriesSent = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.leadId || !isLeadKind(r.kind)) continue;
+    if (!latest.has(r.leadId)) latest.set(r.leadId, { kind: r.kind, sentAt: r.sentAt! });
+    if (isEnquiryKind(r.kind)) enquiriesSent.set(r.leadId, (enquiriesSent.get(r.leadId) ?? 0) + 1);
+  }
   const enquiries = [...latest].filter(([, m]) => isEnquiryKind(m.kind)).map(([id]) => id);
   // One query at a time on the transaction.
   const facts = enquiries.length ? await leadAutomationFacts(tx, ctx.gym.id, enquiries, new Date()) : new Map();
   const settings = enquiries.length ? await leadAutomationSettings(tx, ctx.gym.id) : null;
   for (const [id, m] of latest) {
     const f = facts.get(id);
-    const step = isEnquiryKind(m.kind) ? ENQUIRY_STEP[m.kind] : null;
-    out.set(id, { at: m.sentAt.toISOString(), kind: m.kind, step, of: step && f && settings ? enquiryOf(f, settings) : null });
+    const step = isEnquiryKind(m.kind) ? (enquiriesSent.get(id) ?? 1) : null;
+    out.set(id, { at: m.sentAt.toISOString(), kind: m.kind, step, of: step && f && settings ? Math.max(step, enquiryOf(f, settings)) : null });
   }
   return out;
 }

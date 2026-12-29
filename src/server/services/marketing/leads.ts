@@ -74,7 +74,8 @@ export async function createLead(ctx: TenantContext, input: LeadInput, meta: Req
       select: { id: true },
     });
     if (open) {
-      await addActivity(tx, ctx.gym.id, open.id, "NOTE", { staffId: ctx.staffId, body: "Enquired again" });
+      // Tagged so it doesn't count as staff contacting them (lead follow-ups part 2: the sequence may still start).
+      await addActivity(tx, ctx.gym.id, open.id, "NOTE", { staffId: ctx.staffId, body: "Enquired again", data: { enquiredAgain: true } });
       // Their agreement goes on the open lead only if it has none (an earlier agreement keeps its time).
       if (input.whatsappAgreed) {
         const r = await tx.lead.updateMany({ where: { id: open.id, whatsappUpdatesAt: null }, data: staffAgreement(ctx, new Date()) });

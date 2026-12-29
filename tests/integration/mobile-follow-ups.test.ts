@@ -188,6 +188,14 @@ describe("automatic WhatsApp on the follow-ups list (follow-ups part 2)", () => 
     expect((await list("tomorrow")).find((l) => l.id === id)?.repliedAt).toBeNull();
   });
 
+  it("a skipped reminder doesn't make it 3 of 2", async () => {
+    // Reminder 1 is off in this gym: First reply then Reminder 2 is the 2nd of 2.
+    const id = await dueLead("Skip");
+    await sent(id, "LEAD_FIRST", "lead-first", new Date(Date.now() - 3 * 24 * HOUR));
+    await sent(id, "LEAD_REMINDER_2", "lead-r2", new Date(Date.now() - HOUR));
+    expect((await list()).find((l) => l.id === id)?.autoWhatsApp).toMatchObject({ kind: "LEAD_REMINDER_2", step: 2, of: 2 });
+  });
+
   it("a trial message has no step", async () => {
     const id = await dueLead("Trial");
     await sent(id, "TRIAL_AFTER", "trial-after", new Date(Date.now() - HOUR));

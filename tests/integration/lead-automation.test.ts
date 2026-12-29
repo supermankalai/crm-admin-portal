@@ -3,9 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate, localDateTime, type DateString } from "@/domain/dates";
 import { normalisePhone } from "@/domain/phone";
 import { WA_LEAD_KINDS, WA_MEMBER_KINDS, type WaLeadKind } from "@/domain/whatsapp";
-import { joinFormSchema } from "@/lib/validation/marketing";
+import { joinFormSchema, leadInputSchema } from "@/lib/validation/marketing";
 import { phoneBlindIndex } from "@/server/crypto";
 import { submitJoinForm } from "@/server/services/marketing/join-form";
+import { createLead } from "@/server/services/marketing/leads";
 import { getLead, leadFormOptions } from "@/server/services/marketing/queries";
 import { leadCrypto } from "@/server/services/marketing/shared";
 import { bookTrial } from "@/server/services/marketing/trial";
@@ -116,6 +117,27 @@ describe("starting", () => {
     await run(new Date());
     expect((await leadRow(l.id)).autoStatus).toBeNull();
     expect(await rows(l.id)).toHaveLength(0);
+  });
+
+  it("enquiring again with the tick on an untouched lead starts it", async () => {
+    const phone = nextPhone();
+    const l = await lead({ phone, whatsappUpdates: false, whatsappUpdatesAt: null, whatsappUpdatesSource: null });
+    const r = await createLead(desk, leadInputSchema.parse({ firstName: "Kavya", lastName: "R", phone, source: "WALK_IN", whatsappAgreed: true }), meta);
+    expect(r).toEqual({ leadId: l.id, existing: true });
+    await run(new Date());
+    expect((await leadRow(l.id)).autoStatus).toBe("RUNNING");
+    expect(await rows(l.id)).toHaveLength(1);
+  });
+
+  it("a connection that needs reconnecting starts nothing and ends what is running", async () => {
+    await db().whatsAppConnection.update({ where: { gymId: w.gymA.id }, data: { status: "NEEDS_RECONNECT" } });
+    const fresh = await lead();
+    const going = await lead({ autoStatus: "RUNNING", autoStartedAt: new Date(Date.now() - 3_600_000) });
+    const first = await message(going.id, "LEAD_FIRST", `lead-first:${going.id}`, new Date(Date.now() - 3_600_000), "QUEUED");
+    await run(new Date());
+    expect((await leadRow(fresh.id)).autoStatus).toBeNull();
+    expect(await leadRow(going.id)).toMatchObject({ autoStatus: "STOPPED", autoEndReason: "DISCONNECTED" });
+    expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("CANCELLED");
   });
 
   it("a number that had a First reply in the last 30 days doesn't start again", async () => {
@@ -232,6 +254,28 @@ describe("replies", () => {
     await process();
     expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: tomorrow.id } })).status).toBe("QUEUED");
     expect((await leadRow(l.id)).nextFollowUpNote).toBe("Replied on WhatsApp");
+  });
+
+  it("a reply that keeps failing doesn't keep the number", async () => {
+    const phone = nextPhone();
+    await say(phone, "hello");
+    await db().whatsAppWebhookEvent.updateMany({ data: { attempts: 4 } });
+    // The database read fails every time, so the event ends FAILED.
+    const broken = new Proxy(db(), {
+      get: (t, p) => (p === "whatsAppConnection" ? { findUnique: async () => Promise.reject(new Error("db down")) } : Reflect.get(t, p)),
+    });
+    await processWebhookEvents(broken as never, null, new Date());
+    const e = await db().whatsAppWebhookEvent.findFirstOrThrow();
+    expect(e.status).toBe("FAILED");
+    expect(JSON.stringify(e.payload)).not.toContain(normalisePhone(phone)!.slice(1));
+  });
+
+  it("webhook fields GymPilot doesn't use are not stored", async () => {
+    for (const field of ["smb_message_echoes", "history", "smb_app_state_sync"]) {
+      const raw = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "5550001", changes: [{ field, value: { metadata: { phone_number_id: "5550002" }, message_echoes: [{ from: "15550002", to: "919830012345", text: { body: "see you at 6" } }] } }] }] });
+      expect(await storeWhatsAppWebhook(raw, sign(raw))).toBe(0);
+    }
+    expect(await db().whatsAppWebhookEvent.count()).toBe(0);
   });
 
   it("a reply from a number we never messaged is ignored", async () => {
