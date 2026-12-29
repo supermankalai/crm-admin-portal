@@ -131,22 +131,44 @@ date format).
 - automatic messages aren't stopped for it;
 - no staff CALL, WHATSAPP or NOTE has been logged on it;
 - its consent time is within the last 24 hours and after First reply's `enabledAt`;
-- the gym is connected and First reply is on with live wording;
+- the gym is connected and First reply is on with **approved live wording** (a version still waiting
+  for Meta doesn't count; the sender always uses the live wording at send time, as today);
 - no other lead in the gym with the same phone number has a running sequence, or had a First reply
   in the last 30 days.
 
 Starting queues First reply and records the start on the lead. A lead that was ticked later (Edit
 lead) starts then, if it is still NEW and untouched.
 
+- **One sequence per phone.** The planner takes candidates oldest first and starts at most one per
+  phone. A lead that loses never starts: it's a duplicate of one already being messaged. It follows
+  Part 1's normal list rules, so it shows as "New enquiry". *(My call. Duplicates are rare: Add
+  enquiry, the join page and Meta repeats already fold into the open lead.)*
+- **Switching off and on.** Switching First reply off and on again moves `enabledAt`. Leads who
+  agreed before that moment don't start. This is deliberate, from "no catching up".
+
 **Steps.** Reminder 1 and Reminder 2 are scheduled from the **date First reply was actually sent**,
 not from when the lead came in, so a late-night enquiry answered at 08:00 doesn't get Reminder 1 two
 hours later. A reminder that is switched off is skipped. A reminder that expires counts as not sent,
 and the next step keeps its own date.
 
-**The call task.** At 10:00 on the day after the last step that was scheduled (Reminder 2's day + 1
-when both reminders are on, so day 4), the sequence finishes. If the lead has no follow-up date, it
-is set to now with the note "No reply to N WhatsApp messages", where N is the number actually sent.
-A follow-up staff already set is never replaced.
+**The call task.** Day F is the gym date First reply was sent. The call task's date depends on
+which reminders are on when the plan is computed:
+
+| Reminders on | Reminder 1 | Reminder 2 | Call task, 10:00 |
+| --- | --- | --- | --- |
+| Both | F+1 | F+3 | F+4 |
+| Reminder 1 only | F+1 | | F+2 |
+| Reminder 2 only | | F+3 | F+4 |
+| Neither | | | F+1 |
+
+An expired reminder keeps its date. At the call task the sequence finishes. If the lead has no
+follow-up date, it is set to now with the note "No reply to N WhatsApp messages", where N is the
+number actually sent (at least 1, because First reply was sent). A follow-up staff already set is
+never replaced.
+
+**First reply never sent.** If First reply expires, is cancelled at send time, or is switched off
+before it goes, the sequence stops (reason FIRST_NOT_SENT) and no follow-up is set. The lead falls
+back to Part 1's rules and shows on Follow-ups as "New enquiry", due from when it came in.
 
 **Stops** at once, and nothing more is queued or sent for the enquiry, when:
 
@@ -200,13 +222,17 @@ stopped, and stage TRIAL_BOOKED (Trial booked, Trial is tomorrow, Missed the tri
 - `keepOnlyNeeded` also keeps, for each incoming message that isn't STOP, only `{ from, timestamp,
   reply: true }`. No text, name or media. The payload is cleared after processing, as today.
 - Processing matches `from` by phone blind index to the gym's **open** leads that had an automatic
-  message sent in the last 30 days. For each one:
+  message sent in the last 30 days. If several match, only the one messaged most recently counts
+  *(my call: the reply answers the last message they got)*. For that lead:
   - set `waRepliedAt`;
-  - stop the enquiry sequence (reason REPLIED) and cancel queued lead messages for it, enquiry and
-    trial alike;
+  - stop the enquiry sequence (reason REPLIED) and cancel its queued **enquiry** messages;
   - log WHATSAPP_REPLY (automatic);
   - set the follow-up to now with the note "Replied on WhatsApp" and clear `followUpNotifiedAt`, so
     the existing follow-up-due notification fires.
+- Trial messages keep going after a reply. *(My call: they're about a trial already booked with
+  them. "ok thanks" to Trial booked shouldn't cancel the evening-before reminder. The reply still
+  puts them on Follow-ups.)* The "Came for the trial" call task is skipped when the lead has a
+  follow-up date, which a reply sets.
 - *(My call: a reply moves an existing later follow-up earlier, because someone replying is the
   moment to act. An earlier or overdue follow-up stays, with its note.)*
 - Several replies count once until staff save an outcome. Replies from numbers that match no such
@@ -246,8 +272,28 @@ This is as well as opting out members, as today.
   sequence's start condition. When it carries to the member (`optInFromLead`), the source carries
   too. *(My call: a staff-ticked agreement carries like the join page's does; it's the same person
   agreeing to the gym's WhatsApp.)*
-- **Existing leads**, including old join-form leads whose tick is already set, never start a
-  sequence (the 24-hour rule). Their trial messages follow "no catching up".
+- **What counts as agreement for lead messages:** `whatsappUpdatesAt` is set. It is new, and the
+  migration leaves it empty on every existing lead, so leads that exist at deploy get no lead
+  messages of any kind (enquiry or trial) until staff tick the box (Decision 2).
+  - Old join-form ticks keep `whatsappUpdates = true` and still carry to the member for membership
+    messages, as today. Their wording never covered trial messages.
+  - On Edit lead, the tick shows on only when `whatsappUpdatesAt` is set. For an old tick it adds
+    "Ticked on the join page for membership updates only".
+  - Ticking sets `whatsappUpdates`, `whatsappUpdatesAt`, the source and who. Unticking clears all
+    four.
+- **The new fields are separate from `consentAt`.** `consentAt` stays the time of
+  `marketingConsent` (offers and news). A join-form or Meta lead's `whatsappUpdatesAt` is the time
+  the lead row was created. Editing the WhatsApp tick never touches `consentAt` or
+  `marketingConsent`.
+- **STOP and agreement share one phone number.** *(My call, following the canvas's "STOP turns
+  everything off for that phone number" and today's "switch back on only if the client asks".)*
+  - A lead may be messaged only if its `whatsappUpdatesAt` is later than the latest opt-out recorded
+    for that phone in the gym, on any lead (`waOptOutAt`) or member (`whatsappOptOutAt`).
+  - So a fresh tick after an old STOP is honoured (that's the person asking again), and a STOP after
+    the tick always wins.
+  - A lead linked to a member (trial visitor) is judged by the lead's agreement plus this rule. The
+    member's own `whatsappOptIn` governs member messages only.
+  - `cannotMessage` checks this at queue time and again at send time.
 
 ## Staff stop on the lead page
 
@@ -341,7 +387,9 @@ messages to enquiries today", with an "M replied" chip. It is hidden when both a
   - On a successful send to a lead, it logs WHATSAPP_AUTO in the same transaction as the SENT
     status.
   - *(Builder: map Meta's marketing-limit error, 131049, to FAILED with no retry. For the enquiry
-    sequence that counts as a step not sent, not as "can't reach them".)*
+    sequence that counts as a step not sent, not as "can't reach them". For trial messages nothing
+    else happens: a missed trial still gets `leadAlerts`' call task, and After the trial still gets
+    the day-2 task.)*
 
 ## Permissions and plans
 
