@@ -1,5 +1,5 @@
 import { addDays, type DateString } from "./dates";
-import { invoiceTotals } from "./money";
+import { invoiceTotals, parseMajorToMinor } from "./money";
 
 /**
  * Member billing rules (gym ↔ member). Integer minor units throughout. Pure functions.
@@ -105,6 +105,18 @@ export function discountProblem(a: { priceMinor: number; discountMinor: number; 
 
 export function canExceedDiscountLimit(role: "OWNER" | "MANAGER" | "FRONT_DESK" | "TRAINER"): boolean {
   return role === "OWNER" || role === "MANAGER";
+}
+
+/**
+ * The discount as typed on the sell form: rupees, or a percentage of the price rounded down like
+ * the limit (so typing the limit's percentage is always allowed). Empty is none; null is unreadable.
+ */
+export function discountMinorFromInput(mode: "amount" | "percent", text: string, priceMinor: number): number | null {
+  const t = text.trim();
+  if (t === "") return 0;
+  if (mode === "amount") return parseMajorToMinor(t);
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.floor((priceMinor * Number(t)) / 100);
 }
 
 /** "10%", "12.5%": the discount as a share of the price, for invoices and the audit log. */

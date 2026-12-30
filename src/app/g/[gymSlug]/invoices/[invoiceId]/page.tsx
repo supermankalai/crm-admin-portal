@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { StatusDot } from "@/components/status-dot";
 import { TestBadge } from "@/components/test-badge";
-import { canVoid, formatInvoiceNumber, paidInvoiceLabel } from "@/domain/billing";
+import { canVoid, discountPercentLabel, formatInvoiceNumber, paidInvoiceLabel } from "@/domain/billing";
 import { formatDate, formatDateTime, toDateString } from "@/domain/dates";
 import type { RowTone } from "@/domain/member-list";
 import { formatMemberNumber } from "@/domain/member-search";
@@ -142,8 +142,22 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
                 )}
               </>
             }
-            value={money(invoice.subtotalMinor)}
+            value={money(invoice.subtotalMinor + invoice.discountMinor)}
           />
+          {invoice.discountMinor > 0 && (
+            <>
+              <Line
+                label={
+                  <>
+                    Discount ({discountPercentLabel(invoice.discountMinor, invoice.subtotalMinor + invoice.discountMinor)})
+                    {invoice.discountReason && <span className="block text-xs text-muted-foreground">{invoice.discountReason}</span>}
+                  </>
+                }
+                value={<span className="text-good-text">−{money(invoice.discountMinor)}</span>}
+              />
+              <Line label="Subtotal" value={money(invoice.subtotalMinor)} muted className="border-t pt-3" />
+            </>
+          )}
           <Line label={`Tax (${(gym.taxRateBps / 100).toFixed(2)}%)`} value={money(invoice.taxMinor)} muted />
           <Line label="Total" value={money(invoice.totalMinor)} strong className="mt-1 border-t pt-3" />
           <Line label="Paid" value={money(invoice.amountPaidMinor)} muted />

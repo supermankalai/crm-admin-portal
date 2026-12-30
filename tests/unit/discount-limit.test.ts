@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canExceedDiscountLimit, discountLimitMinor, discountPercentLabel, discountProblem } from "@/domain/billing";
+import { canExceedDiscountLimit, discountLimitMinor, discountMinorFromInput, discountPercentLabel, discountProblem } from "@/domain/billing";
 import { sellMembershipSchema } from "@/lib/validation/payments";
 import { membershipPlanSchema } from "@/lib/validation/plans";
 
@@ -81,5 +81,21 @@ describe("membershipPlanSchema maxDiscountPct", () => {
   });
   it("is left out by callers that don't send it, so the plan keeps its limit", () => {
     expect(membershipPlanSchema.parse(plan).maxDiscountPct).toBeUndefined();
+  });
+});
+
+describe("discountMinorFromInput", () => {
+  it("reads rupees as typed", () => {
+    expect(discountMinorFromInput("amount", "250", 250_000)).toBe(25_000);
+    expect(discountMinorFromInput("amount", "250.50", 250_000)).toBe(25_050);
+    expect(discountMinorFromInput("amount", " ", 250_000)).toBe(0);
+    expect(discountMinorFromInput("amount", "ten", 250_000)).toBeNull();
+  });
+  it("turns a percentage into rupees, rounded down like the limit so the limit itself is allowed", () => {
+    expect(discountMinorFromInput("percent", "10", 250_000)).toBe(25_000);
+    expect(discountMinorFromInput("percent", "10", 99_999)).toBe(discountLimitMinor(99_999, 10));
+    expect(discountMinorFromInput("percent", "12.5", 100_000)).toBe(12_500);
+    expect(discountMinorFromInput("percent", "-5", 100_000)).toBeNull();
+    expect(discountMinorFromInput("percent", "1e2", 100_000)).toBeNull();
   });
 });

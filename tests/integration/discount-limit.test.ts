@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { localDate } from "@/domain/dates";
 import { ValidationError } from "@/server/errors";
+import { listPayments } from "@/server/services/billing/queries";
 import { sellMembership } from "@/server/services/billing/sell";
 import { createMembershipPlan, updateMembershipPlan } from "@/server/services/membership-plans";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -128,5 +129,12 @@ describe("selling with a discount", () => {
     const inv = await getOwnerDb().invoice.findUniqueOrThrow({ where: { id: r.invoiceId } });
     expect(inv).toMatchObject({ subtotalMinor: 250_000, discountMinor: 0, discountReason: null, totalMinor: 295_000 });
     expect(await saleAudit(r.membershipId)).not.toHaveProperty("discountMinor");
+  });
+
+  it("Money shows the discounts given in the period, whatever the payment method filter", async () => {
+    // Above: front desk 250, owner 500, manager 500. Refused sales and the full-price one add nothing.
+    const all = await listPayments(ownerA, {});
+    expect(all.totals).toMatchObject({ discountsMinor: 125_000, discountedSales: 3 });
+    expect((await listPayments(ownerA, { method: "CARD" })).totals).toMatchObject({ discountsMinor: 125_000, discountedSales: 3 });
   });
 });

@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { discountLimitMinor } from "@/domain/billing";
+import { formatMoneyFigure, parseMajorToMinor } from "@/domain/money";
 import { DEFAULT_DURATION, membershipPlanSchema, PLAN_TYPES, type MembershipPlanFormValues, type MembershipPlanInput } from "@/lib/validation/plans";
 import { saveMembershipPlanAction } from "./actions";
 
@@ -30,6 +32,7 @@ const NEW_PLAN: MembershipPlanFormValues = {
   cancellationFee: "0",
   isActive: true,
   sellOnline: false,
+  maxDiscountPct: 0,
 };
 
 export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlug: string; currency: string; plan?: MembershipPlanFormValues & { planId: string }; online?: boolean }) {
@@ -40,6 +43,9 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
   const errors = form.formState.errors;
   const type = useWatch({ control: form.control, name: "type" });
   const allowFreeze = useWatch({ control: form.control, name: "allowFreeze" });
+  const price = useWatch({ control: form.control, name: "price" });
+  const maxDiscountPct = useWatch({ control: form.control, name: "maxDiscountPct" });
+  const discountHelp = discountHelpText(price, maxDiscountPct, currency);
   const id = (f: string) => `${plan?.planId ?? "new"}-${f}`;
 
   const msg = (f: keyof MembershipPlanFormValues) => {
@@ -139,6 +145,19 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
               )}
             </fieldset>
 
+            <fieldset className="grid gap-2 rounded-lg border p-4">
+              <legend className="px-1 text-sm font-medium">Discount</legend>
+              <Label htmlFor={id("maxDiscountPct")}>Most discount front desk and trainers can give</Label>
+              <div className="flex items-center gap-2">
+                <Input id={id("maxDiscountPct")} type="number" min={0} max={100} step={1} className="w-24" {...form.register("maxDiscountPct")} aria-invalid={!!errors.maxDiscountPct} aria-describedby={id("maxDiscountPct-help")} />
+                <span className="text-sm text-muted-foreground">% of the price</span>
+              </div>
+              {msg("maxDiscountPct")}
+              <p id={id("maxDiscountPct-help")} className="text-xs text-muted-foreground">
+                {discountHelp} Owners and managers can give more. Every discounted sale is recorded with who gave it.
+              </p>
+            </fieldset>
+
             <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
               <legend className="px-1 text-sm font-medium">Cancellation</legend>
               <div className="grid gap-2">
@@ -181,4 +200,13 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
       </Dialog>
     </>
   );
+}
+
+/** "On ₹2,500, front desk and trainers can take up to ₹250 off." Live as the price and limit change. */
+function discountHelpText(price: unknown, pct: unknown, currency: string): string {
+  const n = Number(pct);
+  if (!Number.isInteger(n) || n <= 0 || n > 100) return "0 means front desk and trainers can't give a discount on this plan.";
+  const priceMinor = parseMajorToMinor(String(price ?? ""));
+  if (priceMinor === null || priceMinor <= 0) return `Front desk and trainers can take up to ${n}% off.`;
+  return `On ${formatMoneyFigure(priceMinor, currency)}, front desk and trainers can take up to ${formatMoneyFigure(discountLimitMinor(priceMinor, n), currency)} off.`;
 }
