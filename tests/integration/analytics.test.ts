@@ -9,6 +9,7 @@ import { moneyAnalytics } from "@/server/services/analytics/money";
 import { overviewAnalytics } from "@/server/services/analytics/overview";
 import { visitsAnalytics } from "@/server/services/analytics/visits";
 import { memberCrypto } from "@/server/services/members/shared";
+import { revenueReport } from "@/server/services/reports";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
 import { createTwoGyms, type World } from "../support/fixtures";
@@ -178,5 +179,40 @@ describe("Analytics pages", () => {
   it("is for owners and managers only", async () => {
     await expect(overviewAnalytics(deskA)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(moneyAnalytics(deskA, { from: today(), to: today() })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("Review fixes", () => {
+  it("revenue in the reused revenue report leaves out test payments", async () => {
+    const before = await revenueReport(ownerA, { from: today(), to: today() });
+    await getOwnerDb().payment.create({ data: { gymId: w.gymA.id, memberId: ids.ram, amountMinor: 99_900, currency: "INR", method: "ONLINE", receivedAt: new Date(), isTest: true } });
+    const after = await revenueReport(ownerA, { from: today(), to: today() });
+    expect(after.totals.netMinor).toBe(before.totals.netMinor);
+  });
+
+  it("a membership still marked frozen after its freeze ended counts as in use", async () => {
+    const gita = await member("gita", "Gita", -80, 10);
+    await getOwnerDb().membership.update({ where: { id: gita.membershipId }, data: { status: "FROZEN" } });
+    await getOwnerDb().membershipFreeze.create({ data: { gymId: w.gymA.id, membershipId: gita.membershipId, startDate: fromDateString(addDays(today(), -60)), endDate: fromDateString(addDays(today(), -50)), reason: "Travel" } });
+    await visits(gita.id, 20, 1);
+    await visits(gita.id, 35, 6);
+    const r = await listLeaving(ownerA);
+    expect(r.rows.find((x) => x.memberId === gita.id)?.level).toBe("high");
+  });
+
+  it("a membership that ended days ago and may still be renewed is not yet counted in the renewal rate", async () => {
+    const old = await member("old", "Old", -60, -3);
+    void old;
+    const r = await membersAnalytics(ownerA);
+    const month = r.months.find((m) => m.f === `${addDays(today(), -3).slice(0, 8)}01`)!;
+    expect(month.ended).toBe(0);
+    expect(month.left).toBe(1);
+  });
+
+  it("test memberships are not members", async () => {
+    const t = await member("tester", "Tester", -5, 25);
+    await getOwnerDb().membership.update({ where: { id: t.membershipId }, data: { isTest: true } });
+    const r = await membersAnalytics(ownerA);
+    expect(r.activeNow).toBe(7); // the 6 from the start plus Gita; not Tester
   });
 });

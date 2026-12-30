@@ -139,3 +139,6 @@ export function buildInsights(i: InsightInput): Insight[] {
   }
   return out.slice(0, 6);
 }
+
+/** Days after a membership ends in which a new one still counts as a renewal (renewal rates). */
+export const RENEW_GRACE_DAYS = 14;

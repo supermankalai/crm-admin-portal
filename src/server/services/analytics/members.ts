@@ -4,7 +4,7 @@ import { inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { memberCrypto, todayFor } from "../members/shared";
 import { assertReports } from "../reports";
-import { addMonths, COVERS, firstOfMonth, monthEnd, MONTHLY_MEMBERS_SQL, MONTHLY_REVENUE_SQL, monthsBack, NOT_TRIAL, pctOf, RENEWED, type MonthRow } from "./shared";
+import { addMonths, COVERS, DECIDED, firstOfMonth, monthEnd, MONTHLY_MEMBERS_SQL, MONTHLY_REVENUE_SQL, monthsBack, NOT_TRIAL, pctOf, RENEWED_IN_TIME, type MonthRow } from "./shared";
 
 /**
  * Analytics → Members: joined and left each month, who stays (by joining month), average stay,
@@ -85,8 +85,10 @@ export async function membersAnalytics(ctx: TenantContext) {
       `SELECT p.id, p.name, p."priceMinor", p."durationDays",
               (SELECT count(DISTINCT s."memberId") FROM "Membership" s JOIN "Member" m ON m.id = s."memberId" AND m."deletedAt" IS NULL
                 WHERE s."planId" = p.id AND ${COVERS("s", "$1::date")})::int AS members,
-              (SELECT count(*) FROM "Membership" s WHERE s."planId" = p.id AND s.status <> 'CANCELLED' AND s."endDate" >= $2::date AND s."endDate" < $1::date)::int AS ended,
-              (SELECT count(*) FROM "Membership" s WHERE s."planId" = p.id AND s.status <> 'CANCELLED' AND s."endDate" >= $2::date AND s."endDate" < $1::date AND ${RENEWED("s")})::int AS renewed
+              (SELECT count(*) FROM "Membership" s WHERE s."planId" = p.id AND s.status <> 'CANCELLED' AND NOT s."isTest" AND EXISTS (SELECT 1 FROM "Member" dm WHERE dm.id = s."memberId" AND dm."deletedAt" IS NULL)
+                AND s."endDate" >= $2::date AND s."endDate" < $1::date AND ${DECIDED("s", "$1::date")})::int AS ended,
+              (SELECT count(*) FROM "Membership" s WHERE s."planId" = p.id AND s.status <> 'CANCELLED' AND NOT s."isTest" AND EXISTS (SELECT 1 FROM "Member" dm WHERE dm.id = s."memberId" AND dm."deletedAt" IS NULL)
+                AND s."endDate" >= $2::date AND s."endDate" < $1::date AND ${RENEWED_IN_TIME("s")})::int AS renewed
          FROM "MembershipPlan" p WHERE p.type <> 'TRIAL'`,
       today,
       months[0]

@@ -48,7 +48,9 @@ export async function visitsAnalytics(ctx: TenantContext, range: DateRange) {
   assertReports(ctx);
   const days = diffDays(range.from, range.to) + 1;
   const before: DateRange = { from: addDays(range.from, -days), to: addDays(range.from, -1) };
-  const [now, prev] = await Promise.all([frequency(ctx, range), frequency(ctx, before)]);
+  // One after another: each query holds a pooled connection.
+  const now = await frequency(ctx, range);
+  const prev = await frequency(ctx, before);
   return { now, before: prev, days };
 }
 
@@ -56,6 +58,7 @@ export async function visitsAnalytics(ctx: TenantContext, range: DateRange) {
 export async function visitsTrend(ctx: TenantContext, today: DateString) {
   const range = { from: addDays(today, -29), to: today };
   const prevRange = { from: addDays(today, -59), to: addDays(today, -30) };
-  const [now, prev] = await Promise.all([frequency(ctx, range), frequency(ctx, prevRange)]);
+  const now = await frequency(ctx, range);
+  const prev = await frequency(ctx, prevRange);
   return { now, before: prev };
 }

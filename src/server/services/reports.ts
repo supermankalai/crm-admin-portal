@@ -41,7 +41,9 @@ function instants(ctx: TenantContext, range: DateRange) {
   return { start: dayBounds(range.from, tz).start, end: dayBounds(range.to, tz).end, tz };
 }
 
-const PAID = `"deletedAt" IS NULL AND status <> 'VOID'`;
+// Test payments (made with test payment keys) are not money received.
+const PAID = `"deletedAt" IS NULL AND status <> 'VOID' AND NOT "isTest"`;
+const NOT_TEST_REFUND = `NOT EXISTS (SELECT 1 FROM "Payment" tp WHERE tp.id = "Refund"."paymentId" AND tp."isTest")`;
 
 // ─────────────────────────────── Revenue ───────────────────────────────
 
@@ -61,7 +63,7 @@ export async function revenueReport(ctx: TenantContext, range: DateRange) {
     );
     const refunded = await tx.$queryRawUnsafe<{ k: string; total: bigint }[]>(
       `SELECT to_char(date_trunc('${grain}', "refundedAt" AT TIME ZONE $1), '${fmt}') AS k, sum("amountMinor")::bigint AS total
-         FROM "Refund" WHERE "refundedAt" >= $2 AND "refundedAt" < $3 GROUP BY 1`,
+         FROM "Refund" WHERE ${NOT_TEST_REFUND} AND "refundedAt" >= $2 AND "refundedAt" < $3 GROUP BY 1`,
       tz,
       start,
       end
@@ -74,7 +76,7 @@ export async function revenueReport(ctx: TenantContext, range: DateRange) {
     );
     const refundsByMethod = await tx.$queryRawUnsafe<{ method: string; total: bigint }[]>(
       `SELECT p.method, sum(r."amountMinor")::bigint AS total FROM "Refund" r JOIN "Payment" p ON p.id = r."paymentId"
-        WHERE r."refundedAt" >= $1 AND r."refundedAt" < $2 GROUP BY 1`,
+        WHERE NOT p."isTest" AND r."refundedAt" >= $1 AND r."refundedAt" < $2 GROUP BY 1`,
       start,
       end
     );
@@ -84,7 +86,7 @@ export async function revenueReport(ctx: TenantContext, range: DateRange) {
          LEFT JOIN "Invoice" i ON i.id = p."invoiceId"
          LEFT JOIN "Membership" ms ON ms.id = i."membershipId"
          LEFT JOIN "MembershipPlan" pl ON pl.id = ms."planId"
-        WHERE p."deletedAt" IS NULL AND p.status <> 'VOID' AND p."receivedAt" >= $1 AND p."receivedAt" < $2
+        WHERE p."deletedAt" IS NULL AND p.status <> 'VOID' AND NOT p."isTest" AND p."receivedAt" >= $1 AND p."receivedAt" < $2
         GROUP BY pl.name ORDER BY received DESC`,
       start,
       end
@@ -276,7 +278,7 @@ export async function exportReport(ctx: TenantContext, kind: ReportKind, range: 
            LEFT JOIN "Membership" ms ON ms.id = i."membershipId"
            LEFT JOIN "MembershipPlan" pl ON pl.id = ms."planId"
            LEFT JOIN "PtPackagePurchase" pp ON pp."invoiceId" = i.id
-          WHERE p."deletedAt" IS NULL AND p.status <> 'VOID' AND p."receivedAt" >= $1 AND p."receivedAt" < $2
+          WHERE p."deletedAt" IS NULL AND p.status <> 'VOID' AND NOT p."isTest" AND p."receivedAt" >= $1 AND p."receivedAt" < $2
           ORDER BY p."receivedAt"`,
         start,
         end

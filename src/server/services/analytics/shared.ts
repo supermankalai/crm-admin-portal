@@ -1,21 +1,39 @@
 import "server-only";
+import { RENEW_GRACE_DAYS } from "@/domain/analytics";
 import { addDays, dayBounds, type DateString } from "@/domain/dates";
 
 /** SQL pieces shared by the Analytics services. Every query runs in the gym's RLS context. */
 
-/** Free trials are never counted as memberships. */
-export const NOT_TRIAL = (a: string) => `NOT EXISTS (SELECT 1 FROM "MembershipPlan" tp WHERE tp.id = ${a}."planId" AND tp.type = 'TRIAL')`;
+/** Free trials and test purchases (test payment keys) are never counted as memberships. */
+export const NOT_TRIAL = (a: string) => `NOT ${a}."isTest" AND NOT EXISTS (SELECT 1 FROM "MembershipPlan" tp WHERE tp.id = ${a}."planId" AND tp.type = 'TRIAL')`;
 
 /** A membership that makes someone an active member on `day` (frozen counts, as on the Desk). */
 export const COVERS = (a: string, day: string) => `${a}.status IN ('ACTIVE', 'FROZEN') AND ${a}."startDate" <= ${day} AND ${a}."endDate" >= ${day} AND ${NOT_TRIAL(a)}`;
 
-/** Covering `day` and not paused: someone who is expected to come in. */
+/**
+ * Covering `day` and not paused that day: someone who is expected to come in. Paused is read from
+ * the freeze dates, not the status: a membership stays FROZEN after its freeze runs out until staff unfreeze it.
+ */
 export const IN_USE = (a: string, day: string) =>
-  `${a}.status = 'ACTIVE' AND ${a}."startDate" <= ${day} AND ${a}."endDate" >= ${day} AND ${NOT_TRIAL(a)}
+  `${a}.status <> 'CANCELLED' AND ${a}."startDate" <= ${day} AND ${a}."endDate" >= ${day} AND ${NOT_TRIAL(a)}
    AND NOT EXISTS (SELECT 1 FROM "MembershipFreeze" f WHERE f."membershipId" = ${a}.id AND f."startDate" <= ${day} AND f."endDate" >= ${day})`;
 
 /** Payments that count as money received (test payments left out). */
 export const PAID = (a: string) => `${a}."deletedAt" IS NULL AND ${a}.status <> 'VOID' AND NOT ${a}."isTest"`;
+
+/** Days after a membership ends in which a new one still counts as a renewal (for renewal rates). */
+export { RENEW_GRACE_DAYS };
+
+/** Followed by another membership starting no later than RENEW_GRACE_DAYS after it ended. */
+export const RENEWED_IN_TIME = (a: string) =>
+  `EXISTS (SELECT 1 FROM "Membership" n WHERE n."memberId" = ${a}."memberId" AND n.id <> ${a}.id AND n."startDate" > ${a}."startDate"
+     AND n."startDate" <= ${a}."endDate" + ${RENEW_GRACE_DAYS} AND n.status <> 'CANCELLED' AND ${NOT_TRIAL("n")})`;
+
+/**
+ * An ending whose outcome is known on `day`: renewed in time, or past the grace days. Renewal
+ * rates count only these, so a month whose endings are recent isn't made to look worse.
+ */
+export const DECIDED = (a: string, day: string) => `(${RENEWED_IN_TIME(a)} OR ${a}."endDate" + ${RENEW_GRACE_DAYS} < ${day})`;
 
 /** A membership that was followed by another one: the member renewed. */
 export const RENEWED = (a: string) =>
@@ -62,13 +80,14 @@ export const MONTHLY_MEMBERS_SQL = `
   live AS (SELECT s.* FROM "Membership" s JOIN "Member" mm ON mm.id = s."memberId" AND mm."deletedAt" IS NULL
             WHERE s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")}),
   firsts AS (SELECT "memberId", min("startDate") AS fs FROM live GROUP BY 1),
-  ends AS (SELECT s."memberId", s."endDate", ${RENEWED("s")} AS renewed FROM live s WHERE s."endDate" >= $1::date AND s."endDate" < $3::date)
+  ends AS (SELECT s."memberId", s."endDate", ${RENEWED("s")} AS renewed, ${RENEWED_IN_TIME("s")} AS "inTime", ${DECIDED("s", "$3::date")} AS decided
+             FROM live s WHERE s."endDate" >= $1::date AND s."endDate" < $3::date)
   SELECT to_char(m.f, 'YYYY-MM-DD') AS f,
          (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."startDate" <= LEAST(m.e, $3::date) AND s."endDate" >= LEAST(m.e, $3::date))::int AS active,
          (SELECT count(*) FROM firsts WHERE fs BETWEEN m.f AND m.e)::int AS joined,
          (SELECT count(DISTINCT "memberId") FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND NOT renewed)::int AS "left",
-         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e)::int AS ended,
-         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND renewed)::int AS renewed
+         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND decided)::int AS ended,
+         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND "inTime")::int AS renewed
     FROM months m ORDER BY m.f`;
 
 export type MonthRow = { f: DateString; active: number; joined: number; left: number; ended: number; renewed: number };

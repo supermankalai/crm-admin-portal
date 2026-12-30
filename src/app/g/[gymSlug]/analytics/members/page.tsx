@@ -5,6 +5,7 @@ import { Panel } from "@/components/panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { monthName } from "@/domain/desk";
 import { formatMoneyWhole } from "@/domain/money";
+import { RENEW_GRACE_DAYS } from "@/domain/analytics";
 import { cn } from "@/lib/utils";
 import { membersAnalytics } from "@/server/services/analytics/members";
 
@@ -54,7 +55,7 @@ export default async function AnalyticsMembers({ params, searchParams }: { param
           ]}
         />
 
-        <Panel title="Joined and left, each month" description="Left: a membership ended that month and the member did not renew." body="flush">
+        <Panel title="Joined and left, each month" description={`Left: a membership ended that month and the member has not renewed. Renewal rate: memberships renewed within ${RENEW_GRACE_DAYS} days of ending; endings from the last ${RENEW_GRACE_DAYS} days count once they renew or the days pass.`} body="flush">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -132,7 +133,7 @@ export default async function AnalyticsMembers({ params, searchParams }: { param
           </Panel>
         </div>
 
-        <Panel title="Plans" description="Members on each plan today, and how many of its memberships that ended in the last 12 months were renewed." body="flush">
+        <Panel title="Plans" description={`Members on each plan today, and how many of its memberships that ended in the last 12 months were renewed within ${RENEW_GRACE_DAYS} days.`} body="flush">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">

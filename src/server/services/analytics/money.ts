@@ -8,7 +8,7 @@ import type { TenantContext } from "@/server/tenant/types";
 import { duesSummary } from "../billing/dues";
 import { todayFor } from "../members/shared";
 import { assertReports } from "../reports";
-import { COVERS, NOT_TRIAL, RENEWED } from "./shared";
+import { COVERS, DECIDED, NOT_TRIAL, RENEWED, RENEWED_IN_TIME } from "./shared";
 
 /**
  * Analytics → Money: revenue per member, invoices paid on time, still to collect, discounts,
@@ -50,8 +50,8 @@ export async function renewalsAhead(ctx: TenantContext, today: DateString) {
   // Renewal rate of memberships that ended in the last 90 days, to estimate what will come in.
   const [rate] = await inTenant(ctx, (tx) =>
     tx.$queryRawUnsafe<{ ended: number; renewed: number }[]>(
-      `SELECT count(*)::int AS ended, count(*) FILTER (WHERE ${RENEWED("s")})::int AS renewed FROM "Membership" s
-        WHERE s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")} AND s."endDate" >= $1::date AND s."endDate" < $2::date`,
+      `SELECT count(*)::int AS ended, count(*) FILTER (WHERE ${RENEWED_IN_TIME("s")})::int AS renewed FROM "Membership" s
+        WHERE s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")} AND EXISTS (SELECT 1 FROM "Member" dm WHERE dm.id = s."memberId" AND dm."deletedAt" IS NULL) AND s."endDate" >= $1::date AND s."endDate" < $2::date AND ${DECIDED("s", "$2::date")}`,
       addDays(today, -90),
       today
     )

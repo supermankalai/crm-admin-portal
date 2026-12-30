@@ -4,6 +4,7 @@ import { openAnalytics, type AnalyticsSearch } from "@/components/analytics/anal
 import { Panel } from "@/components/panel";
 import { monthName } from "@/domain/desk";
 import { formatMoneyWhole } from "@/domain/money";
+import { RENEW_GRACE_DAYS } from "@/domain/analytics";
 import { overviewAnalytics } from "@/server/services/analytics/overview";
 
 export default async function AnalyticsOverview({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<AnalyticsSearch> }) {
@@ -26,16 +27,16 @@ export default async function AnalyticsOverview({ params, searchParams }: { para
       note: `Against ${money(k.revenue.before)} on the same days of ${lastName}`,
       series: series((m) => m.revenueMinor),
     },
-    { label: "Revenue per member", value: money(k.perMember.now), change: change(k.perMember.now, k.perMember.before, { percent: true }), note: `${money(k.perMember.before)} in ${lastName}`, series: series((m) => m.perMemberMinor) },
+    { label: "Revenue per member", value: money(k.perMember.now), change: change(k.perMember.now, k.perMember.before, { percent: true }), note: `${money(k.perMember.before)} by this day of ${lastName}`, series: series((m) => m.perMemberMinor) },
     {
       label: "Renewal rate",
       value: k.renewal.now === null ? "No data" : `${k.renewal.now}%`,
       change: change(k.renewal.now, k.renewal.before, { format: pts }),
-      note: k.renewal.ended ? `${k.renewal.renewed} of ${k.renewal.ended} ending memberships renewed` : "No memberships ended yet this month",
+      note: k.renewal.ended ? `${k.renewal.renewed} of ${k.renewal.ended} ending memberships renewed within ${RENEW_GRACE_DAYS} days` : "No ending this month is settled yet",
       series: series((m) => m.renewal),
     },
-    { label: "Members who left", value: String(k.left.now), change: change(k.left.now, k.left.before, { goodWhenUp: false }), note: `${k.left.before} in ${lastName}`, series: series((m) => m.left) },
-    { label: "New members", value: String(k.joined.now), change: change(k.joined.now, k.joined.before), note: `${k.joined.before} in ${lastName}`, series: series((m) => m.joined) },
+    { label: "Members who left", value: String(k.left.now), change: change(k.left.now, k.left.before, { goodWhenUp: false }), note: `${k.left.before} by this day of ${lastName}`, series: series((m) => m.left) },
+    { label: "New members", value: String(k.joined.now), change: change(k.joined.now, k.joined.before), note: `${k.joined.before} by this day of ${lastName}`, series: series((m) => m.joined) },
     { label: "Visits a week, per member", value: k.visits.now.toFixed(1), change: change(k.visits.now, k.visits.before), note: `${k.visits.before.toFixed(1)} in the 30 days before` },
     {
       label: "Enquiries that joined",
