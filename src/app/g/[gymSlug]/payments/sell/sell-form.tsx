@@ -5,19 +5,20 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, Loader2, OctagonAlert } from "lucide-react";
 import { toast } from "sonner";
 import { MemberPicker, type PickedMember } from "@/components/members/member-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, formatDate } from "@/domain/dates";
-import { calculateTax, formatMoney, formatMoneyFigure, parseMajorToMinor } from "@/domain/money";
+import { discountLimitMinor, discountMinorFromInput, discountPercentLabel, discountProblem } from "@/domain/billing";
+import { calculateTax, formatMoney, formatMoneyFigure, minorToMajorInput, parseMajorToMinor } from "@/domain/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, sellMembershipSchema, type SellMembershipFormValues, type SellMembershipInput } from "@/lib/validation/payments";
 import { cn } from "@/lib/utils";
 import { sellMembershipAction, suggestStartDateAction } from "../actions";
 
-type Plan = { id: string; name: string; type: string; priceMinor: number; durationDays: number; classCredits: number | null };
+type Plan = { id: string; name: string; type: string; priceMinor: number; durationDays: number; classCredits: number | null; maxDiscountPct: number };
 
 const TYPE_LABELS: Record<string, string> = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly", CLASS_PACK: "Class pack" };
 const PAY_NOW = [
@@ -51,6 +52,7 @@ export function SellForm({
   initialMember,
   initialStart,
   initialPlanId,
+  canExceedDiscount,
 }: {
   gymSlug: string;
   plans: Plan[];
@@ -61,18 +63,36 @@ export function SellForm({
   initialStart: string;
   /** Preselected plan, e.g. the member's own plan when renewing. */
   initialPlanId?: string;
+  /** Owners and managers may give more than a plan's discount limit. */
+  canExceedDiscount: boolean;
 }) {
   const router = useRouter();
   const [member, setMember] = useState<PickedMember | null>(initialMember);
   const [pending, startTransition] = useTransition();
   const form = useForm<SellMembershipFormValues, unknown, SellMembershipInput>({
     resolver: zodResolver(sellMembershipSchema),
-    defaultValues: { memberId: initialMember?.id ?? "", planId: initialPlanId ?? plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "" },
+    defaultValues: { memberId: initialMember?.id ?? "", planId: initialPlanId ?? plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "", discount: "", discountReason: "" },
   });
+  const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
+  const [discountText, setDiscountText] = useState("");
   const [planId, startDate, payNow, method, amount] = useWatch({ control: form.control, name: ["planId", "startDate", "payNow", "method", "amount"] });
   const plan = plans.find((p) => p.id === planId);
-  const tax = plan ? calculateTax(plan.priceMinor, taxRateBps) : 0;
-  const total = plan ? plan.priceMinor + tax : 0;
+  const discountMinor = plan ? discountMinorFromInput(discountMode, discountText, plan.priceMinor) : 0;
+  const discount = discountMinor ?? 0;
+  const problem = plan && discountMinor !== null ? discountProblem({ priceMinor: plan.priceMinor, discountMinor, maxDiscountPct: plan.maxDiscountPct, canExceed: canExceedDiscount }) : null;
+  const limitMinor = plan ? discountLimitMinor(plan.priceMinor, plan.maxDiscountPct) : 0;
+  const overLimit = !!plan && discount > limitMinor && discount <= plan.priceMinor;
+  const discountBlocked = discountMinor === null || problem !== null;
+  const taxable = plan ? plan.priceMinor - Math.min(discount, plan.priceMinor) : 0;
+  const tax = plan ? calculateTax(taxable, taxRateBps) : 0;
+  const total = plan ? taxable + tax : 0;
+  const switchMode = (mode: "amount" | "percent") => {
+    if (mode === discountMode) return;
+    if (plan && discountMinor !== null && discount > 0) {
+      setDiscountText(mode === "amount" ? minorToMajorInput(discount) : String(Math.round((discount / plan.priceMinor) * 10000) / 100));
+    }
+    setDiscountMode(mode);
+  };
   const money = (v: number) => formatMoney(v, currency);
   const figure = (v: number) => formatMoneyFigure(v, currency);
   const errors = form.formState.errors;
@@ -92,7 +112,9 @@ export function SellForm({
 
   const submit = form.handleSubmit(() =>
     startTransition(async () => {
-      const r = await sellMembershipAction(gymSlug, form.getValues()); // raw values; the server re-validates
+      if (discountBlocked) return;
+      // Raw values; the server re-validates (and re-checks the plan's discount limit).
+      const r = await sellMembershipAction(gymSlug, { ...form.getValues(), discount: discount > 0 ? minorToMajorInput(discount) : "" });
       if (!r.ok) {
         for (const [field, messages] of Object.entries(r.fieldErrors ?? {})) {
           if (messages?.[0]) form.setError(field as keyof SellMembershipFormValues, { message: messages[0] });
@@ -104,8 +126,11 @@ export function SellForm({
     })
   );
 
-  const paying =
-    payNow === "full"
+  const paying = discountBlocked
+    ? "Can't sell with this discount."
+    : plan && total === 0
+      ? "Nothing to pay. The invoice is marked paid."
+      : payNow === "full"
       ? `Paying ${figure(total)} now by ${PAYMENT_METHOD_LABELS[method ?? "CASH"].toLowerCase()}.`
       : payNow === "partial"
         ? partMinor !== null && partMinor > 0
@@ -131,7 +156,17 @@ export function SellForm({
                 key={p.id}
                 className="group relative grid min-w-0 cursor-pointer content-start gap-1 rounded-[16px] border p-3.5 sm:p-4 transition-[border-color,box-shadow] hover:border-foreground/25 has-[:checked]:border-primary has-[:checked]:shadow-[0_0_0_1px_var(--primary)] has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
               >
-                <input type="radio" value={p.id} className="sr-only" {...form.register("planId")} />
+                <input
+                  type="radio"
+                  value={p.id}
+                  className="sr-only"
+                  {...form.register("planId", {
+                    // A rupee discount was for the old plan's price: start the discount again.
+                    onChange: () => {
+                      if (discountMode === "amount") setDiscountText("");
+                    },
+                  })}
+                />
                 <span className="text-xs text-muted-foreground">{TYPE_LABELS[p.type] ?? p.type}</span>
                 <span className="pr-6 font-semibold">{p.name}</span>
                 <span className="type-fig mt-2 text-[1.5rem] sm:text-[1.75rem]">{figure(p.priceMinor)}</span>
@@ -155,6 +190,92 @@ export function SellForm({
             </Label>
             <Input id="startDate" type="date" min={addDays(today, -7)} max={addDays(today, 90)} {...form.register("startDate")} aria-invalid={!!errors.startDate} />
             {errors.startDate && <p className="text-[13px] text-bad-text">{errors.startDate.message}</p>}
+          </div>
+        </Section>
+
+        <Section
+          title="Discount"
+          description={
+            plan
+              ? plan.maxDiscountPct > 0
+                ? `${plan.name} allows up to ${plan.maxDiscountPct}% (${figure(limitMinor)}) off.${canExceedDiscount ? " Owners and managers can give more." : ""}`
+                : `${plan.name} allows no discount.${canExceedDiscount ? " Owners and managers can still give one." : ""}`
+              : undefined
+          }
+        >
+          <div className="flex flex-wrap items-start gap-3">
+            <div role="group" aria-label="Discount in" className="flex rounded-[10px] bg-muted p-0.5">
+              {(
+                [
+                  ["amount", "₹"],
+                  ["percent", "%"],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={discountMode === m}
+                  aria-label={m === "amount" ? "Discount in rupees" : "Discount in percent"}
+                  onClick={() => switchMode(m)}
+                  className={cn("h-8 min-w-11 rounded-[8px] text-sm font-semibold transition-colors", discountMode === m ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="discount" className="sr-only">
+                Discount {discountMode === "amount" ? `(${currency})` : "(%)"}
+              </Label>
+              <Input
+                id="discount"
+                inputMode="decimal"
+                placeholder="0"
+                className="w-36"
+                value={discountText}
+                onChange={(e) => {
+                  setDiscountText(e.target.value);
+                  form.clearErrors("discount");
+                }}
+                aria-invalid={discountBlocked}
+                aria-describedby="discount-note"
+              />
+            </div>
+            <div className="grid min-w-56 flex-1 gap-1">
+              <Label htmlFor="discountReason" className="sr-only">
+                Reason for the discount (optional)
+              </Label>
+              <Input id="discountReason" maxLength={120} placeholder="Reason (optional), e.g. Festival offer" {...form.register("discountReason")} />
+            </div>
+          </div>
+          <div id="discount-note" aria-live="polite">
+            {errors.discount && !problem && discountMinor !== null ? (
+              <p className="text-[13px] text-bad-text">{errors.discount.message}</p>
+            ) : discountMinor === null ? (
+              <p className="text-[13px] text-bad-text">{discountMode === "amount" ? "Enter the discount like 250 or 250.50." : "Enter a percentage like 10."}</p>
+            ) : problem === "more_than_price" ? (
+              <p className="text-[13px] text-bad-text">The discount can&apos;t be more than the plan&apos;s price.</p>
+            ) : problem === "above_limit" && plan ? (
+              <p className="flex gap-2.5 rounded-[12px] border border-bad/30 bg-bad/5 px-3.5 py-3 text-[13px] text-bad-text">
+                <OctagonAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  <strong className="font-semibold">
+                    {plan.maxDiscountPct > 0
+                      ? `${figure(discount)} (${discountPercentLabel(discount, plan.priceMinor)}) is more than ${plan.name}’s limit of ${plan.maxDiscountPct}% (${figure(limitMinor)}).`
+                      : `${plan.name} allows no discount.`}
+                  </strong>{" "}
+                  {plan.maxDiscountPct > 0 ? `Lower the discount to ${figure(limitMinor)} or less, or ask an owner or manager to sell this one.` : "Ask an owner or manager to sell this one."}
+                </span>
+              </p>
+            ) : overLimit && plan ? (
+              <p className="flex gap-2.5 rounded-[12px] border border-warn/40 bg-warn/10 px-3.5 py-3 text-[13px] text-warn-text">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  <strong className="font-semibold">Above {plan.name}’s {plan.maxDiscountPct}% limit.</strong> As an owner or manager you can still sell it. The sale is marked
+                  &ldquo;above limit&rdquo; in the audit log.
+                </span>
+              </p>
+            ) : null}
           </div>
         </Section>
 
@@ -210,6 +331,12 @@ export function SellForm({
               <dt className="min-w-0 truncate text-muted-foreground">{plan.name}</dt>
               <dd className="tabular-nums">{money(plan.priceMinor)}</dd>
             </div>
+            {discount > 0 && discount <= plan.priceMinor && (
+              <div className="flex justify-between gap-3 py-1">
+                <dt className="text-muted-foreground">Discount ({discountPercentLabel(discount, plan.priceMinor)})</dt>
+                <dd className={cn("tabular-nums font-medium", discountBlocked ? "text-bad-text" : "text-good-text")}>−{money(discount)}</dd>
+              </div>
+            )}
             <div className="flex justify-between gap-3 py-1">
               <dt className="text-muted-foreground">Tax ({(taxRateBps / 100).toFixed(2)}%)</dt>
               <dd className="tabular-nums">{money(tax)}</dd>
@@ -230,8 +357,8 @@ export function SellForm({
           <p aria-live="polite" className="text-[13px] text-muted-foreground">
             {paying}
           </p>
-          <Button type="submit" size="lg" className="w-full" disabled={pending || !plans.length}>
-            {pending && <Loader2 className="animate-spin" aria-hidden />} Sell membership
+          <Button type="submit" size="lg" className="w-full" disabled={pending || !plans.length || discountBlocked}>
+            {pending && <Loader2 className="animate-spin" aria-hidden />} {discountBlocked && problem === "above_limit" ? "Discount above the limit" : "Sell membership"}
           </Button>
         </div>
       </aside>

@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { addDays, dayBounds, fromDateString, monthBounds, toDateString, type DateString } from "@/domain/dates";
+import { outstanding } from "@/domain/billing";
 import { currentMembership, memberStatusOn } from "@/domain/membership";
 import { parseMemberSearch } from "@/domain/member-search";
 import { phoneBlindIndex } from "@/server/crypto";
@@ -47,14 +48,17 @@ function moreWhere(ctx: TenantContext, f: MemberListFilters, today: DateString):
 
 /** Everything the list matches, before paging (also used by the export). */
 export async function memberListWhere(ctx: TenantContext, tx: Tx, filters: MemberListFilters, today: DateString): Promise<Prisma.MemberWhereInput> {
+  // Has dues is about money: only for staff who can see payments.
+  const status = filters.status === "dues" && !ctx.permissions.has("payments.view") ? undefined : filters.status;
   const base: Prisma.MemberWhereInput[] = [
     visibilityWhere(ctx),
-    filters.includeProspects ? {} : { prospect: filters.status === "trial" },
-    statusWhere(filters.status, today),
+    // Money owed counts whoever owes it, trial visitors too (as on Pending payments).
+    filters.includeProspects || status === "dues" ? {} : { prospect: status === "trial" },
+    statusWhere(status, today),
     searchWhere(ctx, filters.q),
     ...moreWhere(ctx, filters, today),
   ];
-  return { AND: filters.status === "nofinger" ? [...base, { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] : base };
+  return { AND: status === "nofinger" ? [...base, { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] : base };
 }
 
 function searchWhere(ctx: TenantContext, q: string | undefined): Prisma.MemberWhereInput {
@@ -101,6 +105,7 @@ export const MEMBER_ROW_SELECT = {
     select: { id: true, status: true, startDate: true, endDate: true, cancelledAt: true, plan: { select: { name: true } }, freezes: { select: { startDate: true, endDate: true } } },
   },
   checkIns: { where: { result: "ALLOWED" }, orderBy: { checkedInAt: "desc" }, take: 1, select: { checkedInAt: true } },
+  invoices: { where: { status: "OPEN", deletedAt: null, isTest: false }, select: { totalMinor: true, amountPaidMinor: true } },
 } satisfies Prisma.MemberSelect;
 
 type MemberRowRecord = Prisma.MemberGetPayload<{ select: typeof MEMBER_ROW_SELECT }>;
@@ -132,6 +137,8 @@ export function memberListRow(ctx: TenantContext, m: MemberRowRecord, today: Dat
     renewed,
     cancelling: !!current?.cancelledAt,
     lastVisit: m.checkIns[0]?.checkedInAt ?? null,
+    /** Still owed on open invoices; null for staff who can't see payments. */
+    pendingMinor: ctx.permissions.has("payments.view") ? m.invoices.reduce((s, i) => s + outstanding(i), 0) : null,
   };
 }
 

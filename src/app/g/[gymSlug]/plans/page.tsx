@@ -63,8 +63,9 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                 <p className="mt-1.5 text-[13px] text-muted-foreground">
                   {p.classCredits ? `${p.classCredits} classes in ${p.durationDays} days` : `${p.durationDays} days`}
                 </p>
-                {((online && p.sellOnline) || (studio && p.includesStudio)) && (
+                {((online && p.sellOnline) || (studio && p.includesStudio) || p.maxDiscountPct > 0) && (
                   <p className="mt-3 flex flex-wrap gap-1.5">
+                    {p.maxDiscountPct > 0 && <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-medium text-good-text">Up to {p.maxDiscountPct}% off</span>}
                     {online && p.sellOnline && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Sold in the app</span>}
                     {studio && p.includesStudio && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Includes Studio</span>}
                   </p>
@@ -107,6 +108,7 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                       cancellationFee: minorToMajorInput(p.cancellationFeeMinor),
                       isActive: p.isActive,
                       sellOnline: p.sellOnline,
+                      maxDiscountPct: p.maxDiscountPct,
                     }}
                   />
                   <ArchivePlanButton gymSlug={ctx.gym.slug} planId={p.id} name={p.name} activeMemberships={p.activeMemberships} />

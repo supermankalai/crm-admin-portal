@@ -7,10 +7,12 @@ import { DoorCard } from "@/components/desk/door-card";
 import { FigureCard } from "@/components/desk/figure-card";
 import { GrowthCard } from "@/components/desk/growth-card";
 import { DeskHero, type HeroFigure } from "@/components/desk/hero";
+import { PendingCard } from "@/components/desk/pending-card";
 import { addDays, diffDays, fromDateString } from "@/domain/dates";
 import { buildStories, greetingFor, hourlyProfile, monthName, usualLine, weekdayName, type Tone } from "@/domain/desk";
 import { formatMoneyWhole } from "@/domain/money";
 import { gymBase } from "@/lib/gym-url";
+import { duesSummary } from "@/server/services/billing/dues";
 import { getDashboard } from "@/server/services/dashboard";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 
@@ -20,6 +22,8 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "dashboard.view")) return <AccessDenied what="the Desk" />;
   const d = await getDashboard(ctx);
+  // What members still owe: for staff who can see payments (front desk collects it).
+  const dues = hasPermission(ctx, "payments.view") ? await duesSummary(ctx) : null;
   const tz = ctx.gym.timezone;
   const currency = ctx.gym.currency;
   const base = gymBase(ctx.gym.slug);
@@ -105,6 +109,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
         {/* On wide screens this column runs beside both rows, so a long call list never leaves holes on the left. */}
         <div className="grid content-start gap-6 md:col-span-2 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start xl:col-span-3 xl:row-span-2 xl:grid-cols-1 xl:grid-rows-none xl:self-start">
           <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={3} className="md:row-span-2 xl:row-span-1" />
+          {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={4} />}
           {d.monthSoFar && month && (
             <FigureCard id="desk-month" title={`${thisMonth} so far`} value={d.monthSoFar.net} currency={currency} note={month.note} tone={month.tone} index={4} />
           )}

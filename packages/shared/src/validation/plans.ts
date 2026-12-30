@@ -39,6 +39,8 @@ export const membershipPlanSchema = z
     isActive: z.boolean(),
     /** Members can buy this plan in the app (online payments). */
     sellOnline: z.boolean().default(false),
+    /** Most discount front desk and trainers may give, whole % of the price. Left out: keep the plan's. */
+    maxDiscountPct: z.coerce.number().int("Use a whole number").min(0, "0 to 100").max(100, "0 to 100").optional(),
   })
   .superRefine((p, ctx) => {
     if (p.type === "CLASS_PACK" && p.classCredits === null) {
@@ -55,7 +57,7 @@ export const membershipPlanSchema = z
   }));
 
 /** `sellOnline` left out (older callers, staff app) keeps the plan's current setting. */
-export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline"> & { sellOnline?: boolean };
+export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline" | "maxDiscountPct"> & { sellOnline?: boolean; maxDiscountPct?: number };
 export type MembershipPlanFormValues = z.input<typeof membershipPlanSchema>;
 
 export const planIdSchema = z.object({ planId: z.string().min(1).max(64) });

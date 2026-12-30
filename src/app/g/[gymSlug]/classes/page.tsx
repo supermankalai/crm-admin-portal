@@ -63,8 +63,10 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
               label={`${SHORT.format(utc(monday))} – ${SHORT.format(utc(addDays(monday, 6)))}`}
               prevHref={q(addDays(monday, -7))}
               nextHref={q(addDays(monday, 7))}
-              currentHref={q(weekStart(today))}
+              currentHref={`${q(weekStart(today))}#today`}
               isCurrent={monday === weekStart(today)}
+              currentLabel="Today"
+              alwaysShowCurrent
             />
             {!own && (
               <form className="flex flex-wrap items-center gap-2">
@@ -88,8 +90,13 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
                   </NativeSelect>
                 )}
                 <Button type="submit" variant="secondary">
-                  Filter
+                  Show classes
                 </Button>
+                {(sp.trainer || sp.location) && (
+                  <Button asChild variant="ghost">
+                    <Link href={`${base}?week=${monday}`}>Clear</Link>
+                  </Button>
+                )}
               </form>
             )}
           </>
@@ -141,9 +148,10 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
               return (
                 <section
                   key={day}
+                  id={isToday ? "today" : undefined}
                   aria-label={DAY.format(utc(day))}
                   className={cn(
-                    "animate-row-in min-w-0 rounded-[18px] border p-2 lg:min-h-48",
+                    "animate-row-in min-w-0 scroll-mt-24 rounded-[18px] border p-2 lg:min-h-48",
                     isToday ? "border-foreground/15 bg-card shadow-card" : "bg-muted/45",
                     list.length === 0 && "hidden lg:block"
                   )}

@@ -3,7 +3,7 @@ import { TRIAL_STRIP_HIDE_MS, trialStripCookie, trialStripHidden } from "@/domai
 import { memberFilterItems } from "@/lib/member-filters";
 
 const now = Date.UTC(2026, 11, 29, 10, 0);
-const counts = { all: 248, active: 186, ending: 14, expired: 31, frozen: 6, none: 9, trial: 12, nofinger: null };
+const counts = { all: 248, active: 186, ending: 14, expired: 31, frozen: 6, none: 9, trial: 12, nofinger: null, dues: null };
 
 describe("trial strip", () => {
   it("names one cookie per gym", () => {
@@ -42,6 +42,13 @@ describe("member filter items", () => {
       { key: "none", label: "No membership", count: 9 },
       { key: "trial", label: "Trial visitors", count: 12 },
     ]);
+  });
+
+  it("adds Has dues after Expired, only for staff who can see payments", () => {
+    const items = memberFilterItems({ ...counts, dues: 6 }, "all");
+    expect(items.map((i) => i.key).slice(3, 5)).toEqual(["expired", "dues"]);
+    expect(items[4]).toEqual({ key: "dues", label: "Has dues", count: 6 });
+    expect(memberFilterItems(counts, "all").some((i) => i.key === "dues")).toBe(false);
   });
 
   it("adds No fingerprint only for gyms with a device", () => {

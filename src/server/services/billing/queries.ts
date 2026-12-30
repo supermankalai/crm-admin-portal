@@ -29,6 +29,12 @@ export async function listPayments(ctx: TenantContext, filters: PaymentFilters) 
     // Refunds in the period; with a method filter, only refunds of payments made that way.
     const refunds = (await tx.refund.aggregate({ where: { refundedAt: range, ...(filters.method ? { payment: { method: filters.method } } : {}) }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0;
     const byMethod = await tx.payment.groupBy({ by: ["method"], where: { ...where, status: { not: "VOID" } }, _sum: { amountMinor: true } });
+    // Discounts on invoices issued in the period (not tied to how anyone paid).
+    const discounts = await tx.invoice.aggregate({
+      where: { deletedAt: null, isTest: false, status: { not: "VOID" }, discountMinor: { gt: 0 }, issuedAt: range },
+      _sum: { discountMinor: true },
+      _count: { _all: true },
+    });
     const rows = await tx.payment.findMany({
       where,
       orderBy: { receivedAt: "desc" },
@@ -55,7 +61,14 @@ export async function listPayments(ctx: TenantContext, filters: PaymentFilters) 
       total,
       page,
       pageCount: Math.max(1, Math.ceil(total / BILLING_PAGE_SIZE)),
-      totals: { grossMinor: gross, refundsMinor: refunds, netMinor: gross - refunds, byMethod: Object.fromEntries(byMethod.map((m) => [m.method, m._sum.amountMinor ?? 0])) },
+      totals: {
+        grossMinor: gross,
+        refundsMinor: refunds,
+        netMinor: gross - refunds,
+        byMethod: Object.fromEntries(byMethod.map((m) => [m.method, m._sum.amountMinor ?? 0])),
+        discountsMinor: discounts._sum.discountMinor ?? 0,
+        discountedSales: discounts._count._all,
+      },
       rows: rows.map((p) => ({
         ...p,
         memberName: `${p.member.firstName} ${p.member.lastName}`,

@@ -714,6 +714,8 @@ model MembershipPlan {
   maxFreezeDays          Int       @default(0)
   cancellationNoticeDays Int       @default(0)
   cancellationFeeMinor   Int       @default(0)
+  /// Most discount front desk and trainers may give on a sale, whole % of the price (owners and managers may exceed it).
+  maxDiscountPct         Int       @default(0)
   isActive               Boolean   @default(true)
   /// Members can buy this plan in the app (online payments).
   sellOnline             Boolean   @default(false)
@@ -934,7 +936,11 @@ model Invoice {
   membershipId    String?
   status          InvoiceStatus @default(OPEN)
   currency        String
+  /// After any discount (the taxable amount).
   subtotalMinor   Int
+  /// Taken off the price before tax (membership sales).
+  discountMinor   Int           @default(0)
+  discountReason  String?
   taxMinor        Int
   totalMinor      Int
   amountPaidMinor Int           @default(0)

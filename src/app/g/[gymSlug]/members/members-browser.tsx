@@ -102,6 +102,8 @@ export function MembersBrowser({
   children: ReactNode;
 }) {
   const segment = useSelectedLayoutSegments()[0] ?? null;
+  // The Pending column: for staff who can see payments (the Has dues chip has a count for them).
+  const showDues = counts.dues !== null;
   const mode = segment === null ? "index" : segment === "new" ? "new" : segment === "import" ? "import" : "member";
   const router = useRouter();
 
@@ -469,6 +471,7 @@ export function MembersBrowser({
                 <TableHead>Plan</TableHead>
                 <TableHead>Ends</TableHead>
                 <TableHead>Status</TableHead>
+                {showDues && <TableHead className="text-right">Pending</TableHead>}
                 <TableHead>Last visit</TableHead>
                 <TableHead>Joined</TableHead>
                 <TableHead className="w-12 pr-4">
@@ -489,7 +492,7 @@ export function MembersBrowser({
                           </span>
                         </span>
                       </TableCell>
-                      {Array.from({ length: 6 }, (__, j) => (
+                      {Array.from({ length: showDues ? 7 : 6 }, (__, j) => (
                         <TableCell key={j}>
                           <Skeleton className="h-3.5 w-20" />
                         </TableCell>
@@ -523,6 +526,9 @@ export function MembersBrowser({
                       <TableCell>
                         <StatusDot tone={r.tone}>{r.status}</StatusDot>
                       </TableCell>
+                      {showDues && (
+                        <TableCell className={cn("text-right tabular-nums", r.pending ? "font-semibold text-bad-text" : "text-muted-foreground")}>{r.pending ?? "—"}</TableCell>
+                      )}
                       <TableCell className="text-muted-foreground">{r.lastVisit ? formatDate(r.lastVisit) : "Never"}</TableCell>
                       <TableCell className="text-muted-foreground">{formatDate(r.joined)}</TableCell>
                       <TableCell className="pr-4 text-right">

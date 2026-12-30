@@ -12,6 +12,7 @@ import { suggestedStartDate } from "@/server/services/billing/sell";
 import { todayFor } from "@/server/services/members/shared";
 import { getMemberProfile } from "@/server/services/members/profile";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
+import { canExceedDiscountLimit } from "@/domain/billing";
 import { SellForm } from "./sell-form";
 
 export const metadata: Metadata = { title: "Sell membership" };
@@ -55,7 +56,8 @@ export default async function SellMembershipPage({ params, searchParams }: { par
       ) : (
         <SellForm
           gymSlug={ctx.gym.slug}
-          plans={plans.map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits }))}
+          plans={plans.map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits, maxDiscountPct: p.maxDiscountPct }))}
+          canExceedDiscount={canExceedDiscountLimit(ctx.role)}
           currency={ctx.gym.currency}
           taxRateBps={ctx.gym.taxRateBps}
           today={today}

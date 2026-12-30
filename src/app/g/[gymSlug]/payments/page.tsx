@@ -167,6 +167,12 @@ async function PaymentsView({ ctx, sp, base, online }: { ctx: TenantContext; sp:
                 </div>
               ))}
             </dl>
+            {result.totals.discountedSales > 0 && (
+              <p className="mt-5 text-[13px] text-muted-foreground">
+                <span className="font-semibold text-foreground tabular-nums">{figure(result.totals.discountsMinor)}</span> given in discounts on{" "}
+                {result.totals.discountedSales.toLocaleString("en-IN")} {result.totals.discountedSales === 1 ? "sale" : "sales"} in this period.
+              </p>
+            )}
           </div>
           <div>
             <h2 className="type-label mb-3 text-muted-foreground">By method</h2>

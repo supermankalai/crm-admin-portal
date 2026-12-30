@@ -48,17 +48,28 @@ export const sellMembershipSchema = z
     payNow: z.enum(["full", "partial", "none"]),
     amount: z.string().trim(),
     ...paymentFields,
+    /** Rupees off the plan's price; empty or left out (the phone app) is none. */
+    discount: z.string().trim().default(""),
+    discountReason: z.string().trim().max(120).default(""),
   })
   .superRefine((v, ctx) => {
     if (v.payNow === "partial") {
       const minor = parseMajorToMinor(v.amount);
       if (minor === null || minor <= 0) ctx.addIssue({ code: "custom", path: ["amount"], message: "Enter the amount received" });
     }
+    if (v.discount !== "" && parseMajorToMinor(v.discount) === null) {
+      ctx.addIssue({ code: "custom", path: ["discount"], message: "Enter the discount like 250 or 250.50" });
+    }
     if (v.payNow !== "none" && v.method === "TRANSFER" && v.reference === null) {
       ctx.addIssue({ code: "custom", path: ["reference"], message: "Add the transfer / UPI reference" });
     }
   })
-  .transform((v) => ({ ...v, amountMinor: v.payNow === "partial" ? (parseMajorToMinor(v.amount) as number) : null }));
+  .transform(({ discount, ...v }) => ({
+    ...v,
+    amountMinor: v.payNow === "partial" ? (parseMajorToMinor(v.amount) as number) : null,
+    discountMinor: discount === "" ? 0 : (parseMajorToMinor(discount) as number),
+    discountReason: v.discountReason === "" ? null : v.discountReason,
+  }));
 
 export const refundSchema = z.object({
   paymentId: id,
@@ -69,5 +80,6 @@ export const refundSchema = z.object({
 
 export const voidInvoiceSchema = z.object({ invoiceId: id, reason: z.string().trim().min(3, "Give a reason").max(300) });
 
-export type SellMembershipInput = z.output<typeof sellMembershipSchema>;
+/** Discount fields are optional for callers that build the input themselves (tests, older code). */
+export type SellMembershipInput = Omit<z.output<typeof sellMembershipSchema>, "discountMinor" | "discountReason"> & { discountMinor?: number; discountReason?: string | null };
 export type SellMembershipFormValues = z.input<typeof sellMembershipSchema>;

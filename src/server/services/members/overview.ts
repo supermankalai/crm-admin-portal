@@ -6,8 +6,8 @@ import type { TenantContext } from "@/server/tenant/types";
 import type { MemberStatusFilter } from "@/lib/validation/members";
 import { assertMemberVisible, membershipFilters, statusWhere, todayFor, visibilityWhere } from "./shared";
 
-/** nofinger is null when the gym has no biometric device (the chip isn't shown). */
-export type FilterCounts = Record<"all" | "active" | "ending" | "expired" | "frozen" | "none" | "trial", number> & { nofinger: number | null };
+/** nofinger is null when the gym has no biometric device; dues is null for staff who can't see payments (the chip isn't shown). */
+export type FilterCounts = Record<"all" | "active" | "ending" | "expired" | "frozen" | "none" | "trial", number> & { nofinger: number | null; dues: number | null };
 
 /**
  * One count per filter chip on the members list, built from the same filters as the list itself
@@ -18,7 +18,7 @@ export async function memberFilterCounts(ctx: TenantContext): Promise<FilterCoun
   const today = todayFor(ctx);
   return inTenant(ctx, async (tx) => {
     const count = (status: MemberStatusFilter | undefined) =>
-      tx.member.count({ where: { AND: [visibilityWhere(ctx), { prospect: status === "trial" }, statusWhere(status, today)] } });
+      tx.member.count({ where: { AND: [visibilityWhere(ctx), status === "dues" ? {} : { prospect: status === "trial" }, statusWhere(status, today)] } });
     // One after another: a transaction runs one query at a time.
     const all = await count(undefined);
     const active = await count("active");
@@ -32,7 +32,8 @@ export async function memberFilterCounts(ctx: TenantContext): Promise<FilterCoun
           where: { AND: [visibilityWhere(ctx), { prospect: false }, statusWhere("nofinger", today), { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] },
         })
       : null;
-    return { all, active, ending, expired, frozen, none, trial, nofinger };
+    const dues = ctx.permissions.has("payments.view") ? await count("dues") : null;
+    return { all, active, ending, expired, frozen, none, trial, nofinger, dues };
   });
 }
 

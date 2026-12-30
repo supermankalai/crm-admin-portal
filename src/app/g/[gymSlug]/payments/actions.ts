@@ -13,6 +13,8 @@ import { checkPurchase } from "@/server/services/online-pay/purchases";
 
 const refresh = (slug: string, memberId?: string, invoiceId?: string) => {
   revalidatePath(`/g/${slug}/payments`);
+  revalidatePath(`/g/${slug}/payments/pending`);
+  revalidatePath(`/g/${slug}/members`);
   revalidatePath(`/g/${slug}/dashboard`);
   if (memberId) revalidatePath(`/g/${slug}/members/${memberId}`);
   if (invoiceId) revalidatePath(`/g/${slug}/invoices/${invoiceId}`);

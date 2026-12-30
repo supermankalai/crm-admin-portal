@@ -90,7 +90,7 @@ export const cancelMembershipSchema = z.object({
 
 /** "inactive" is everyone who is not active: frozen, expired or with no membership. */
 /** nofinger: active members not enrolled on any biometric device (offered only with devices). */
-export const MEMBER_STATUS_FILTERS = ["active", "ending", "inactive", "frozen", "expired", "none", "trial", "nofinger"] as const;
+export const MEMBER_STATUS_FILTERS = ["active", "ending", "inactive", "frozen", "expired", "none", "trial", "nofinger", "dues"] as const;
 export type MemberStatusFilter = (typeof MEMBER_STATUS_FILTERS)[number];
 
 /** Last visit: no visit in the last 14 or 30 days, or never visited. */
