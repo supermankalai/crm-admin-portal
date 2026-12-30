@@ -24,7 +24,7 @@ describe("buildHubs", () => {
     expect(hubs.map((h) => h.key)).toEqual(["desk", "members", "money", "classes", "grow", "setup"]);
     const trainer = buildHubs([item("Dashboard", "dashboard", "desk"), item("My schedule", "schedule", "classes")], `${base}/schedule`, base);
     expect(trainer.hubs.map((h) => h.key)).toEqual(["desk", "classes"]);
-    expect(HUBS.map((h) => h.key)).toEqual(["desk", "members", "money", "classes", "grow", "setup"]);
+    expect(HUBS.map((h) => h.key)).toEqual(["desk", "members", "money", "classes", "grow", "setup", "analytics"]);
   });
 
   it("links each hub to its first page, in nav order", () => {

@@ -774,6 +774,9 @@ model Member {
   doorAccess           MemberDoorAccess @default(AUTO)
   doorAccessNote       String?
   doorAccessSetAt      DateTime?        @db.Timestamptz(3)
+  /// Analytics → Likely to leave: when staff last reached out about missed visits (hides the row for 7 days).
+  leavingContactedAt   DateTime?        @db.Timestamptz(3)
+  leavingContactedById String?
   deletedAt            DateTime?        @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
