@@ -74,7 +74,7 @@ export default async function PlanPage({ params }: { params: Promise<{ gymSlug: 
                 <StatusButtons gymSlug={gymSlug} planId={plan.id} status={plan.status} />
               </>
             )}
-            <AssignPlan gymSlug={gymSlug} planId={plan.id} clients={clients.map((c) => ({ memberId: c.memberId, name: c.name }))} />
+            <AssignPlan gymSlug={gymSlug} planId={plan.id} clients={clients.map((c) => ({ memberId: c.memberId, name: c.name }))} anyMember={ctx.role === "OWNER" || ctx.role === "MANAGER"} />
           </div>
         )}
       </div>
