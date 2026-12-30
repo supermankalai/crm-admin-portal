@@ -1,10 +1,21 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import type { Tone } from "@/domain/desk";
+import { formatMoneyWhole } from "@/domain/money";
 import { cn } from "@/lib/utils";
 import { CountUp } from "./count-up";
 import { GymBuddy } from "./gym-buddy";
 import { HourBars } from "./hour-bars";
+
+/**
+ * Font size for a hero figure: as large as the design allows (--fig-max), but small enough for the
+ * whole figure to fit its column, so "₹60,000" or "₹1,20,000" is never cut to "₹14,…".
+ * Figures are about 0.75em a character (the ₹ sign wider); 0.8 leaves room; cqi is the column's width.
+ */
+function figureSize(f: { value: number; currency?: string }): string {
+  const text = f.currency ? formatMoneyWhole(f.value, f.currency) : f.value.toLocaleString("en-IN");
+  return `min(var(--fig-max), ${(100 / (Math.max(text.length, 3) * 0.8)).toFixed(1)}cqi)`;
+}
 
 export type HeroFigure = { label: string; value: number; currency?: string; note: string; tone: Tone; link?: { href: string; label: string } };
 
@@ -57,9 +68,9 @@ export function DeskHero({
 
           <dl className="mt-8 grid gap-6 sm:grid-cols-3 sm:gap-0">
             {figures.map((f, i) => (
-              <div key={f.label} className={cn("min-w-0", i > 0 && "sm:border-l sm:border-white/10 sm:pl-7", i < figures.length - 1 && "sm:pr-7")}>
+              <div key={f.label} className={cn("@container min-w-0", i > 0 && "sm:border-l sm:border-white/10 sm:pl-7", i < figures.length - 1 && "sm:pr-7")}>
                 <dt className="type-label text-hero-muted">{f.label}</dt>
-                <dd className="type-fig mt-3 truncate text-[2.75rem] lg:text-[3.25rem]">
+                <dd className="type-fig mt-3 truncate [--fig-max:2.75rem] lg:[--fig-max:3.25rem]" style={{ fontSize: figureSize(f) }}>
                   <CountUp value={f.value} currency={f.currency} />
                 </dd>
                 <dd className={cn("mt-2.5 text-[13px] leading-snug", TONE[f.tone])}>
