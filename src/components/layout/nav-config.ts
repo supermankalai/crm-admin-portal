@@ -16,6 +16,10 @@ export type NavIcon =
   | "staff"
   | "schedule"
   | "reports"
+  | "insights"
+  | "leaving"
+  | "visits"
+  | "revenue"
   | "notifications"
   | "settings"
   | "audit"
@@ -48,7 +52,6 @@ export const GYM_NAV: NavItem[] = [
   { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "receipts"] },
   { label: "Pending payments", path: "payments/pending", icon: "dues", permission: "payments.view", hub: "money", keywords: ["dues", "owed", "overdue", "part payment", "balance", "collect"] },
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },
-  { label: "Reports", path: "reports", icon: "reports", permission: "reports.view", hub: "money", keywords: ["analytics", "export", "revenue"] },
   { label: "Classes", path: "classes", icon: "classes", permission: "classes.view", hub: "classes", keywords: ["timetable", "sessions", "live"] },
   { label: "My schedule", path: "schedule", icon: "schedule", permission: "schedule.view", hub: "classes", keywords: ["calendar", "my classes"] },
   { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "clients", "trainer"] },
@@ -61,6 +64,13 @@ export const GYM_NAV: NavItem[] = [
   { label: "Home banners", path: "banners", icon: "banners", permission: "banners.manage", hub: "grow", group: "Talk to members", keywords: ["app", "home"] },
   { label: "Shop", path: "shop", icon: "shop", permission: "shop.orders", hub: "grow", feature: "shop", group: "Sell more", keywords: ["products", "orders", "store"] },
   { label: "Studio", path: "studio", icon: "studio", permission: "plans.manage", hub: "grow", feature: "studio", group: "Sell more", keywords: ["videos"] },
+  { label: "Overview", path: "analytics", icon: "insights", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["analytics", "reports", "kpi", "insights"] },
+  { label: "Members", path: "analytics/members", icon: "members", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["retention", "churn", "joined", "left", "renewal rate"] },
+  { label: "Likely to leave", path: "analytics/leaving", icon: "leaving", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["at risk", "churn", "not visiting", "inactive"] },
+  { label: "Visits", path: "analytics/visits", icon: "visits", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["attendance", "check-ins", "busy hours", "peak"] },
+  { label: "Enquiries", path: "analytics/enquiries", icon: "leads", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["leads", "conversion", "sources", "funnel"] },
+  { label: "Money", path: "analytics/money", icon: "revenue", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["revenue", "income", "export", "payment methods"] },
+  { label: "Classes & trainers", path: "analytics/classes", icon: "classes", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["class fill", "trainers", "pt", "no-shows"] },
   { label: "Staff", path: "staff", icon: "staff", permission: "staff.view", hub: "setup", keywords: ["trainers", "team", "invite"] },
   { label: "Settings", path: "settings", icon: "settings", permission: "settings.manage", hub: "setup", keywords: ["profile", "branding", "hours", "devices", "biometric", "razorpay", "locations"] },
   { label: "Plan & billing", path: "billing", icon: "billing", permission: "billing.manage", hub: "setup", keywords: ["subscription", "upgrade"] },

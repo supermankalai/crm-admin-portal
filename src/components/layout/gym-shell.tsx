@@ -10,7 +10,11 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  Banknote,
   ChartColumn,
+  Footprints,
+  Gauge,
+  UserMinus,
   Check,
   ChevronDown,
   ChevronRight,
@@ -70,6 +74,7 @@ const HUB_ICONS: Record<HubKey, typeof House> = {
   classes: CalendarDays,
   grow: TrendingUp,
   setup: SlidersHorizontal,
+  analytics: ChartColumn,
 };
 
 /** The icon on each page's tab. Pages in one hub never share an icon. */
@@ -80,6 +85,10 @@ const TAB_ICONS: Record<NavIcon, LucideIcon> = {
   dues: HandCoins,
   plans: Tag,
   reports: ChartColumn,
+  insights: Gauge,
+  leaving: UserMinus,
+  visits: Footprints,
+  revenue: Banknote,
   classes: CalendarDays,
   schedule: CalendarClock,
   pt: Dumbbell,

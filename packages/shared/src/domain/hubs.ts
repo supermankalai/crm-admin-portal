@@ -1,9 +1,9 @@
 /**
  * The web app's main menu, the left sidebar (first the dock: docs/superpowers/specs/2026-12-27-web-redesign-design.md). Pages are
- * grouped into up to six hubs (sections). A hub shows only when the user can see at least one of its pages,
+ * grouped into up to seven hubs (sections). A hub shows only when the user can see at least one of its pages,
  * and a hub with one page links straight to it.
  */
-export type HubKey = "desk" | "members" | "money" | "classes" | "grow" | "setup";
+export type HubKey = "desk" | "members" | "money" | "classes" | "grow" | "setup" | "analytics";
 
 export const HUBS: { key: HubKey; label: string }[] = [
   { key: "desk", label: "Desk" },
@@ -12,6 +12,7 @@ export const HUBS: { key: HubKey; label: string }[] = [
   { key: "classes", label: "Classes" },
   { key: "grow", label: "Grow" },
   { key: "setup", label: "Setup" },
+  { key: "analytics", label: "Analytics" },
 ];
 
 /** Sections that are not in the nav themselves but belong to a hub (detail pages, sub-flows). */
@@ -22,6 +23,7 @@ export const HUB_PATHS: Record<HubKey, string[]> = {
   classes: ["live"],
   grow: [],
   setup: [],
+  analytics: [],
 };
 
 /**
