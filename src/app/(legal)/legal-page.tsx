@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { LEGAL } from "./legal-info";
 
 /** Shared frame for the public legal pages. */
-export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
+export function LegalPage({ title, updated = LEGAL.lastUpdated, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10">
       <p className="text-sm font-semibold">
@@ -12,7 +12,7 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
         </Link>
       </p>
       <h1 className="type-title mt-3 sm:text-[2rem]">{title}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Last updated {LEGAL.lastUpdated}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Last updated {updated}</p>
       {LEGAL.draft && (
         <p className="mt-4 rounded-[14px] border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-sm">
           Draft: this text is waiting for review by {LEGAL.companyName} and may change.

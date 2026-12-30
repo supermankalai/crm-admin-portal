@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Privacy policy" };
 export default function PrivacyPage() {
   const { productName: p, companyName: c, contactEmail: email } = LEGAL;
   return (
-    <LegalPage title="Privacy policy">
+    <LegalPage title="Privacy policy" updated="30 December 2026">
       <p>
         {p} is gym management software run by {c}. Gyms use it to manage members, memberships, payments, attendance, classes and
         enquiries. This policy explains what we hold, why, and how to have it deleted.
@@ -50,23 +50,31 @@ export default function PrivacyPage() {
 
       <h2>WhatsApp messages</h2>
       <p>
-        A gym can connect its own WhatsApp Business account to {p}. {p} then sends that gym&apos;s messages to its members through
-        Meta&apos;s WhatsApp Business Platform, on the gym&apos;s behalf.
+        A gym can connect its own WhatsApp Business account to {p}. {p} then sends that gym&apos;s messages through Meta&apos;s
+        WhatsApp Business Platform, on the gym&apos;s behalf, to its members and to people who asked about joining.
       </p>
       <h3>Which messages</h3>
       <ul>
-        <li>a welcome message when someone becomes a member;</li>
-        <li>a reminder before a membership ends, and a notice after it has ended;</li>
-        <li>a receipt when a payment is recorded.</li>
+        <li>
+          to members: a welcome message, a reminder before a membership ends, a notice after it has ended, and a receipt when a payment
+          is recorded;
+        </li>
+        <li>to people who sent an enquiry: a first reply, and up to two reminders if they do not answer;</li>
+        <li>
+          to people with a free trial or a guest pass: messages about their visit, such as a confirmation, a reminder the day before, and
+          a message after the visit or if they missed it.
+        </li>
       </ul>
       <p>
-        The gym chooses which of these are switched on and may change their wording; Meta approves each wording before it is used. We do
-        not send marketing or promotional messages, and we do not message enquiries who have not become members.
+        The gym chooses which of these are switched on and may change their wording; Meta approves each wording before it is used.
+        Some messages to enquiries and trial visitors invite them to visit or join the gym, so they are marketing messages. We do not
+        send marketing messages for {c} or for any other business.
       </p>
       <h3>Who receives them</h3>
       <p>
-        Only members the gym has recorded as agreeing to WhatsApp updates: ticked on the gym&apos;s join page, or recorded by the
-        gym&apos;s staff. A member can reply STOP at any time, or ask the gym; from then on no more messages are sent to them.
+        Only people recorded as agreeing to WhatsApp messages from the gym: they ticked it on the gym&apos;s join page or on its Facebook
+        or Instagram form, the gym&apos;s staff recorded it, or the member who sent them a guest pass confirmed that they agreed. Anyone
+        can reply STOP at any time, or ask the gym; from then on {p} sends them no more WhatsApp messages from that gym.
       </p>
       <h3>What we receive from Meta and what we keep</h3>
       <ul>
@@ -75,17 +83,21 @@ export default function PrivacyPage() {
           templates;
         </li>
         <li>for each message we send: whether it was sent, delivered, read or failed;</li>
-        <li>STOP replies, which we use only to switch the member&apos;s messages off.</li>
+        <li>STOP replies, which we use only to switch that person&apos;s messages off;</li>
+        <li>
+          other replies: we use only the sender&apos;s number and the time. If the person sent an enquiry, we record when they replied, stop
+          their enquiry reminders and tell the gym&apos;s staff to contact them.
+        </li>
       </ul>
       <p>
-        We keep the text of each message sent, encrypted, in the gym&apos;s message history. Members&apos; phone numbers are stored
-        encrypted. Other replies a member sends on WhatsApp are not stored by {p}. Meta&apos;s raw notifications are deleted after 30
-        days.
+        We keep the text of each message sent, encrypted, in the gym&apos;s message history. Phone numbers are stored encrypted. {p}
+        does not store the text, photos or other content of replies; the gym reads those in its own WhatsApp. The sender&apos;s number is
+        removed from Meta&apos;s notification once we have handled it, and the notification itself is deleted after 30 days.
       </p>
       <h3>Sharing and disconnecting</h3>
       <p>
         Messages are delivered by Meta, which processes them under the WhatsApp Business terms. We do not sell this data, use it for
-        advertising, or share it with anyone else. The gym&apos;s WhatsApp access token is encrypted; when the gym disconnects WhatsApp,
+        advertising of our own, or share it with anyone else. The gym&apos;s WhatsApp access token is encrypted; when the gym disconnects WhatsApp,
         the token is deleted at once, and the message history stays in the gym&apos;s records until the gym deletes it.
       </p>
 
