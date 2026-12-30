@@ -2,7 +2,7 @@ import "server-only";
 import { localDate } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
 import { memberRowStatus } from "@/domain/member-list";
-import { toCsv } from "@/domain/reports";
+import { csvMoney, toCsv } from "@/domain/reports";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { assertFeature } from "@/server/plan/limits";
 import type { RequestMeta } from "@/server/security/request-meta";
@@ -32,7 +32,9 @@ export async function exportMembers(ctx: TenantContext, filters: Omit<MemberList
     return found.map((m) => memberListRow(ctx, m, today));
   });
 
-  const headers = ["Member ID", "Name", "Phone", "Email", "Plan", "Ends", "Status", "Last visit", "Joined"];
+  // What each member still owes, for staff who can see payments.
+  const withDues = ctx.permissions.has("payments.view");
+  const headers = ["Member ID", "Name", "Phone", "Email", "Plan", "Ends", "Status", "Last visit", "Joined", ...(withDues ? ["Pending"] : [])];
   const cells = rows.map((m) => [
     formatMemberNumber(m.memberNumber),
     m.name,
@@ -43,6 +45,7 @@ export async function exportMembers(ctx: TenantContext, filters: Omit<MemberList
     memberRowStatus(m, today).text,
     m.lastVisit ? localDate(m.lastVisit, tz) : "",
     localDate(m.joinedAt, tz),
+    ...(withDues ? [csvMoney(m.pendingMinor ?? 0)] : []),
   ]);
 
   const { q, ...rest } = filters;

@@ -1,6 +1,8 @@
 import { formatInvoiceNumber, outstanding } from "./billing";
 import { addDays, diffDays, type DateString } from "./dates";
 import { formatMemberNumber } from "./member-search";
+import { formatMoney } from "./money";
+import { normalisePhone } from "./phone";
 
 /**
  * Pending payments: what members still owe on open invoices (part payments, unpaid sales, PT
@@ -29,6 +31,7 @@ export type DueInvoiceRow = {
   memberName: string;
   memberNumber: number;
   phone: string | null;
+  photoFileId?: string | null;
 };
 
 export type DueTone = "bad" | "warn" | "muted";
@@ -49,6 +52,7 @@ export type DueMemberRow = {
   name: string;
   memberNumber: number;
   phone: string | null;
+  photoFileId: string | null;
   /** Oldest due date first. */
   invoices: DueInvoice[];
   totalMinor: number;
@@ -75,6 +79,7 @@ export function groupDues(invoices: DueInvoiceRow[], today: DateString): DueMemb
         name: inv.memberName,
         memberNumber: inv.memberNumber,
         phone: inv.phone,
+        photoFileId: inv.photoFileId ?? null,
         invoices: [],
         totalMinor: 0,
         paidMinor: 0,
@@ -113,6 +118,17 @@ export function duesTotals(rows: DueMemberRow[], today: DateString): DuesTotals 
     }
   }
   return t;
+}
+
+/**
+ * A friendly WhatsApp reminder about money owed, and a wa.me link that opens it ready to send
+ * (staff press send themselves; nothing goes out automatically). url is null without a usable phone.
+ */
+export function duesReminder(p: { name: string; phone: string | null; pendingMinor: number; currency: string; gymName: string }): { text: string; url: string | null } {
+  const first = p.name.trim().split(/\s+/)[0] || p.name;
+  const text = `Hi ${first}, this is ${p.gymName}. A payment of ${formatMoney(p.pendingMinor, p.currency)} is pending on your account. Please pay at the front desk or reply here if you have any questions. Thank you!`;
+  const n = p.phone ? normalisePhone(p.phone) : null;
+  return { text, url: n ? `https://wa.me/${n.slice(1)}?text=${encodeURIComponent(text)}` : null };
 }
 
 const digits = (s: string) => s.replace(/\D/g, "");

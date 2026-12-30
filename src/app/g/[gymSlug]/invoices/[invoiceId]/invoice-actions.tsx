@@ -29,7 +29,24 @@ export function PrintButton() {
   );
 }
 
-export function RecordPaymentButton({ gymSlug, invoiceId, outstandingMinor, currency }: { gymSlug: string; invoiceId: string; outstandingMinor: number; currency: string }) {
+/** label/size: the button that opens it (Pending payments shows a small "Collect"); context: who and what it's for. */
+export function RecordPaymentButton({
+  gymSlug,
+  invoiceId,
+  outstandingMinor,
+  currency,
+  label = "Record payment",
+  size,
+  context,
+}: {
+  gymSlug: string;
+  invoiceId: string;
+  outstandingMinor: number;
+  currency: string;
+  label?: string;
+  size?: "sm";
+  context?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -41,8 +58,8 @@ export function RecordPaymentButton({ gymSlug, invoiceId, outstandingMinor, curr
   const e = form.formState.errors;
   return (
     <>
-      <Button onClick={() => setOpen(true)} className="print:hidden">
-        <Wallet aria-hidden /> Record payment
+      <Button onClick={() => setOpen(true)} size={size} className="print:hidden">
+        <Wallet aria-hidden /> {label}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent>
@@ -61,7 +78,10 @@ export function RecordPaymentButton({ gymSlug, invoiceId, outstandingMinor, curr
           >
             <DialogHeader>
               <DialogTitle>Record payment</DialogTitle>
-              <DialogDescription>{formatMoney(outstandingMinor, currency)} outstanding. Part payments are allowed.</DialogDescription>
+              <DialogDescription>
+                {context ? `${context}. ` : ""}
+                {formatMoney(outstandingMinor, currency)} outstanding. Part payments are allowed.
+              </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">

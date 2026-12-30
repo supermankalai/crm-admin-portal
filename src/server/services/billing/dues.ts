@@ -30,7 +30,7 @@ async function loadDues(ctx: TenantContext, tx: Tx, today: DateString): Promise<
       amountPaidMinor: true,
       dueDate: true,
       memberId: true,
-      member: { select: { firstName: true, lastName: true, memberNumber: true, phoneEnc: true } },
+      member: { select: { firstName: true, lastName: true, memberNumber: true, phoneEnc: true, photoFileId: true } },
     },
   });
   return groupDues(
@@ -45,6 +45,7 @@ async function loadDues(ctx: TenantContext, tx: Tx, today: DateString): Promise<
       memberName: `${i.member.firstName} ${i.member.lastName}`,
       memberNumber: i.member.memberNumber,
       phone: memberCrypto(ctx.gym.id, i.memberId).dec("phone", i.member.phoneEnc),
+      photoFileId: i.member.photoFileId,
     })),
     today
   );

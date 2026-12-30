@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueLabel, duesTotals, groupDues, pickDues, type DueInvoiceRow } from "@/domain/dues";
+import { dueLabel, duesReminder, duesTotals, groupDues, pickDues, type DueInvoiceRow } from "@/domain/dues";
 
 const TODAY = "2026-12-30";
 
@@ -103,5 +103,18 @@ describe("pickDues", () => {
     expect(ids(pickDues(rows, { q: "90031 77812" }))).toEqual(["arjun"]);
     expect(ids(pickDues(rows, { q: "INV-000212" }))).toEqual(["rahul"]);
     expect(ids(pickDues(rows, { q: "  " })).length).toBe(6);
+  });
+});
+
+describe("duesReminder", () => {
+  it("writes a polite reminder with the amount and opens WhatsApp on the member's number", () => {
+    const r = duesReminder({ name: "Sneha Iyer", phone: "+91 95660 11223", pendingMinor: 450_000, currency: "INR", gymName: "Kalai Gym" });
+    expect(r.text).toBe("Hi Sneha, this is Kalai Gym. A payment of ₹4,500.00 is pending on your account. Please pay at the front desk or reply here if you have any questions. Thank you!");
+    expect(r.url).toBe(`https://wa.me/919566011223?text=${encodeURIComponent(r.text)}`);
+  });
+
+  it("has no link without a usable phone number", () => {
+    expect(duesReminder({ name: "A", phone: null, pendingMinor: 1, currency: "INR", gymName: "G" }).url).toBeNull();
+    expect(duesReminder({ name: "A", phone: "12", pendingMinor: 1, currency: "INR", gymName: "G" }).url).toBeNull();
   });
 });

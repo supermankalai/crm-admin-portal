@@ -76,6 +76,15 @@ beforeAll(async () => {
   await checkIn(ids.meena, new Date(start - 3 * 86_400_000 + 18 * 3_600_000 + 10 * 60_000)); // 3 days ago 18:10
   await checkIn(ids.meena, new Date(start - 86_400_000 + 7 * 3_600_000), "DENIED_EXPIRED"); // denied: not a visit
   await checkIn(ids.meena, new Date(start - 200 * 86_400_000)); // too old for the calendar
+
+  // Priya still owes ₹1,000 of ₹1,800; Meena's invoice is paid; a test invoice doesn't count.
+  const invoice = (memberId: string, number: number, paid: number, extra: { status?: "OPEN" | "PAID"; isTest?: boolean } = {}) =>
+    owner.invoice.create({
+      data: { gymId: w.gymA.id, number, memberId, status: extra.status ?? "OPEN", currency: "INR", subtotalMinor: 180_000, taxMinor: 0, totalMinor: 180_000, amountPaidMinor: paid, issuedAt: new Date(), dueDate: fromDateString(t), isTest: extra.isTest ?? false },
+    });
+  await invoice(ids.priya, 1, 80_000);
+  await invoice(ids.meena, 2, 180_000, { status: "PAID" });
+  await invoice(ids.fathima, 3, 0, { isTest: true });
 });
 
 afterAll(disconnectAll);
@@ -97,18 +106,32 @@ describe("members list for the split view", () => {
 
   it("counts each filter chip exactly as the list shows it", async () => {
     const c = await memberFilterCounts(ownerA);
-    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1, nofinger: null });
-    for (const key of ["active", "ending", "expired", "frozen", "none", "trial"] as const) {
+    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1, nofinger: null, dues: 1 });
+    for (const key of ["active", "ending", "expired", "frozen", "none", "trial", "dues"] as const) {
       expect((await listMembers(ownerA, { status: key })).total, key).toBe(c[key]);
     }
     expect((await listMembers(ownerA, {})).total).toBe(c.all);
   });
 
   it("shows a trainer only their own clients", async () => {
-    expect(await memberFilterCounts(trainerA)).toEqual({ all: 1, active: 1, ending: 1, expired: 0, frozen: 0, none: 0, trial: 0, nofinger: null });
+    expect(await memberFilterCounts(trainerA)).toEqual({ all: 1, active: 1, ending: 1, expired: 0, frozen: 0, none: 0, trial: 0, nofinger: null, dues: null });
     const o = await membersOverview(trainerA);
     expect(o.ending.map((e) => e.name)).toEqual(["Arjun Kumar"]);
     expect(o.joined.map((j) => j.name)).toEqual(["Arjun Kumar"]);
+  });
+});
+
+describe("what members owe", () => {
+  it("lists members with an open invoice under Has dues, with the amount on each row", async () => {
+    const r = await listMembers(ownerA, { status: "dues" });
+    expect(r.rows.map((m) => [m.name, m.pendingMinor])).toEqual([["Priya Raman", 100_000]]);
+    const all = await listMembers(ownerA, {});
+    expect(all.rows.find((m) => m.id === ids.meena)?.pendingMinor).toBe(0);
+  });
+
+  it("shows no amounts to staff who can't see payments, and ignores Has dues for them", async () => {
+    const r = await listMembers(trainerA, { status: "dues" });
+    expect(r.rows.map((m) => [m.name, m.pendingMinor])).toEqual([["Arjun Kumar", null]]);
   });
 });
 

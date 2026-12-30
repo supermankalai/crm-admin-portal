@@ -10,6 +10,7 @@ export type NavIcon =
   | "dashboard"
   | "members"
   | "payments"
+  | "dues"
   | "plans"
   | "classes"
   | "staff"
@@ -44,7 +45,8 @@ export type NavItem = { label: string; path: string; icon: NavIcon; permission: 
 export const GYM_NAV: NavItem[] = [
   { label: "Dashboard", path: "dashboard", icon: "dashboard", permission: "dashboard.view", hub: "desk", keywords: ["desk", "home", "today"] },
   { label: "Members", path: "members", icon: "members", permission: "members.view", hub: "members", keywords: ["clients", "people", "trial"] },
-  { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "dues", "receipts"] },
+  { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "receipts"] },
+  { label: "Pending payments", path: "payments/pending", icon: "dues", permission: "payments.view", hub: "money", keywords: ["dues", "owed", "overdue", "part payment", "balance", "collect"] },
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },
   { label: "Reports", path: "reports", icon: "reports", permission: "reports.view", hub: "money", keywords: ["analytics", "export", "revenue"] },
   { label: "Classes", path: "classes", icon: "classes", permission: "classes.view", hub: "classes", keywords: ["timetable", "sessions", "live"] },

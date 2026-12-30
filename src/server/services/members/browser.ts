@@ -1,6 +1,7 @@
 import "server-only";
 import { localDate, type DateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
+import { formatMoney } from "@/domain/money";
 import { memberRowStatus, type RowTone } from "@/domain/member-list";
 import type { TenantContext } from "@/server/tenant/types";
 import { listMembers, MEMBER_PAGE_SIZE, type MemberListFilters } from "./list";
@@ -19,6 +20,8 @@ export type BrowserRow = {
   endDate: DateString | null;
   lastVisit: DateString | null;
   joined: DateString;
+  /** Still owed, ready to show ("₹1,000.00"); null when nothing is owed or the user can't see payments. */
+  pending: string | null;
 };
 export type BrowserList = { rows: BrowserRow[]; total: number; page: number; pageCount: number; pageSize: number };
 
@@ -46,6 +49,7 @@ export async function browserList(ctx: TenantContext, filters: Omit<MemberListFi
         endDate: m.endDate,
         lastVisit: m.lastVisit ? localDate(m.lastVisit, tz) : null,
         joined: localDate(m.joinedAt, tz),
+        pending: m.pendingMinor ? formatMoney(m.pendingMinor, ctx.gym.currency) : null,
       };
     }),
   };

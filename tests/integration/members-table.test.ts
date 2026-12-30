@@ -125,7 +125,8 @@ describe("member export", () => {
   it("is a CSV of every member in the filtered list, and is audited without the contents", async () => {
     const r = await exportMembers(ownerA, { planId: monthly }, meta);
     const lines = r.csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-    expect(lines[0]).toBe("Member ID,Name,Phone,Email,Plan,Ends,Status,Last visit,Joined");
+    expect(lines[0]).toBe("Member ID,Name,Phone,Email,Plan,Ends,Status,Last visit,Joined,Pending");
+    expect(lines[1]).toMatch(/,0\.00$/);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("Asha Monthly");
     expect(r.filename).toMatch(/^gym-a-members-\d{4}-\d{2}-\d{2}\.csv$/);

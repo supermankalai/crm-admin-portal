@@ -48,6 +48,9 @@ export function statusWhere(status: MemberStatusFilter | undefined, today: DateS
       return { AND: [{ memberships: { some: {} } }, { memberships: { none: { OR: [f.current, f.upcoming] } } }] };
     case "none":
       return { memberships: { none: {} } };
+    case "dues":
+      // Something left to pay on an open invoice (Pending payments' rule; test data left out).
+      return { invoices: { some: { status: "OPEN", deletedAt: null, isTest: false } } };
     case "nofinger":
       // Training today; who of them has no fingerprint is narrowed by the caller (device data).
       return { memberships: { some: f.activeNow } };
