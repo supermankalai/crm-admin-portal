@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, MessageCircle, Smartphone, Ticket } from "lucide-react";
+import { Loader2, Mail, MessageCircle, Send, Smartphone, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -20,21 +20,25 @@ type Props = {
   hasEmail: boolean;
   hasPhone: boolean;
   canManage: boolean;
+  /** Why Auto WhatsApp can't send the invite from the gym's number; null when it can. */
+  autoWhatsApp: string | null;
 };
 
 const CHANNEL_NAMES: Record<string, string> = { EMAIL: "email", SMS: "text message", WHATSAPP: "WhatsApp", CODE: "code" };
 
 /**
  * Member app status on the web profile: invite (email, WhatsApp or a code to read out) and access.
- * WhatsApp opens on this device with the invite typed in; the staff member presses send.
+ * WhatsApp Web opens on this device with the invite typed in, for the staff member to send; Auto
+ * WhatsApp sends it from the gym's connected WhatsApp number by itself.
  */
 export function MemberAppCard(p: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [code, setCode] = useState<{ code: string; expires: string } | null>(null);
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
+  const [autoSentTo, setAutoSentTo] = useState<string | null>(null);
 
-  const invite = (channel: "EMAIL" | "WHATSAPP" | "CODE") => {
+  const invite = (channel: "EMAIL" | "WHATSAPP" | "WHATSAPP_AUTO" | "CODE") => {
     // Opened now, while the click still counts, so the browser doesn't block it; filled in below.
     const tab = channel === "WHATSAPP" ? window.open("about:blank", "_blank") : null;
     startTransition(async () => {
@@ -50,7 +54,8 @@ export function MemberAppCard(p: Props) {
           tab.opener = null;
           tab.location.href = r.data.whatsappUrl;
         }
-      } else toast.success(`Invite sent to ${r.data.sentTo}.`);
+      } else if (channel === "WHATSAPP_AUTO") setAutoSentTo(r.data.sentTo ?? "their number");
+      else toast.success(`Invite sent to ${r.data.sentTo}.`);
       router.refresh();
     });
   };
@@ -112,17 +117,41 @@ export function MemberAppCard(p: Props) {
           </div>
         )}
 
+        {autoSentTo && (
+          <div role="status" className="rounded-lg border bg-muted/50 p-4 text-sm">
+            <p>
+              The invite goes to {p.firstName} on WhatsApp ({autoSentTo}) from the gym&apos;s number within a few minutes. Between 9 pm and 8 am it waits for the morning.
+            </p>
+          </div>
+        )}
+
         {p.canManage && p.status !== "ACTIVE" && p.status !== "DISABLED" && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => invite("EMAIL")} disabled={pending || !p.hasEmail} title={p.hasEmail ? undefined : "Add an email address first"}>
-              {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Mail aria-hidden />} Email invite
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => invite("WHATSAPP")} disabled={pending || !p.hasPhone} title={p.hasPhone ? undefined : "Add a mobile number first"}>
-              <MessageCircle aria-hidden /> WhatsApp invite
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => invite("CODE")} disabled={pending || (!p.hasEmail && !p.hasPhone)}>
-              <Ticket aria-hidden /> Show a code
-            </Button>
+          <div className="grid gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => invite("EMAIL")} disabled={pending || !p.hasEmail} title={p.hasEmail ? undefined : "Add an email address first"}>
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Mail aria-hidden />} Email invite
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => invite("WHATSAPP")} disabled={pending || !p.hasPhone} title={p.hasPhone ? undefined : "Add a mobile number first"}>
+                <MessageCircle aria-hidden /> WhatsApp Web
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => invite("WHATSAPP_AUTO")}
+                disabled={pending || !!p.autoWhatsApp}
+                aria-describedby={p.autoWhatsApp ? `auto-wa-${p.memberId}` : undefined}
+              >
+                <Send aria-hidden /> Auto WhatsApp
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => invite("CODE")} disabled={pending || (!p.hasEmail && !p.hasPhone)}>
+                <Ticket aria-hidden /> Show a code
+              </Button>
+            </div>
+            {p.autoWhatsApp && (
+              <p id={`auto-wa-${p.memberId}`} className="text-xs text-muted-foreground">
+                Auto WhatsApp: {p.autoWhatsApp}
+              </p>
+            )}
           </div>
         )}
 

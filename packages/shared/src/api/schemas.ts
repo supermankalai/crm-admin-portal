@@ -207,7 +207,7 @@ export const createMemberInviteRequestSchema = z.object({ channel: z.enum(["EMAI
 
 export const createMemberInviteResponseSchema = z.object({
   inviteId: z.string(),
-  channel: z.enum(["EMAIL", "SMS", "CODE", "WHATSAPP"]),
+  channel: z.enum(["EMAIL", "SMS", "CODE", "WHATSAPP", "WHATSAPP_AUTO"]),
   expiresAt: isoDateTime,
   /** Front-desk code to read out or show — returned only for CODE invites, only this once. */
   code: z.string().nullable(),

@@ -2382,6 +2382,8 @@ enum WaKind {
   EXPIRING
   EXPIRED
   PAYMENT
+  /// The member app invite, sent when staff press Auto WhatsApp on the member's App card.
+  APP_INVITE
   LEAD_FIRST
   LEAD_REMINDER_1
   LEAD_REMINDER_2

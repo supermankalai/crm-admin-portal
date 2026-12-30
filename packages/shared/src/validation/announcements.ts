@@ -29,4 +29,4 @@ export const resolveDeletionSchema = z.object({
 });
 
 export const memberAppAccessSchema = z.object({ memberId: z.string().min(1).max(64), enabled: z.boolean() });
-export const memberAppInviteSchema = z.object({ memberId: z.string().min(1).max(64), channel: z.enum(["EMAIL", "SMS", "WHATSAPP", "CODE"]) });
+export const memberAppInviteSchema = z.object({ memberId: z.string().min(1).max(64), channel: z.enum(["EMAIL", "SMS", "WHATSAPP", "WHATSAPP_AUTO", "CODE"]) });

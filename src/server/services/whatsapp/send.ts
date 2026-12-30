@@ -1,7 +1,7 @@
 import "server-only";
 import { localDate, localDateTime, localTime } from "@/domain/dates";
 import { normalisePhone } from "@/domain/phone";
-import { classifyWaError, fillParams, inQuietHours, isLeadKind, renderBody, waRetryAt, WA_KIND_LABEL, WA_KINDS, type WaKind } from "@/domain/whatsapp";
+import { classifyWaError, fillParams, hideInviteLink, inQuietHours, isLeadKind, renderBody, waRetryAt, WA_KIND_LABEL, WA_KINDS, type WaKind } from "@/domain/whatsapp";
 import { Prisma } from "@/generated/prisma/client";
 import type { OwnerClient } from "@/server/db/owner";
 import { getEnv } from "@/server/env";
@@ -167,7 +167,8 @@ async function sendOne(db: OwnerClient, graph: WhatsAppGraph, conn: Conn, token:
     return null;
   }
   const params = fillParams(m.kind, values);
-  const body = crypto.encBody(renderBody(template.liveBody ?? "", values));
+  // What staff see in the history: the app invite link stays out of it.
+  const body = crypto.encBody(renderBody(template.liveBody ?? "", hideInviteLink(values)));
   let messageId: string;
   try {
     calling();

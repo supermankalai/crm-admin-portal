@@ -115,7 +115,7 @@ describe("the WhatsApp tab", () => {
     expect(v.leadsReplied).toBe(0);
   });
 
-  it("the page lists 11 messages in two groups, with counts", async () => {
+  it("the page lists 12 messages in two groups, with counts", async () => {
     const lead = await db().lead.create({ data: { gymId: w.gymA.id, firstName: "Kiran", lastName: "P", phoneEnc: "x", phoneBlindIndex: "portal-lead-1", source: "WALK_IN", waRepliedAt: new Date() } });
     const row = (key: string, status: "SENT" | "QUEUED", sentAt: Date | null) =>
       db().whatsAppMessage.create({ data: { gymId: w.gymA.id, leadId: lead.id, kind: "LEAD_FIRST", dedupeKey: key, paramsEnc: "x", status, sentAt, notAfter: new Date(Date.now() + DAY) } });
@@ -123,9 +123,9 @@ describe("the WhatsApp tab", () => {
     await row("old", "SENT", new Date(Date.now() - 40 * DAY));
     await row("waiting", "QUEUED", null);
     const list = await templateList(owner);
-    expect(list).toHaveLength(11);
+    expect(list).toHaveLength(12);
     expect(list.filter((t) => t.group === "LEADS")).toHaveLength(7);
-    expect(list.filter((t) => t.group === "MEMBERS").map((t) => t.kind)).toEqual(["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"]);
+    expect(list.filter((t) => t.group === "MEMBERS").map((t) => t.kind)).toEqual(["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT", "APP_INVITE"]);
     expect(list.find((t) => t.kind === "LEAD_FIRST")).toMatchObject({ sentThisMonth: 1, waiting: 1 });
     expect(list.find((t) => t.kind === "WELCOME")).toMatchObject({ sentThisMonth: 0, waiting: 0 });
     expect((await usageView(owner, "this")).leadsReplied).toBe(1);
