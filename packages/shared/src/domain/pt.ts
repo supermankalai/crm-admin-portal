@@ -1,3 +1,4 @@
+import { addDays, diffDays } from "./dates";
 import { round1, seriesFor, type ProgressPoint } from "./progress";
 
 /**
@@ -191,4 +192,44 @@ export function ptCreditsLowTrainerText(memberName: string, remaining: number) {
 
 export function ptPackageExpiringText(packageName: string, remaining: number, endsOn: string) {
   return { title: "PT sessions expiring", body: `${sessionsLeft(remaining)[0].toUpperCase()}${sessionsLeft(remaining).slice(1)} on ${packageName}, which ends on ${endsOn}. Book them before they expire.` };
+}
+
+// ─────────────────────────────── The PT clients list ───────────────────────────────
+
+/** "Low on sessions": this many left or fewer (used up included). */
+export const PT_LOW_SESSIONS = 2;
+/** "Package ending soon": a package with sessions left ends within this many days. */
+export const PT_ENDING_SOON_DAYS = 7;
+/** "No session in 14 days": no completed session for this long (new clients excepted). */
+export const PT_IDLE_DAYS = 14;
+
+export type PtPackageLine = { state: PackageState; remaining: number; sessionsTotal: number; expiresOn: string };
+export type PtPackageSummary = { left: number; total: number; endsOn: string; daysLeft: number };
+
+/**
+ * A client's live packages (active, starting later, or used up but not yet expired) added up:
+ * sessions left out of how many, and when the soonest one with sessions left ends (else the
+ * last one). Null when there's no live package.
+ */
+export function ptPackageSummary(packages: PtPackageLine[], today: string): PtPackageSummary | null {
+  const live = packages.filter((p) => p.state === "active" || p.state === "upcoming" || p.state === "used_up");
+  if (!live.length) return null;
+  const withLeft = live.filter((p) => p.remaining > 0).map((p) => p.expiresOn).sort();
+  const endsOn = withLeft[0] ?? live.map((p) => p.expiresOn).sort().at(-1)!;
+  return {
+    left: live.reduce((n, p) => n + p.remaining, 0),
+    total: live.reduce((n, p) => n + p.sessionsTotal, 0),
+    endsOn,
+    daysLeft: diffDays(today, endsOn),
+  };
+}
+
+/** The list's quick filters: low on sessions, package ending soon, no session in 14 days. */
+export function ptClientFlags(c: { pkg: PtPackageSummary | null; lastSession: string | null; since: string }, today: string) {
+  const cutoff = addDays(today, -PT_IDLE_DAYS);
+  return {
+    low: !!c.pkg && c.pkg.left <= PT_LOW_SESSIONS,
+    ending: !!c.pkg && c.pkg.left > 0 && c.pkg.daysLeft <= PT_ENDING_SOON_DAYS,
+    idle: c.since <= cutoff && (!c.lastSession || c.lastSession < cutoff),
+  };
 }
