@@ -1204,6 +1204,8 @@ enum MemberInviteChannel {
   EMAIL
   SMS
   CODE
+  /// Click to chat: WhatsApp opens on the staff member's device with the invite typed in.
+  WHATSAPP
 }
 
 /// Links a global User login to a Member record in one gym (the member's app access there).

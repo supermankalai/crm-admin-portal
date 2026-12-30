@@ -23,7 +23,7 @@ import { memberCrypto } from "./members/shared";
 
 export const INVITE_LINK_DAYS = 7;
 export const INVITE_CODE_MINUTES = 30;
-export type InviteChannel = "EMAIL" | "SMS" | "CODE";
+export type InviteChannel = "EMAIL" | "SMS" | "WHATSAPP" | "CODE";
 
 export async function createMemberAppInvite(ctx: TenantContext, memberId: string, channel: InviteChannel, meta: RequestMeta) {
   assertCan(ctx, "members.editContact");
@@ -42,9 +42,9 @@ export async function createMemberAppInvite(ctx: TenantContext, memberId: string
     const email = member.email?.toLowerCase() ?? null;
     let bindTo: { email: string } | { phone: string };
     if (channel === "EMAIL") {
-      if (!email) throw new ValidationError(`Add an email address for ${member.firstName} first, or send the invite by SMS.`);
+      if (!email) throw new ValidationError(`Add an email address for ${member.firstName} first, or send the invite on WhatsApp.`);
       bindTo = { email };
-    } else if (channel === "SMS") {
+    } else if (channel === "SMS" || channel === "WHATSAPP") {
       if (!phone) throw new ValidationError(`Add a mobile number for ${member.firstName} first, or send the invite by email.`);
       bindTo = { phone };
     } else {
@@ -79,6 +79,7 @@ export async function createMemberAppInvite(ctx: TenantContext, memberId: string
 
   const link = `${getEnv().APP_URL}/app/invite/${prepared.secret}`;
   let sentTo: string | null = null;
+  let whatsappUrl: string | null = null;
   if (channel === "EMAIL" && "email" in prepared.bindTo) {
     await getEmailProvider().send({
       to: prepared.bindTo.email,
@@ -89,6 +90,11 @@ export async function createMemberAppInvite(ctx: TenantContext, memberId: string
   } else if (channel === "SMS" && "phone" in prepared.bindTo) {
     await getSmsProvider().send({ to: prepared.bindTo.phone, text: `${ctx.gym.name} invited you to the GymPilot member app. Set up your account (valid ${INVITE_LINK_DAYS} days): ${link}` });
     sentTo = maskPhone(prepared.bindTo.phone);
+  } else if (channel === "WHATSAPP" && "phone" in prepared.bindTo) {
+    // Nothing is sent from here: WhatsApp opens on the staff member's device with this typed in.
+    const text = `Hi ${prepared.firstName}, ${ctx.gym.name} has invited you to the GymPilot member app: your membership card, class bookings and workouts in one place.\n\nSet up your account here (valid for ${INVITE_LINK_DAYS} days):\n${link}`;
+    whatsappUrl = `https://wa.me/${prepared.bindTo.phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+    sentTo = maskPhone(prepared.bindTo.phone);
   }
 
   return {
@@ -98,6 +104,7 @@ export async function createMemberAppInvite(ctx: TenantContext, memberId: string
     // The front-desk code is shown once to the staff member and never stored in clear.
     code: channel === "CODE" ? prepared.secret : null,
     sentTo,
+    whatsappUrl,
   };
 }
 

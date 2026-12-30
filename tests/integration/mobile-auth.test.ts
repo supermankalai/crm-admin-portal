@@ -21,6 +21,8 @@ import { encryptField, phoneBlindIndex } from "@/server/crypto";
 import { appDb } from "@/server/db/client";
 import { getEmailProvider } from "@/server/email";
 import { getSmsProvider } from "@/server/sms";
+import { createMemberAppInvite } from "@/server/services/member-app-invites";
+import { resolveTenant } from "@/server/tenant/resolve";
 import { createTwoGyms, type World } from "../support/fixtures";
 import { callApi, device } from "../support/mobile-api";
 import { disconnectAll, getOwnerDb, truncateAll } from "../support/test-db";
@@ -312,6 +314,25 @@ describe("member app invites", () => {
     expect(user.email).toBeNull();
     expect(user.phoneEnc).not.toContain("98765");
     expect((await login("098765 43210", "Carol-Pass-11")).status).toBe(200);
+  });
+
+  it("WhatsApp invites send nothing themselves: they hand back a wa.me link with the invite typed in, and it works", async () => {
+    const sent = captureOutbox();
+    const db = getOwnerDb();
+    const phone = "+91 98765 43299";
+    const wanda = await db.member.create({ data: { gymId: w.gymA.id, memberNumber: 48, firstName: "Wanda", lastName: "Wadia", checkInCode: "WWWW777777", phoneBlindIndex: phoneBlindIndex(w.gymA.id, phone), phoneEnc: "" } });
+    await db.member.update({ where: { id: wanda.id }, data: { phoneEnc: encryptField(phone, { gymId: w.gymA.id, model: "Member", field: "phone", recordId: wanda.id }) } });
+    const before = sent.length;
+    const ctx = (await resolveTenant({ id: w.users.ownerA.id, name: w.users.ownerA.name, email: w.users.ownerA.email ?? "", isSuperAdmin: false }, "gym-a"))!;
+    const r = await createMemberAppInvite(ctx, wanda.id, "WHATSAPP", { ip: "127.0.0.1", userAgent: "vitest" });
+    expect(sent.length).toBe(before);
+    expect(r.sentTo).toBe("•••• 3299");
+    expect(r.whatsappUrl).toMatch(/^https:\/\/wa\.me\/919876543299\?text=/);
+    const text = decodeURIComponent(new URL(r.whatsappUrl!).searchParams.get("text")!);
+    expect(text).toContain("Hi Wanda");
+    const link = /\/app\/invite\/([\w-]+)/.exec(text)![1];
+    expect((await db.memberAppInvite.findUniqueOrThrow({ where: { id: r.inviteId }, select: { channel: true } })).channel).toBe("WHATSAPP");
+    expect((await callApi(inviteRedeemRoute.POST, { body: { token: link, name: "Wanda Wadia", password: "Wanda-Pass-111", device: device() } })).status).toBe(200);
   });
 
   it("expired invites and plans without the member app are refused", async () => {

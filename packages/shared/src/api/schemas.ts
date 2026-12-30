@@ -207,12 +207,14 @@ export const createMemberInviteRequestSchema = z.object({ channel: z.enum(["EMAI
 
 export const createMemberInviteResponseSchema = z.object({
   inviteId: z.string(),
-  channel: z.enum(["EMAIL", "SMS", "CODE"]),
+  channel: z.enum(["EMAIL", "SMS", "CODE", "WHATSAPP"]),
   expiresAt: isoDateTime,
   /** Front-desk code to read out or show — returned only for CODE invites, only this once. */
   code: z.string().nullable(),
-  /** Masked email/phone the link was sent to (EMAIL/SMS). */
+  /** Masked email/phone the link was sent to (EMAIL/SMS), or is for (WHATSAPP). */
   sentTo: z.string().nullable(),
+  /** WHATSAPP only: a wa.me link that opens WhatsApp with the invite typed in, for staff to send. */
+  whatsappUrl: z.string().nullable().optional(),
 });
 
 // ─────────────────────────────── Pagination ───────────────────────────────

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, MessageSquare, Smartphone, Ticket } from "lucide-react";
+import { Loader2, Mail, MessageCircle, Smartphone, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -22,20 +22,38 @@ type Props = {
   canManage: boolean;
 };
 
-/** Member app status on the web profile: invite (email, SMS or a code to read out) and access. */
+const CHANNEL_NAMES: Record<string, string> = { EMAIL: "email", SMS: "text message", WHATSAPP: "WhatsApp", CODE: "code" };
+
+/**
+ * Member app status on the web profile: invite (email, WhatsApp or a code to read out) and access.
+ * WhatsApp opens on this device with the invite typed in; the staff member presses send.
+ */
 export function MemberAppCard(p: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [code, setCode] = useState<{ code: string; expires: string } | null>(null);
+  const [whatsapp, setWhatsapp] = useState<string | null>(null);
 
-  const invite = (channel: "EMAIL" | "SMS" | "CODE") =>
+  const invite = (channel: "EMAIL" | "WHATSAPP" | "CODE") => {
+    // Opened now, while the click still counts, so the browser doesn't block it; filled in below.
+    const tab = channel === "WHATSAPP" ? window.open("about:blank", "_blank") : null;
     startTransition(async () => {
       const r = await inviteToAppAction(p.gymSlug, { memberId: p.memberId, channel });
-      if (!r.ok) return void toast.error(r.error);
+      if (!r.ok) {
+        tab?.close();
+        return void toast.error(r.error);
+      }
       if (r.data.code) setCode({ code: r.data.code, expires: new Date(r.data.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) });
-      else toast.success(`Invite sent to ${r.data.sentTo}.`);
+      else if (r.data.whatsappUrl) {
+        setWhatsapp(r.data.whatsappUrl);
+        if (tab) {
+          tab.opener = null;
+          tab.location.href = r.data.whatsappUrl;
+        }
+      } else toast.success(`Invite sent to ${r.data.sentTo}.`);
       router.refresh();
     });
+  };
 
   const setAccess = async (enabled: boolean) => {
     const r = await setAppAccessAction(p.gymSlug, { memberId: p.memberId, enabled });
@@ -69,7 +87,7 @@ export function MemberAppCard(p: Props) {
             <>
               <Badge variant="info">Invited</Badge>
               <span className="text-muted-foreground">
-                By {p.pendingInvite.channel.toLowerCase()}, valid until {p.pendingInvite.expires}
+                By {CHANNEL_NAMES[p.pendingInvite.channel] ?? p.pendingInvite.channel.toLowerCase()}, valid until {p.pendingInvite.expires}
               </span>
             </>
           ) : (
@@ -85,13 +103,22 @@ export function MemberAppCard(p: Props) {
           </div>
         )}
 
+        {whatsapp && (
+          <div role="status" className="rounded-lg border bg-muted/50 p-4 text-sm">
+            <p>WhatsApp opens with the invite for {p.firstName} typed in. Press send there.</p>
+            <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex font-semibold underline-offset-4 hover:underline">
+              Open WhatsApp again
+            </a>
+          </div>
+        )}
+
         {p.canManage && p.status !== "ACTIVE" && p.status !== "DISABLED" && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => invite("EMAIL")} disabled={pending || !p.hasEmail} title={p.hasEmail ? undefined : "Add an email address first"}>
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Mail aria-hidden />} Email invite
             </Button>
-            <Button variant="outline" size="sm" onClick={() => invite("SMS")} disabled={pending || !p.hasPhone} title={p.hasPhone ? undefined : "Add a mobile number first"}>
-              <MessageSquare aria-hidden /> Text invite
+            <Button variant="outline" size="sm" onClick={() => invite("WHATSAPP")} disabled={pending || !p.hasPhone} title={p.hasPhone ? undefined : "Add a mobile number first"}>
+              <MessageCircle aria-hidden /> WhatsApp invite
             </Button>
             <Button variant="outline" size="sm" onClick={() => invite("CODE")} disabled={pending || (!p.hasEmail && !p.hasPhone)}>
               <Ticket aria-hidden /> Show a code
