@@ -20,6 +20,9 @@ import { IN_USE, NOT_TRIAL, windowStart } from "./shared";
  */
 export const CONTACTED_DAYS = 7;
 
+/** Members whose freeze ended this recently are left off the list until they've had time to come back. */
+export const BACK_FROM_FREEZE_DAYS = 30;
+
 export type LeavingRow = {
   memberId: string;
   name: string;
@@ -70,15 +73,19 @@ async function loadLeaving(ctx: TenantContext): Promise<{ today: DateString; row
        SELECT m.id, m."firstName", m."lastName", m."memberNumber", m."phoneEnc", m."photoFileId", m."leavingContactedAt" AS "contactedAt",
               cur."endDate", cur.plan,
               (SELECT max(c."checkedInAt") FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED') AS "lastVisit",
-              (SELECT count(*) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $2)::int AS "visitsNow",
-              (SELECT count(*) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $3 AND c."checkedInAt" < $2)::int AS "visitsBefore",
+              (SELECT count(DISTINCT (c."checkedInAt" AT TIME ZONE $4)::date) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $2)::int AS "visitsNow",
+              (SELECT count(DISTINCT (c."checkedInAt" AT TIME ZONE $4)::date) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $3 AND c."checkedInAt" < $2)::int AS "visitsBefore",
               (SELECT min(f."startDate") FROM "Membership" f WHERE f."memberId" = m.id AND f.status <> 'CANCELLED' AND ${NOT_TRIAL("f")}) AS "firstStart",
               EXISTS (SELECT 1 FROM "Membership" n WHERE n."memberId" = m.id AND n."startDate" > cur."endDate" AND n.status <> 'CANCELLED' AND ${NOT_TRIAL("n")}) AS renewed
          FROM cur JOIN "Member" m ON m.id = cur."memberId"
-        WHERE m."deletedAt" IS NULL AND NOT m.prospect`,
+        WHERE m."deletedAt" IS NULL AND NOT m.prospect
+          -- Back from a pause in the last ${BACK_FROM_FREEZE_DAYS} days: their missed visits were the pause, not a drop.
+          AND NOT EXISTS (SELECT 1 FROM "MembershipFreeze" fz JOIN "Membership" fm ON fm.id = fz."membershipId"
+                           WHERE fm."memberId" = m.id AND fz."endDate" < $1::date AND fz."endDate" >= $1::date - ${BACK_FROM_FREEZE_DAYS})`,
       today,
       t30,
-      t60
+      t60,
+      tz
     )
   );
 

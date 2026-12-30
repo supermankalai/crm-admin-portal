@@ -1,5 +1,5 @@
 import "server-only";
-import { FREQUENCY_BUCKETS, frequencyBucket, perWeek, sharePct, type FrequencyKey } from "@/domain/analytics";
+import { FREQUENCY_BUCKETS, frequencyBucket, frequencyWindow, perWeek, sharePct, type FrequencyKey } from "@/domain/analytics";
 import { addDays, dayBounds, diffDays, type DateString } from "@/domain/dates";
 import type { DateRange } from "@/domain/reports";
 import { inTenant } from "@/server/tenant/guards";
@@ -18,12 +18,13 @@ async function frequency(ctx: TenantContext, range: DateRange) {
   const end = dayBounds(range.to, tz).end;
   const rows = await inTenant(ctx, (tx) =>
     tx.$queryRawUnsafe<{ id: string; n: number }[]>(
-      `SELECT m.id, (SELECT count(*) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $2 AND c."checkedInAt" < $3)::int AS n
+      `SELECT m.id, (SELECT count(DISTINCT (c."checkedInAt" AT TIME ZONE $4)::date) FROM "CheckIn" c WHERE c."memberId" = m.id AND c.result = 'ALLOWED' AND c."checkedInAt" >= $2 AND c."checkedInAt" < $3)::int AS n
          FROM "Member" m WHERE m."deletedAt" IS NULL AND NOT m.prospect
           AND EXISTS (SELECT 1 FROM "Membership" s WHERE s."memberId" = m.id AND ${IN_USE("s", "$1::date")})`,
       range.to,
       start,
-      end
+      end,
+      tz
     )
   );
   const days = diffDays(range.from, range.to) + 1;
@@ -51,7 +52,10 @@ export async function visitsAnalytics(ctx: TenantContext, range: DateRange) {
   // One after another: each query holds a pooled connection.
   const now = await frequency(ctx, range);
   const prev = await frequency(ctx, before);
-  return { now, before: prev, days };
+  // "How often" over a short period (e.g. "This month" on the 2nd) would put one visit at 3.5 a week.
+  const window = frequencyWindow(range);
+  const often = window === range ? now : await frequency(ctx, window);
+  return { now, before: prev, days, often, frequencyDays: diffDays(window.from, window.to) + 1, frequencyFrom: window.from };
 }
 
 /** Visits a week per member and the rare visitors, the last 30 days against the 30 before (Overview). */

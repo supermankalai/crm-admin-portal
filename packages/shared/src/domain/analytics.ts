@@ -1,3 +1,4 @@
+import { addDays, diffDays, type DateString } from "./dates";
 import { formatMoneyWhole } from "./money";
 import { normalisePhone } from "./phone";
 
@@ -48,6 +49,14 @@ export function frequencyBucket(visits: number, days: number): FrequencyKey {
   if (visits === 0) return "none";
   const w = perWeek(visits, days);
   return w < 1 ? "under1" : w < 2 ? "1to2" : w < 3 ? "2to3" : "3plus";
+}
+
+/** Days a "how often" judgement needs: a shorter period says little about visits a week. */
+export const FREQUENCY_MIN_DAYS = 7;
+
+/** The period to judge how often members came: the period itself, or the last 7 days to its end when shorter. */
+export function frequencyWindow(range: { from: DateString; to: DateString }): { from: DateString; to: DateString } {
+  return diffDays(range.from, range.to) + 1 >= FREQUENCY_MIN_DAYS ? range : { from: addDays(range.to, -(FREQUENCY_MIN_DAYS - 1)), to: range.to };
 }
 
 /** Whole percent of a part, or null when there's nothing to take a share of. */

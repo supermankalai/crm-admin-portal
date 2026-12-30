@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInsights, frequencyBucket, FREQUENCY_BUCKETS, missYouMessage, perWeek, riskLevel, sharePct, type InsightInput } from "@/domain/analytics";
+import { buildInsights, frequencyBucket, frequencyWindow, FREQUENCY_BUCKETS, missYouMessage, perWeek, riskLevel, sharePct, type InsightInput } from "@/domain/analytics";
 
 describe("riskLevel", () => {
   it("is high when someone stopped coming and their plan ends within 30 days", () => {
@@ -91,5 +91,15 @@ describe("missYouMessage", () => {
   });
   it("has no link without a phone number", () => {
     expect(missYouMessage({ name: "A", phone: null, gymName: "G" }).url).toBeNull();
+  });
+});
+
+describe("frequencyWindow", () => {
+  it("keeps a period of a week or more", () => {
+    expect(frequencyWindow({ from: "2026-12-01", to: "2026-12-30" })).toEqual({ from: "2026-12-01", to: "2026-12-30" });
+    expect(frequencyWindow({ from: "2026-12-01", to: "2026-12-07" })).toEqual({ from: "2026-12-01", to: "2026-12-07" });
+  });
+  it("widens a shorter period to the 7 days ending on its last day", () => {
+    expect(frequencyWindow({ from: "2027-01-01", to: "2027-01-02" })).toEqual({ from: "2026-12-27", to: "2027-01-02" });
   });
 });

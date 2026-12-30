@@ -216,3 +216,32 @@ describe("Review fixes", () => {
     expect(r.activeNow).toBe(7); // the 6 from the start plus Gita; not Tester
   });
 });
+
+describe("Known gaps", () => {
+  beforeAll(async () => {
+    // Make room under the test plan's member limit: earlier tests are done with these two.
+    await getOwnerDb().member.updateMany({ where: { id: { in: [ids.tester, ids.old] } }, data: { deletedAt: new Date() } });
+  });
+
+  it("a member back from a freeze in the last 30 days is not judged yet", async () => {
+    const back = await member("back", "Back", -80, 10);
+    await getOwnerDb().membershipFreeze.create({ data: { gymId: w.gymA.id, membershipId: back.membershipId, startDate: fromDateString(addDays(today(), -25)), endDate: fromDateString(addDays(today(), -5)), reason: "Travel" } });
+    await visits(back.id, 26, 6);
+    const r = await listLeaving(ownerA);
+    expect(r.rows.find((x) => x.memberId === back.id)).toBeUndefined();
+  });
+
+  it("two punches on the same day count as one visit", async () => {
+    const dup = await member("dup", "Dup", -200, 90);
+    await visits(dup.id, 1, 8); // the last 30 days: 8 days, one punch each
+    await visits(dup.id, 31, 8); // the 30 before: 8 days...
+    await visits(dup.id, 31, 8); // ...with an entry and an exit punch each
+    const r = await listLeaving(ownerA);
+    expect(r.rows.find((x) => x.memberId === dup.id)).toBeUndefined();
+  });
+
+  it("a period shorter than a week is judged over the last 7 days", async () => {
+    const r = await visitsAnalytics(ownerA, { from: today(), to: today() });
+    expect(r.frequencyDays).toBe(7);
+  });
+});
