@@ -85,6 +85,11 @@ beforeAll(async () => {
   await invoice(ids.priya, 1, 80_000);
   await invoice(ids.meena, 2, 180_000, { status: "PAID" });
   await invoice(ids.fathima, 3, 0, { isTest: true });
+  // A ₹0 invoice left open owes nothing; a trial visitor's unpaid invoice does count.
+  await owner.invoice.create({
+    data: { gymId: w.gymA.id, number: 4, memberId: ids.kiran, status: "OPEN", currency: "INR", subtotalMinor: 0, taxMinor: 0, totalMinor: 0, amountPaidMinor: 0, issuedAt: new Date(), dueDate: fromDateString(t) },
+  });
+  await invoice(ids.sneha, 5, 0);
 });
 
 afterAll(disconnectAll);
@@ -106,7 +111,7 @@ describe("members list for the split view", () => {
 
   it("counts each filter chip exactly as the list shows it", async () => {
     const c = await memberFilterCounts(ownerA);
-    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1, nofinger: null, dues: 1 });
+    expect(c).toEqual({ all: 8, active: 4, ending: 2, expired: 1, frozen: 1, none: 2, trial: 1, nofinger: null, dues: 2 });
     for (const key of ["active", "ending", "expired", "frozen", "none", "trial", "dues"] as const) {
       expect((await listMembers(ownerA, { status: key })).total, key).toBe(c[key]);
     }
@@ -124,7 +129,10 @@ describe("members list for the split view", () => {
 describe("what members owe", () => {
   it("lists members with an open invoice under Has dues, with the amount on each row", async () => {
     const r = await listMembers(ownerA, { status: "dues" });
-    expect(r.rows.map((m) => [m.name, m.pendingMinor])).toEqual([["Priya Raman", 100_000]]);
+    expect(r.rows.map((m) => [m.name, m.pendingMinor]).sort()).toEqual([
+      ["Priya Raman", 100_000],
+      ["Sneha Iyer", 180_000],
+    ]);
     const all = await listMembers(ownerA, {});
     expect(all.rows.find((m) => m.id === ids.meena)?.pendingMinor).toBe(0);
   });

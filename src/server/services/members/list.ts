@@ -52,7 +52,8 @@ export async function memberListWhere(ctx: TenantContext, tx: Tx, filters: Membe
   const status = filters.status === "dues" && !ctx.permissions.has("payments.view") ? undefined : filters.status;
   const base: Prisma.MemberWhereInput[] = [
     visibilityWhere(ctx),
-    filters.includeProspects ? {} : { prospect: status === "trial" },
+    // Money owed counts whoever owes it, trial visitors too (as on Pending payments).
+    filters.includeProspects || status === "dues" ? {} : { prospect: status === "trial" },
     statusWhere(status, today),
     searchWhere(ctx, filters.q),
     ...moreWhere(ctx, filters, today),

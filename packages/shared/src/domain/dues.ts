@@ -137,8 +137,9 @@ function matches(row: DueMemberRow, q: string): boolean {
   const needle = q.toLowerCase();
   if (row.name.toLowerCase().includes(needle)) return true;
   if (formatMemberNumber(row.memberNumber).toLowerCase() === needle) return true;
+  // Phone digits only for a search without letters (INV-000012 is an invoice number, not a phone).
   const d = digits(q);
-  if (d.length >= 4 && row.phone && digits(row.phone).includes(d)) return true;
+  if (!/[a-z]/i.test(q) && d.length >= 4 && row.phone && digits(row.phone).includes(d)) return true;
   return row.invoices.some((i) => formatInvoiceNumber(i.number).toLowerCase() === needle);
 }
 

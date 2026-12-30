@@ -12,7 +12,7 @@ import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { memberCrypto, todayFor, visibilityWhere } from "../members/shared";
 
-type PaymentLine = { amountMinor: number; method: "CASH" | "CARD" | "TRANSFER" | "ONLINE"; receivedAt: Date };
+type PaymentLine = { amountMinor: number; method: "CASH" | "CARD" | "TRANSFER" | "ONLINE"; receivedAt: Date; status: "COMPLETED" | "PARTIALLY_REFUNDED" | "REFUNDED" | "VOID" };
 
 /**
  * Everyone who still owes money: open invoices with something left to pay, one row per member.
@@ -51,14 +51,14 @@ async function loadDues(ctx: TenantContext, tx: Tx, today: DateString): Promise<
   );
 }
 
-/** Each member's latest payment (any invoice), so staff can see when they last paid. */
+/** Each member's latest payment (any invoice) that wasn't voided or fully refunded. */
 async function lastPayments(tx: Tx, memberIds: string[]): Promise<Map<string, PaymentLine>> {
   if (!memberIds.length) return new Map();
   const found = await tx.payment.findMany({
-    where: { memberId: { in: memberIds }, deletedAt: null, isTest: false, status: { not: "VOID" } },
+    where: { memberId: { in: memberIds }, deletedAt: null, isTest: false, status: { notIn: ["VOID", "REFUNDED"] } },
     orderBy: { receivedAt: "desc" },
     distinct: ["memberId"],
-    select: { memberId: true, amountMinor: true, method: true, receivedAt: true },
+    select: { memberId: true, amountMinor: true, method: true, receivedAt: true, status: true },
   });
   return new Map(found.map((p) => [p.memberId, p]));
 }
@@ -78,7 +78,7 @@ export async function listDues(ctx: TenantContext, opts: DuesListOptions) {
       ? await tx.payment.findMany({
           where: { invoiceId: { in: invoiceIds }, deletedAt: null, status: { not: "VOID" } },
           orderBy: { receivedAt: "asc" },
-          select: { invoiceId: true, amountMinor: true, method: true, receivedAt: true },
+          select: { invoiceId: true, amountMinor: true, method: true, receivedAt: true, status: true },
         })
       : [];
     const paymentsBy = new Map<string, PaymentLine[]>();

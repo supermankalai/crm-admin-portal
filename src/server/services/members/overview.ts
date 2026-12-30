@@ -18,7 +18,7 @@ export async function memberFilterCounts(ctx: TenantContext): Promise<FilterCoun
   const today = todayFor(ctx);
   return inTenant(ctx, async (tx) => {
     const count = (status: MemberStatusFilter | undefined) =>
-      tx.member.count({ where: { AND: [visibilityWhere(ctx), { prospect: status === "trial" }, statusWhere(status, today)] } });
+      tx.member.count({ where: { AND: [visibilityWhere(ctx), status === "dues" ? {} : { prospect: status === "trial" }, statusWhere(status, today)] } });
     // One after another: a transaction runs one query at a time.
     const all = await count(undefined);
     const active = await count("active");

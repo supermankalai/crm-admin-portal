@@ -20,6 +20,8 @@ import { RecordPaymentButton } from "../../invoices/[invoiceId]/invoice-actions"
 type Row = DuesList["rows"][number];
 type Shared = { gymSlug: string; base: string; gymName: string; currency: string; timeZone: string; canRecord: boolean };
 
+const REFUND_NOTE: Partial<Record<string, string>> = { REFUNDED: " (refunded)", PARTIALLY_REFUNDED: " (part refunded)" };
+
 const TONE: Record<DueTone, string> = {
   bad: "bg-bad/10 text-bad-text",
   warn: "bg-warn/12 text-warn-text",
@@ -103,7 +105,9 @@ function MemberPanel({ row, s, open, onOpenChange }: { row: Row; s: Shared; open
               Due {formatDate(i.dueDate)} ·{" "}
               {i.payments.length === 0
                 ? "no payments yet"
-                : i.payments.map((p) => `${money(p.amountMinor)} ${ALL_PAYMENT_METHOD_LABELS[p.method].toLowerCase()} on ${formatDate(p.receivedAt, s.timeZone)}`).join(", ")}
+                : i.payments
+                    .map((p) => `${money(p.amountMinor)} ${ALL_PAYMENT_METHOD_LABELS[p.method].toLowerCase()} on ${formatDate(p.receivedAt, s.timeZone)}${REFUND_NOTE[p.status] ?? ""}`)
+                    .join(", ")}
             </p>
             {s.canRecord && (
               <div>

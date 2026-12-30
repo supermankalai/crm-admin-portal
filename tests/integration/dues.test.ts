@@ -20,6 +20,7 @@ let trainerA: TenantContext;
 let seq = 500;
 let invoiceNo = 0;
 const ids: Record<string, string> = {};
+let arjunInvoice: string;
 
 async function member(key: string, firstName: string, phone: string | null = null) {
   const id = createId();
@@ -77,7 +78,7 @@ beforeAll(async () => {
   trainerA = (await resolveTenant(u(trainerUser), "gym-a"))!;
 
   // Arjun: part-paid, 15 days overdue. Sneha: one overdue, one due in 7 days. Meena: due in 3 days.
-  await invoice(await member("arjun", "Arjun", "+919003177812"), 1_200_000, 600_000, -15);
+  arjunInvoice = await invoice(await member("arjun", "Arjun", "+919003177812"), 1_200_000, 600_000, -15);
   await invoice(await member("sneha", "Sneha"), 250_000, 0, -25);
   await invoice(ids.sneha, 400_000, 200_000, 7);
   await invoice(await member("meena", "Meena"), 250_000, 100_000, 3);
@@ -88,6 +89,10 @@ beforeAll(async () => {
   await invoice(await member("gone", "Gone"), 250_000, 0, -5);
   await owner.member.update({ where: { id: ids.gone }, data: { deletedAt: new Date() } });
   await invoice(w.memberB.id, 999_900, 0, -5, { gymId: w.gymB.id });
+  // A refunded payment after Arjun's real one: not his "last payment", and marked in the panel.
+  await owner.payment.create({
+    data: { gymId: w.gymA.id, memberId: ids.arjun, invoiceId: arjunInvoice, amountMinor: 50_000, currency: "INR", method: "CARD", status: "REFUNDED", receivedAt: new Date(Date.now() + 60_000), recordedById: w.staff.ownerA.id },
+  });
   // The trainer's only client is Meena.
   await owner.trainerClient.create({ data: { gymId: w.gymA.id, trainerId: trainerStaff.id, memberId: ids.meena } });
 });
@@ -110,7 +115,10 @@ describe("listDues", () => {
     expect(arjun[0].phone).toBe("+919003177812");
     expect(arjun[0].due.text).toBe("15 days overdue");
     expect(arjun[0].lastPayment?.amountMinor).toBe(600_000);
-    expect(arjun[0].invoices[0].payments.map((p) => p.amountMinor)).toEqual([600_000]);
+    expect(arjun[0].invoices[0].payments.map((p) => [p.amountMinor, p.status])).toEqual([
+      [600_000, "COMPLETED"],
+      [50_000, "REFUNDED"],
+    ]);
   });
 
   it("filters and sorts like the page", async () => {

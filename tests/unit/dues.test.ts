@@ -104,6 +104,12 @@ describe("pickDues", () => {
     expect(ids(pickDues(rows, { q: "INV-000212" }))).toEqual(["rahul"]);
     expect(ids(pickDues(rows, { q: "  " })).length).toBe(6);
   });
+
+  it("doesn't match an invoice number against phone digits", () => {
+    const zed = groupDues([inv({ id: "z", number: 9, memberId: "zed", memberName: "Zed", phone: "+919000012345", totalMinor: 1, amountPaidMinor: 0, dueDate: TODAY })], TODAY);
+    expect(ids(pickDues(zed, { q: "INV-000012" }))).toEqual([]);
+    expect(ids(pickDues(zed, { q: "000012" }))).toEqual(["zed"]);
+  });
 });
 
 describe("duesReminder", () => {

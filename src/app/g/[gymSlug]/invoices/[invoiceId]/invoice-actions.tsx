@@ -58,7 +58,16 @@ export function RecordPaymentButton({
   const e = form.formState.errors;
   return (
     <>
-      <Button onClick={() => setOpen(true)} size={size} className="print:hidden">
+      <Button
+        onClick={() => {
+          // Fresh each time: after a part payment (or on a list where the row's invoice changes) the
+          // form must not keep the invoice, amount, method or reference it first opened with.
+          form.reset({ invoiceId, amount: minorToMajorInput(outstandingMinor), method: "CASH", reference: "" });
+          setOpen(true);
+        }}
+        size={size}
+        className="print:hidden"
+      >
         <Wallet aria-hidden /> {label}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>

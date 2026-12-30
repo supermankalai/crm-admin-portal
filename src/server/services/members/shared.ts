@@ -49,8 +49,9 @@ export function statusWhere(status: MemberStatusFilter | undefined, today: DateS
     case "none":
       return { memberships: { none: {} } };
     case "dues":
-      // Something left to pay on an open invoice (Pending payments' rule; test data left out).
-      return { invoices: { some: { status: "OPEN", deletedAt: null, isTest: false } } };
+      // Something left to pay on an open invoice (Pending payments' rule; test data left out). A paid
+      // invoice turns PAID, so an open one with nothing owed is a ₹0 invoice: totalMinor > 0 skips it.
+      return { invoices: { some: { status: "OPEN", deletedAt: null, isTest: false, totalMinor: { gt: 0 } } } };
     case "nofinger":
       // Training today; who of them has no fingerprint is narrowed by the caller (device data).
       return { memberships: { some: f.activeNow } };
