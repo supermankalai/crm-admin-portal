@@ -21,14 +21,14 @@ type Setup = {
   trainers: { id: string; name: string }[];
 };
 
-/** `canScheduleOnline`: the plan includes live sessions, so classes can be online or hybrid. */
-export function SessionForm({ gymSlug, setup, today, canScheduleOnline = false }: { gymSlug: string; setup: Setup; today: string; canScheduleOnline?: boolean }) {
+/** `canScheduleOnline`: the plan includes live sessions, so classes can be online or hybrid. `date` pre-fills the day. */
+export function SessionForm({ gymSlug, setup, today, date, canScheduleOnline = false }: { gymSlug: string; setup: Setup; today: string; date?: string; canScheduleOnline?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const first = setup.classTypes[0];
   const form = useForm<z.input<typeof sessionSchema>, unknown, z.output<typeof sessionSchema>>({
     resolver: zodResolver(sessionSchema),
-    defaultValues: { classTypeId: first?.id ?? "", trainerId: setup.trainers[0]?.id ?? "", deliveryMode: "IN_PERSON", roomId: setup.rooms[0]?.id ?? "", date: today, startTime: "18:00", durationMinutes: first?.durationMinutes ?? 60, capacity: first?.defaultCapacity ?? 15, repeatWeeks: 1 },
+    defaultValues: { classTypeId: first?.id ?? "", trainerId: setup.trainers[0]?.id ?? "", deliveryMode: "IN_PERSON", roomId: setup.rooms[0]?.id ?? "", date: date ?? today, startTime: "18:00", durationMinutes: first?.durationMinutes ?? 60, capacity: first?.defaultCapacity ?? 15, repeatWeeks: 1 },
   });
   const e = form.formState.errors;
   const online = useWatch({ control: form.control, name: "deliveryMode" }) === "ONLINE";
