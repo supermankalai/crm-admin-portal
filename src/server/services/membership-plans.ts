@@ -43,7 +43,8 @@ function sellOnlineFor(ctx: TenantContext, input: MembershipPlanInput, current: 
   throw new ValidationError(SELL_ONLINE_PROBLEM_TEXT[problem], { sellOnline: [SELL_ONLINE_PROBLEM_TEXT[problem]] });
 }
 
-function planData(input: MembershipPlanInput) {
+/** `current`: the plan's limit today (0 for a new plan), kept when the caller leaves it out. */
+function planData(input: MembershipPlanInput, currentMaxDiscountPct: number) {
   return {
     name: input.name,
     description: input.description,
@@ -55,6 +56,7 @@ function planData(input: MembershipPlanInput) {
     maxFreezeDays: input.maxFreezeDays,
     cancellationNoticeDays: input.cancellationNoticeDays,
     cancellationFeeMinor: input.cancellationFee,
+    maxDiscountPct: input.maxDiscountPct ?? currentMaxDiscountPct,
     isActive: input.isActive,
   };
 }
@@ -68,7 +70,7 @@ export async function createMembershipPlan(ctx: TenantContext, input: Membership
   assertCan(ctx, "plans.manage");
   try {
     return await inTenant(ctx, async (tx) => {
-      const data = { ...planData(input), sellOnline: sellOnlineFor(ctx, input, false) };
+      const data = { ...planData(input, 0), sellOnline: sellOnlineFor(ctx, input, false) };
       const plan = await tx.membershipPlan.create({ data: { gymId: ctx.gym.id, ...data }, select: { id: true } });
       await recordAudit(tx, ctx, { action: "plan.create", entityType: "MembershipPlan", entityId: plan.id, changes: data }, meta);
       return plan;
@@ -88,7 +90,7 @@ export async function updateMembershipPlan(ctx: TenantContext, planId: string, i
     return await inTenant(ctx, async (tx) => {
       const before = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } } });
       if (!before) throw new NotFoundError("Plan not found.");
-      const data = { ...planData(input), sellOnline: sellOnlineFor(ctx, input, before.sellOnline) };
+      const data = { ...planData(input, before.maxDiscountPct), sellOnline: sellOnlineFor(ctx, input, before.sellOnline) };
       await tx.membershipPlan.update({ where: { id: planId }, data, select: { id: true } });
       const changes = Object.fromEntries(
         (Object.keys(data) as (keyof typeof data)[]).filter((k) => before[k] !== data[k]).map((k) => [k, { from: before[k], to: data[k] }])

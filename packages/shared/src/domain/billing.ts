@@ -85,6 +85,34 @@ export function priceMembershipSale(
   };
 }
 
+/**
+ * Discounts on a membership sale. Each plan sets the most front desk and trainers may give, as a
+ * whole percentage of its price (0 = none). Owners and managers may go over it. No one may give
+ * more than the price.
+ */
+export function discountLimitMinor(priceMinor: number, maxDiscountPct: number): number {
+  return Math.floor((priceMinor * maxDiscountPct) / 100);
+}
+
+export type DiscountProblem = "negative" | "more_than_price" | "above_limit";
+
+export function discountProblem(a: { priceMinor: number; discountMinor: number; maxDiscountPct: number; canExceed: boolean }): DiscountProblem | null {
+  if (a.discountMinor < 0) return "negative";
+  if (a.discountMinor > a.priceMinor) return "more_than_price";
+  if (!a.canExceed && a.discountMinor > discountLimitMinor(a.priceMinor, a.maxDiscountPct)) return "above_limit";
+  return null;
+}
+
+export function canExceedDiscountLimit(role: "OWNER" | "MANAGER" | "FRONT_DESK" | "TRAINER"): boolean {
+  return role === "OWNER" || role === "MANAGER";
+}
+
+/** "10%", "12.5%": the discount as a share of the price, for invoices and the audit log. */
+export function discountPercentLabel(discountMinor: number, priceMinor: number): string {
+  if (priceMinor <= 0) return "0%";
+  return `${Math.round((discountMinor / priceMinor) * 1000) / 10}%`;
+}
+
 /** The headline on a paid invoice: money that went back is never "paid in full". */
 export function paidInvoiceLabel(amountPaidMinor: number, refundedMinor: number): "Paid in full" | "Refunded" | "Part refunded" {
   if (refundedMinor <= 0) return "Paid in full";

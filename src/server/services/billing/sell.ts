@@ -1,7 +1,8 @@
 import "server-only";
 import { createId } from "@paralleldrive/cuid2";
 import { addDays, fromDateString, toDateString } from "@/domain/dates";
-import { priceMembershipSale, renewalStartDate } from "@/domain/billing";
+import { canExceedDiscountLimit, discountLimitMinor, discountPercentLabel, discountProblem, priceMembershipSale, renewalStartDate, type DiscountProblem } from "@/domain/billing";
+import { formatMoneyFigure } from "@/domain/money";
 import { membershipStateOn } from "@/domain/membership";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { NotFoundError, ValidationError } from "@/server/errors";
@@ -50,8 +51,24 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
     if (member.prospect) await assertWithinLimit(ctx, tx, "members");
     const plan = await tx.membershipPlan.findFirst({ where: { id: input.planId, deletedAt: null } });
     if (!plan || !plan.isActive) throw new ValidationError("Choose a plan that is on sale.", { planId: ["Choose a plan that is on sale."] });
-    return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, pay: { ...input, recordedById: staffId } }, meta);
+    const discountMinor = input.discountMinor ?? 0;
+    const canExceed = canExceedDiscountLimit(ctx.role);
+    const problem = discountProblem({ priceMinor: plan.priceMinor, discountMinor, maxDiscountPct: plan.maxDiscountPct, canExceed });
+    if (problem) {
+      const text = discountProblemText(problem, plan, ctx.gym.currency);
+      throw new ValidationError(text, { discount: [text] });
+    }
+    const discount = discountMinor > 0 ? { minor: discountMinor, reason: input.discountReason ?? null, aboveLimit: discountMinor > discountLimitMinor(plan.priceMinor, plan.maxDiscountPct) } : undefined;
+    return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, discount, pay: { ...input, recordedById: staffId } }, meta);
   });
+}
+
+function discountProblemText(problem: DiscountProblem, plan: { name: string; priceMinor: number; maxDiscountPct: number }, currency: string): string {
+  if (problem === "negative") return "The discount can't be below zero.";
+  if (problem === "more_than_price") return "The discount can't be more than the plan's price.";
+  if (plan.maxDiscountPct === 0) return `${plan.name} allows no discount. Ask an owner or manager to sell this one.`;
+  const limit = formatMoneyFigure(discountLimitMinor(plan.priceMinor, plan.maxDiscountPct), currency);
+  return `${plan.name} allows up to ${plan.maxDiscountPct}% (${limit}) off. Lower the discount, or ask an owner or manager to sell this one.`;
 }
 
 type SalePlan = { id: string; name: string; type: PlanType; priceMinor: number; durationDays: number; classCredits: number | null };
@@ -63,6 +80,8 @@ export type SaleArgs = {
   today: DateString;
   /** A price fixed earlier (online purchases keep the price shown when the member tapped Pay). */
   priced?: { subtotalMinor: number; taxMinor: number; totalMinor: number };
+  /** Taken off the plan's price before tax; already checked against the plan's limit. */
+  discount?: { minor: number; reason: string | null; aboveLimit: boolean };
   pay: PayAtSale & { recordedById: string | null };
   /** Created by a payment made with Razorpay test keys. */
   isTest?: boolean;
@@ -76,7 +95,8 @@ export type SaleArgs = {
  */
 export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: SaleArgs, meta: RequestMeta) {
   const { plan, today } = args;
-  let sale = priceMembershipSale(plan, ctx.gym.taxRateBps, args.startDate, today);
+  const discountMinor = args.discount?.minor ?? 0;
+  let sale = priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - discountMinor }, ctx.gym.taxRateBps, args.startDate, today);
   if (args.priced) sale = { ...sale, ...args.priced };
 
   // A free trial ends when the paid membership starts (it never blocks the sale).
@@ -108,7 +128,7 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       planId: plan.id,
       startDate: fromDateString(sale.startDate),
       endDate: fromDateString(sale.endDate),
-      priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor,
+      priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor - discountMinor,
       classCreditsRemaining: sale.classCredits,
       isTest: !!args.isTest,
     },
@@ -125,6 +145,8 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       membershipId,
       currency: ctx.gym.currency,
       subtotalMinor: sale.subtotalMinor,
+      discountMinor,
+      discountReason: args.discount?.reason ?? null,
       taxMinor: sale.taxMinor,
       totalMinor: sale.totalMinor,
       issuedAt: new Date(),
@@ -142,7 +164,18 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     action: "membership.sell",
     entityType: "Membership",
     entityId: membershipId,
-    changes: { plan: plan.name, startDate: sale.startDate, endDate: sale.endDate, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, ...(args.pay.method === "ONLINE" ? { via: "online" } : {}) },
+    changes: {
+      plan: plan.name,
+      startDate: sale.startDate,
+      endDate: sale.endDate,
+      invoiceNumber,
+      totalMinor: sale.totalMinor,
+      paidMinor,
+      ...(args.pay.method === "ONLINE" ? { via: "online" } : {}),
+      ...(args.discount
+        ? { discountMinor, discountPercent: discountPercentLabel(discountMinor, plan.priceMinor), discountAboveLimit: args.discount.aboveLimit, discountReason: args.discount.reason }
+        : {}),
+    },
   }, meta);
 
   return { membershipId, invoiceId: invoice.id, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, startDate: sale.startDate, endDate: sale.endDate };
