@@ -27,6 +27,7 @@ export type NavIcon =
   | "announcements"
   | "workouts"
   | "pt"
+  | "ptClients"
   | "leads"
   | "forms"
   | "ads"
@@ -54,7 +55,8 @@ export const GYM_NAV: NavItem[] = [
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },
   { label: "Classes", path: "classes", icon: "classes", permission: "classes.view", hub: "classes", keywords: ["timetable", "sessions", "live"] },
   { label: "My schedule", path: "schedule", icon: "schedule", permission: "schedule.view", hub: "classes", keywords: ["calendar", "my classes"] },
-  { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "clients", "trainer"] },
+  { label: "PT clients", path: "pt/clients", icon: "ptClients", permission: "workouts.manage", hub: "classes", keywords: ["pt", "personal training", "clients", "trainer", "sessions left"] },
+  { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "trainer", "packages", "sessions"] },
   { label: "Workout plans", path: "workouts", icon: "workouts", permission: "workouts.manage", hub: "classes", keywords: ["exercise", "routine"] },
   { label: "Leads", path: "marketing", icon: "leads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["marketing", "enquiries", "lead board", "follow up", "trial"] },
   { label: "Lead forms", path: "marketing/forms", icon: "forms", permission: "marketing.manage", hub: "grow", feature: "marketing", group: "Find members", keywords: ["join page", "qr", "poster", "marketing"] },

@@ -7,6 +7,7 @@ import { generateGymNotifications } from "@/server/notifications";
 import { refundPayment, voidInvoice } from "@/server/services/billing/payments";
 import { assignTrainer } from "@/server/services/pt/assignments";
 import { archivePackage, listPackages, memberPackages, savePackage, sellPackage, setCreditsRequired } from "@/server/services/pt/packages";
+import { listPtClients } from "@/server/services/pt/clients";
 import { trainerReport } from "@/server/services/pt/report";
 import { bookSession, closeSession } from "@/server/services/pt/sessions";
 import { exportReport } from "@/server/services/reports";
@@ -236,3 +237,19 @@ describe("isolation", () => {
   });
 });
 
+
+describe("the PT clients list", () => {
+  it("shows sessions left and when the package ends, the same for managers and the member's trainers", async () => {
+    await sell(ownerA, ids.two);
+    const live = (await memberPackages(ownerA, w.memberA.id)).filter((p) => p.state === "active" || p.state === "upcoming" || p.state === "used_up");
+    const left = live.reduce((n, p) => n + p.remaining, 0);
+    const total = live.reduce((n, p) => n + p.sessionsTotal, 0);
+    const row = (await listPtClients(ownerA, {})).clients.find((c) => c.memberId === w.memberA.id)!;
+    expect(row.pkg).toMatchObject({ left, total });
+    expect(row.pkg!.endsOn >= today()).toBe(true);
+    expect(row.flags.low).toBe(left <= 2);
+    const mine = (await listPtClients(trainer1, {})).clients.find((c) => c.memberId === w.memberA.id)!;
+    expect(mine.pkg).toEqual(row.pkg);
+    expect(mine.flags).toEqual(row.flags);
+  });
+});

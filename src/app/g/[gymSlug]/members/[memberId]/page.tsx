@@ -35,6 +35,7 @@ import { listPackages, memberPackages } from "@/server/services/pt/packages";
 import { memberWhatsApp } from "@/server/services/whatsapp/history";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { SellPackageDialog } from "../../pt/package-forms";
+import { PtClientView } from "../../pt/pt-client-view";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
@@ -48,8 +49,9 @@ import { WhatsAppCard } from "./whatsapp-card";
 
 export const metadata: Metadata = { title: "Member" };
 
-const TABS = ["overview", "memberships", "payments", "attendance", "notes", "details"] as const;
+const TABS = ["overview", "memberships", "payments", "attendance", "pt", "notes", "details"] as const;
 type Tab = (typeof TABS)[number];
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", memberships: "Memberships", payments: "Payments", attendance: "Attendance", pt: "Personal training", notes: "Notes", details: "Details" };
 
 const CHECK_IN_METHOD: Record<string, string> = { QR: "QR code", MEMBER_ID: "Member ID", NAME_SEARCH: "Name search", BIOMETRIC: "Device" };
 const CHECK_IN_RESULT: Record<string, { text: string; tone: RowTone }> = {
@@ -138,8 +140,19 @@ export default async function MemberProfilePage({
   const canEditMember = hasPermission(ctx, "members.edit") || hasPermission(ctx, "members.editContact");
   const freezeRequests = await pendingFreezeRequests(ctx, memberId);
 
+  // PT packages: for whoever sells them (front desk too) or coaches. The header's PT button needs them on every tab.
+  const showPt = hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage");
+  const [ptPackages, ptCatalog, ptTrainers] = await Promise.all([
+    showPt ? memberPackages(ctx, member.id) : Promise.resolve(null),
+    showPt && canSell ? listPackages(ctx, { activeOnly: true }) : Promise.resolve([]),
+    showPt && canSell ? listTrainers(ctx) : Promise.resolve([]),
+  ]);
+  // Personal training: for members with a trainer or a PT package, shown to managers and the member's own trainers.
+  const canCoach = hasPermission(ctx, "workouts.manage") && !!ctx.staffId && (hasPermission(ctx, "pt.manage") || profile.trainers.some((t) => t.id === ctx.staffId));
+  const hasPt = profile.trainers.length > 0 || (ptPackages?.length ?? 0) > 0;
+
   const requested = (await searchParams).tab as Tab | undefined;
-  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : true));
+  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : t === "pt" ? canCoach && hasPt : true));
   const tab: Tab = requested && available.includes(requested) ? requested : "overview";
   const base = `${gymBase(gymSlug)}/members/${memberId}`;
   const tabHref = (t: Tab) => (t === "overview" ? base : `${base}?tab=${t}`);
@@ -180,13 +193,6 @@ export default async function MemberProfilePage({
     // The header's biometric button needs this on every tab.
     !member.prospect ? memberDeviceAccess(ctx, member.id) : Promise.resolve(null),
     showOverview || tab === "details" ? memberWhatsApp(ctx, member.id) : Promise.resolve(null),
-  ]);
-  // PT packages: for whoever sells them (front desk too) or coaches. The header's PT button needs them on every tab.
-  const showPt = hasPermission(ctx, "payments.record") || hasPermission(ctx, "workouts.manage");
-  const [ptPackages, ptCatalog, ptTrainers] = await Promise.all([
-    showPt ? memberPackages(ctx, member.id) : Promise.resolve(null),
-    showPt && canSell ? listPackages(ctx, { activeOnly: true }) : Promise.resolve([]),
-    showPt && canSell ? listTrainers(ctx) : Promise.resolve([]),
   ]);
 
   const month = today.slice(0, 7);
@@ -309,13 +315,16 @@ export default async function MemberProfilePage({
             active={tab}
             tabs={available.map((t) => ({
               key: t,
-              label: t[0].toUpperCase() + t.slice(1),
+              label: TAB_LABELS[t],
               href: tabHref(t),
               count: t === "memberships" ? profile.memberships.length : t === "notes" ? profile.notes.length : undefined,
             }))}
           />
         </div>
 
+        {tab === "pt" ? (
+          <div className="h-5" />
+        ) : (
         <div key={tab} className="animate-page-in p-5 sm:p-7">
           {tab === "overview" && (
             <div className="grid grid-cols-1 gap-x-10 gap-y-9 xl:grid-cols-2">
@@ -669,7 +678,7 @@ export default async function MemberProfilePage({
                   <Detail label="Trainer">
                     {profile.trainers.length ? profile.trainers.map((t) => t.name).join(", ") : "None"}
                     {hasPermission(ctx, "workouts.manage") && (profile.trainers.length > 0 || hasPermission(ctx, "pt.manage")) && (
-                      <Link href={`${gymBase(gymSlug)}/pt/clients/${member.id}`} className="ml-2 font-semibold underline-offset-4 hover:underline">
+                      <Link href={available.includes("pt") ? tabHref("pt") : `${gymBase(gymSlug)}/pt/clients/${member.id}`} className="ml-2 font-semibold underline-offset-4 hover:underline">
                         {profile.trainers.length ? "PT results" : "Assign a trainer"}
                       </Link>
                     )}
@@ -679,7 +688,14 @@ export default async function MemberProfilePage({
             </div>
           )}
         </div>
+        )}
       </section>
+
+      {tab === "pt" && (
+        <div key="pt" className="animate-page-in">
+          <PtClientView ctx={ctx} gymSlug={gymSlug} memberId={member.id} variant="tab" />
+        </div>
+      )}
 
       {tab === "overview" && ptPackages && (ptPackages.length > 0 || canSell) && (
         <section

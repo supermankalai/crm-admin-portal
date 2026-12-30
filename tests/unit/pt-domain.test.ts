@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completionRate, noShowRate, packageState, pickPackage, ptAssignedMemberText, ptCreditsLowMemberText, ptPackageExpiringText, targetProgress } from "@/domain/pt";
+import { completionRate, noShowRate, packageState, pickPackage, ptAssignedMemberText, ptClientFlags, ptPackageSummary, ptCreditsLowMemberText, ptPackageExpiringText, targetProgress } from "@/domain/pt";
 import { ptPackageSchema, sellPtPackageSchema } from "@/lib/validation/pt";
 import { assignTrainerSchema, bookPtSessionSchema, targetsFrom } from "@/lib/validation/pt";
 
@@ -125,5 +125,49 @@ describe("PT packages", () => {
     expect(sellPtPackageSchema.safeParse(sale).success).toBe(false); // part payment needs an amount
     expect(sellPtPackageSchema.parse({ ...sale, amount: "500" })).toMatchObject({ amountMinor: 50_000, trainerId: null });
     expect(sellPtPackageSchema.safeParse({ ...sale, payNow: "full", method: "TRANSFER" }).success).toBe(false); // transfers need a reference
+  });
+});
+
+describe("ptPackageSummary", () => {
+  const today = "2026-12-30";
+  it("is null with no live package", () => {
+    expect(ptPackageSummary([], today)).toBeNull();
+    expect(ptPackageSummary([{ state: "expired", remaining: 0, sessionsTotal: 12, expiresOn: "2026-12-01" }, { state: "cancelled", remaining: 0, sessionsTotal: 8, expiresOn: "2027-02-01" }], today)).toBeNull();
+  });
+  it("adds up live packages and ends on the soonest one with sessions left", () => {
+    const s = ptPackageSummary(
+      [
+        { state: "active", remaining: 2, sessionsTotal: 12, expiresOn: "2027-01-09" },
+        { state: "upcoming", remaining: 8, sessionsTotal: 8, expiresOn: "2027-03-01" },
+        { state: "expired", remaining: 0, sessionsTotal: 10, expiresOn: "2026-11-01" },
+      ],
+      today
+    );
+    expect(s).toEqual({ left: 10, total: 20, endsOn: "2027-01-09", daysLeft: 10 });
+  });
+  it("shows a used-up package that hasn't expired as 0 left", () => {
+    expect(ptPackageSummary([{ state: "used_up", remaining: 0, sessionsTotal: 12, expiresOn: "2027-01-03" }], today)).toEqual({ left: 0, total: 12, endsOn: "2027-01-03", daysLeft: 4 });
+  });
+});
+
+describe("ptClientFlags", () => {
+  const today = "2026-12-30";
+  const pkg = (left: number, daysLeft: number) => ({ left, total: 12, endsOn: "x", daysLeft });
+  it("flags low on sessions at 2 or fewer left, used up included", () => {
+    expect(ptClientFlags({ pkg: pkg(2, 30), lastSession: today, since: "2026-10-01" }, today).low).toBe(true);
+    expect(ptClientFlags({ pkg: pkg(0, 30), lastSession: today, since: "2026-10-01" }, today).low).toBe(true);
+    expect(ptClientFlags({ pkg: pkg(3, 30), lastSession: today, since: "2026-10-01" }, today).low).toBe(false);
+    expect(ptClientFlags({ pkg: null, lastSession: today, since: "2026-10-01" }, today).low).toBe(false);
+  });
+  it("flags a package ending within 7 days only while it has sessions left", () => {
+    expect(ptClientFlags({ pkg: pkg(5, 7), lastSession: today, since: "2026-10-01" }, today).ending).toBe(true);
+    expect(ptClientFlags({ pkg: pkg(5, 8), lastSession: today, since: "2026-10-01" }, today).ending).toBe(false);
+    expect(ptClientFlags({ pkg: pkg(0, 3), lastSession: today, since: "2026-10-01" }, today).ending).toBe(false);
+  });
+  it("flags no session in 14 days, but not a client who started in the last 14 days", () => {
+    expect(ptClientFlags({ pkg: null, lastSession: "2026-12-15", since: "2026-10-01" }, today).idle).toBe(true);
+    expect(ptClientFlags({ pkg: null, lastSession: "2026-12-16", since: "2026-10-01" }, today).idle).toBe(false);
+    expect(ptClientFlags({ pkg: null, lastSession: null, since: "2026-10-01" }, today).idle).toBe(true);
+    expect(ptClientFlags({ pkg: null, lastSession: null, since: "2026-12-20" }, today).idle).toBe(false);
   });
 });

@@ -63,6 +63,20 @@ export async function getDashboard(ctx: TenantContext) {
     );
 
     const newThisMonth = await tx.member.count({ where: { deletedAt: null, prospect: false, joinedAt: { gte: month.start, lt: month.end } } });
+    // This month's joins by week (days 1-7, 8-14, ...), and last month's over the same days.
+    const daysInMonth = Number(monthEnd(month.firstDay).slice(8, 10));
+    const newByWeek = Array.from({ length: Math.ceil(daysInMonth / 7) }, () => 0);
+    const weekly = await tx.$queryRawUnsafe<{ w: number; n: number }[]>(
+      `SELECT ((extract(day FROM "joinedAt" AT TIME ZONE $1)::int - 1) / 7)::int AS w, count(*)::int AS n
+         FROM "Member" WHERE "deletedAt" IS NULL AND prospect = false AND "joinedAt" >= $2 AND "joinedAt" < $3 GROUP BY 1`,
+      tz,
+      month.start,
+      month.end
+    );
+    for (const r of weekly) if (r.w >= 0 && r.w < newByWeek.length) newByWeek[r.w] = r.n;
+    const prevMonthStart = monthBounds(addDays(month.firstDay, -1), tz).start;
+    const prevSpanEnd = new Date(Math.min(prevMonthStart.getTime() + (Date.now() - month.start.getTime()), month.start.getTime()));
+    const newLastMonthSoFar = await tx.member.count({ where: { deletedAt: null, prospect: false, joinedAt: { gte: prevMonthStart, lt: prevSpanEnd } } });
     const checkInsToday = await tx.checkIn.count({ where: { result: "ALLOWED", checkedInAt: { gte: day.start, lt: day.end } } });
 
     // Expiring in the next 7 days and not already renewed by a later membership. Staff without
@@ -272,6 +286,8 @@ export async function getDashboard(ctx: TenantContext) {
       today,
       activeMembers: active,
       newThisMonth,
+      newByWeek,
+      newLastMonthSoFar,
       checkInsToday,
       expiring: expiring.map((e) => ({ ...e, endDate: toDateString(e.endDate) })),
       revenue,

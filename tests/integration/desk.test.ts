@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addDays, dayBounds, fromDateString, localDate } from "@/domain/dates";
+import { addDays, dayBounds, fromDateString, localDate, monthBounds } from "@/domain/dates";
+import { weekOfMonth } from "@/domain/desk";
 import { getDashboard } from "@/server/services/dashboard";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -100,6 +101,31 @@ beforeAll(async () => {
 afterAll(disconnectAll);
 
 describe("Desk data", () => {
+  it("counts new members by week of this month and on the same days of last month", async () => {
+    const owner = getOwnerDb();
+    const t = today();
+    const month = monthBounds(t, TZ);
+    const prev = monthBounds(addDays(month.firstDay, -1), TZ);
+    const prevSpanEnd = Math.min(prev.start.getTime() + (Date.now() - month.start.getTime()), month.start.getTime());
+    // One joined a minute into last month (always within the same days); one on its last afternoon.
+    const early = await addMember("joinedEarly", "Early", "Joiner");
+    await owner.member.update({ where: { id: early }, data: { joinedAt: new Date(prev.start.getTime() + 60_000) } });
+    const late = await addMember("joinedLate", "Late", "Joiner");
+    const lateAt = new Date(month.start.getTime() - 12 * 3_600_000);
+    await owner.member.update({ where: { id: late }, data: { joinedAt: lateAt } });
+
+    const d = await getDashboard(ownerA);
+    const expectedNow = await owner.member.count({ where: { gymId: w.gymA.id, deletedAt: null, prospect: false, joinedAt: { gte: month.start, lt: month.end } } });
+    expect(d.newThisMonth).toBe(expectedNow);
+    const daysInMonth = Number(localDate(new Date(month.end.getTime() - 1), TZ).slice(8, 10));
+    expect(d.newByWeek).toHaveLength(Math.ceil(daysInMonth / 7));
+    expect(d.newByWeek.reduce((a, b) => a + b, 0)).toBe(expectedNow);
+    expect(d.newByWeek[weekOfMonth(t)]).toBeGreaterThanOrEqual(4);
+    expect(d.newLastMonthSoFar).toBe(1 + (lateAt.getTime() < prevSpanEnd ? 1 : 0));
+
+    await owner.member.deleteMany({ where: { id: { in: [early, late] } } });
+  });
+
   it("lists today's arrivals newest first with one flag each", async () => {
     const d = await getDashboard(ownerA);
     expect(d.atTheDoor.map((r) => r.name)).toEqual(["Sneha Iyer", "Arjun Kumar", "Priya Raman", "Kiran Das"]);

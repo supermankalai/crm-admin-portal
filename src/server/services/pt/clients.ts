@@ -1,10 +1,10 @@
 import "server-only";
-import { addDays, toDateString } from "@/domain/dates";
+import { addDays, fromDateString, localDate, toDateString } from "@/domain/dates";
 import { memberStatusOn } from "@/domain/membership";
 import { formatMemberNumber } from "@/domain/member-search";
 import { can } from "@/domain/permissions";
 import { progressSummary } from "@/domain/progress";
-import { completionRate, noShowRate, targetProgress, type PtGoal } from "@/domain/pt";
+import { completionRate, noShowRate, packageState, ptClientFlags, ptPackageSummary, targetProgress, type PtGoal } from "@/domain/pt";
 import { tryDecrypt } from "@/server/crypto";
 import type { Tx } from "@/server/db/context";
 import { NotFoundError } from "@/server/errors";
@@ -15,7 +15,7 @@ import { readEntries } from "../fitness/progress";
 import { completionNote } from "../fitness/workouts";
 import { todayFor } from "../members/shared";
 import { assignmentsOf, readTargets } from "./assignments";
-import { packagesOf } from "./packages";
+import { creditsUsed, packagesOf } from "./packages";
 
 /**
  * The PT client list and one client's results. Trainers see their own clients only; owners and
@@ -68,12 +68,24 @@ export async function listPtClients(ctx: TenantContext, f: ClientFilters) {
     });
     const memberIds = [...new Set(rows.map((r) => r.member.id))];
     const now = new Date();
-    const [last, next, done30, measured] = await Promise.all([
+    const [last, next, done30, measured, purchases] = await Promise.all([
       tx.trainingSession.groupBy({ by: ["memberId"], where: { memberId: { in: memberIds }, status: "COMPLETED" }, _max: { startsAt: true } }),
       tx.trainingSession.groupBy({ by: ["memberId"], where: { memberId: { in: memberIds }, status: "SCHEDULED", startsAt: { gte: now } }, _min: { startsAt: true } }),
       tx.trainingSession.groupBy({ by: ["memberId"], where: { memberId: { in: memberIds }, status: "COMPLETED", startsAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }),
       tx.progressEntry.groupBy({ by: ["memberId"], where: { memberId: { in: memberIds } }, _max: { recordedOn: true } }),
+      // Live packages only: not cancelled, not yet expired.
+      tx.ptPackagePurchase.findMany({
+        where: { memberId: { in: memberIds }, cancelledAt: null, expiresOn: { gte: fromDateString(today) } },
+        select: { id: true, memberId: true, sessionsTotal: true, startsOn: true, expiresOn: true },
+      }),
     ]);
+    const used = await creditsUsed(tx, purchases.map((p) => p.id));
+    const packagesBy = new Map<string, Parameters<typeof ptPackageSummary>[0]>();
+    for (const p of purchases) {
+      const expiresOn = toDateString(p.expiresOn);
+      const { state, remaining } = packageState({ sessionsTotal: p.sessionsTotal, startsOn: toDateString(p.startsOn), expiresOn, cancelledAt: null }, used.get(p.id) ?? 0, today);
+      packagesBy.set(p.memberId, [...(packagesBy.get(p.memberId) ?? []), { state, remaining, sessionsTotal: p.sessionsTotal, expiresOn }]);
+    }
     const lastBy = new Map(last.map((r) => [r.memberId, r._max.startsAt]));
     const nextBy = new Map(next.map((r) => [r.memberId, r._min.startsAt]));
     const doneBy = new Map(done30.map((r) => [r.memberId, r._count._all]));
@@ -92,6 +104,7 @@ export async function listPtClients(ctx: TenantContext, f: ClientFilters) {
         const since = trainers.map((t) => t.startedOn).sort()[0];
         // Needs attention: no session in 3 weeks and none booked (ignoring brand-new clients).
         const idle = !nextSession && (!lastSession || lastSession.getTime() < now.getTime() - 21 * 86_400_000) && since < addDays(today, -7);
+        const pkg = ptPackageSummary(packagesBy.get(m.id) ?? [], today);
         return {
           memberId: m.id,
           name: fullName(m),
@@ -104,6 +117,8 @@ export async function listPtClients(ctx: TenantContext, f: ClientFilters) {
           sessions30d: doneBy.get(m.id) ?? 0,
           lastMeasuredOn: measuredBy.get(m.id) ? toDateString(measuredBy.get(m.id)!) : null,
           needsAttention: idle,
+          pkg,
+          flags: ptClientFlags({ pkg, lastSession: lastSession ? localDate(lastSession, ctx.gym.timezone) : null, since }, today),
         };
       })
       .filter((cl) => !q || cl.name.toLowerCase().includes(q) || cl.memberNumber.toLowerCase().includes(q))

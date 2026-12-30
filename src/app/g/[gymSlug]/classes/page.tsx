@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WeekNav } from "@/components/week-nav";
 import { weekDays, weekStart } from "@/domain/classes";
-import { classFill } from "@/domain/classes-view";
+import { classFill, classRowStatus, weekSegments } from "@/domain/classes-view";
 import { addDays, isDateString, localTime } from "@/domain/dates";
 import { featureMessage } from "@/domain/plan-limits";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,18 @@ const SHORT = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short",
 const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" });
 const DAY = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const utc = (d: string) => new Date(`${d}T00:00:00Z`);
+const LONG_WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "long", timeZone: "UTC" });
+/** "Tuesday 29", for the folded empty days. */
+const dayName = (d: string) => `${LONG_WEEKDAY.format(utc(d))} ${utc(d).getUTCDate()}`;
+/** "3 classes", "1 class", "1 cancelled" (a day whose only class was called off), "No classes". */
+const dayCount = (going: number, all: number) => (going ? `${going} ${going === 1 ? "class" : "classes"}` : all ? `${all} cancelled` : "No classes");
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
 
 export default async function ClassesPage({ params, searchParams }: { params: Promise<{ gymSlug: string }>; searchParams: Promise<{ week?: string; trainer?: string; location?: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
@@ -45,6 +57,7 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
   const q = (week: string) => `${base}?week=${week}${sp.trainer ? `&trainer=${sp.trainer}` : ""}${sp.location ? `&location=${sp.location}` : ""}`;
   const canManage = hasPermission(ctx, "classes.manage") && ctx.access.writable && !ctx.supportSessionId;
   const tz = ctx.gym.timezone;
+  const now = new Date(); // server component: once per request
 
   // The week at a glance, from classes that go ahead.
   const running = sessions.filter((s) => s.status !== "CANCELLED");
@@ -130,6 +143,43 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
         </Panel>
       ) : (
         <div className="grid grid-cols-1 gap-4">
+          {/* The week at a glance: one chip per day, linking to its classes below. */}
+          <nav aria-label="Days of this week" className="grid grid-cols-7 gap-1.5 sm:gap-2">
+            {days.map((day) => {
+              const all = sessions.filter((s) => s.date === day);
+              const going = all.filter((s) => s.status !== "CANCELLED");
+              const cap = going.reduce((n, s) => n + s.capacity, 0);
+              const fill = cap > 0 ? going.reduce((n, s) => n + s.booked, 0) / cap : 0;
+              const isToday = day === today;
+              const inner = (
+                <>
+                  <span className={cn("text-[13px] font-semibold", isToday ? "text-background/75" : "text-muted-foreground")}>
+                    {WEEKDAY.format(utc(day))}
+                    <span className="hidden sm:inline">{isToday && " · Today"}</span>
+                  </span>
+                  <span className={cn("type-fig text-[1.375rem] leading-tight", !all.length && "text-muted-foreground")}>{utc(day).getUTCDate()}</span>
+                  <span className={cn("hidden text-[13px] sm:block", !all.length && "text-muted-foreground")}>{dayCount(going.length, all.length)}</span>
+                  <span aria-hidden className={cn("mt-1.5 block h-1 overflow-hidden rounded-full", isToday ? "bg-background/20" : "bg-muted")}>
+                    {fill > 0 && <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(6, Math.round(fill * 100))}%` }} />}
+                  </span>
+                </>
+              );
+              const chip = cn(
+                "flex min-w-0 flex-col gap-0.5 rounded-[14px] border px-2.5 py-2.5 sm:px-3.5",
+                isToday ? "border-foreground bg-foreground text-background" : all.length ? "bg-card" : "border-dashed bg-transparent"
+              );
+              return all.length ? (
+                <a key={day} href={`#day-${day}`} className={cn(chip, "transition-shadow hover:shadow-card focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none")} aria-label={`${DAY.format(utc(day))}: ${dayCount(going.length, all.length)}`}>
+                  {inner}
+                </a>
+              ) : (
+                <span key={day} className={chip}>
+                  {inner}
+                </span>
+              );
+            })}
+          </nav>
+
           <FigureLine
             label="This week"
             items={[
@@ -141,77 +191,96 @@ export default async function ClassesPage({ params, searchParams }: { params: Pr
             ]}
           />
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-7">
-            {days.map((day, i) => {
-              const list = sessions.filter((s) => s.date === day);
-              const isToday = day === today;
+          {weekSegments(days, (d) => sessions.some((s) => s.date === d)).map((seg, i) => {
+            if (seg.kind === "empty") {
+              const label = seg.from === seg.to ? dayName(seg.from) : `${dayName(seg.from)} – ${dayName(seg.to)}`;
+              const first = seg.from >= today ? seg.from : today;
               return (
-                <section
-                  key={day}
-                  id={isToday ? "today" : undefined}
-                  aria-label={DAY.format(utc(day))}
-                  className={cn(
-                    "animate-row-in min-w-0 scroll-mt-24 rounded-[18px] border p-2 lg:min-h-48",
-                    isToday ? "border-foreground/15 bg-card shadow-card" : "bg-muted/45",
-                    list.length === 0 && "hidden lg:block"
+                <p key={seg.from} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] border border-dashed px-5 py-3 text-sm text-muted-foreground">
+                  {label}: no classes
+                  {canManage && seg.to >= today && (
+                    <Link href={`${base}/new?date=${first}`} className="font-semibold text-foreground underline-offset-4 hover:underline">
+                      Schedule one
+                    </Link>
                   )}
-                  style={{ "--i": i } as CSSProperties}
-                >
-                  <h2 className="flex items-baseline gap-2 px-2 pt-1.5 pb-2.5">
-                    <span className={cn("text-[13px] font-semibold", isToday ? "text-foreground" : "text-muted-foreground")}>{WEEKDAY.format(utc(day))}</span>
-                    <span className="type-fig text-[1.375rem]">{utc(day).getUTCDate()}</span>
-                    {isToday && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">Today</span>}
-                  </h2>
-                  {list.length === 0 ? (
-                    <p className="px-2 pb-2 text-xs text-muted-foreground">No classes</p>
-                  ) : (
-                    <ul className="grid gap-2">
-                      {list.map((s) => {
-                        const cancelled = s.status === "CANCELLED";
-                        const fill = classFill(s.booked, s.capacity, cancelled);
-                        return (
-                          <li key={s.id}>
-                            <Link
-                              href={`${base}/${s.id}`}
-                              className={cn(
-                                "relative block overflow-hidden rounded-[14px] border bg-card py-2.5 pr-3 pl-4 text-xs shadow-xs transition-[box-shadow,transform] duration-150 hover:-translate-y-px hover:shadow-card focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                                (cancelled || day < today) && "opacity-65"
-                              )}
-                            >
-                              <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: s.classType.color }} />
-                              <span className="block font-semibold tabular-nums">
-                                {localTime(s.startsAt, tz)}
-                                <span className="font-normal text-muted-foreground">–{localTime(s.endsAt, tz)}</span>
-                              </span>
-                              <span className={cn("mt-0.5 block text-[13px] font-semibold", cancelled && "line-through")}>{s.classType.name}</span>
-                              <span className="mt-0.5 block truncate text-muted-foreground">{s.trainer.user.name}</span>
-                              <span className="block truncate text-muted-foreground">{placeLabel(s.deliveryMode, s.room?.name)}</span>
-                              {fill.fraction !== null && (
-                                <span aria-hidden className="mt-2.5 block h-1 overflow-hidden rounded-full bg-muted">
-                                  <span className={cn("block h-full rounded-full", fill.tone === "warn" ? "bg-warn" : "bg-foreground/55")} style={{ width: `${Math.round(fill.fraction * 100)}%` }} />
-                                </span>
-                              )}
-                              <span className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                                {!cancelled && (
-                                  <span className="font-medium tabular-nums">
-                                    {s.booked}/{s.capacity}
-                                  </span>
-                                )}
-                                <StatusDot tone={fill.tone} className="text-xs">
-                                  {fill.text}
-                                  {!cancelled && s.waitlisted > 0 && `, ${s.waitlisted} waiting`}
-                                </StatusDot>
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
+                </p>
               );
-            })}
-          </div>
+            }
+            const day = seg.day;
+            const list = sessions.filter((s) => s.date === day);
+            const going = list.filter((s) => s.status !== "CANCELLED").length;
+            const isToday = day === today;
+            // Today: a "Now" line before the first class that hasn't started (or after the last).
+            const nowAt = isToday ? list.findIndex((s) => s.startsAt.getTime() > now.getTime()) : -2;
+            const nowLine = (
+              <li key="now" aria-hidden className="flex items-center gap-2.5 px-5 py-1">
+                <span className="text-xs font-bold tabular-nums">Now {localTime(now, tz)}</span>
+                <span className="h-0.5 flex-1 rounded-full bg-brand" />
+              </li>
+            );
+            return (
+              <section
+                key={day}
+                id={`day-${day}`}
+                aria-labelledby={`day-${day}-title`}
+                className={cn("animate-row-in scroll-mt-24 overflow-hidden rounded-[20px] border bg-card", isToday && "border-foreground/15 shadow-card")}
+                style={{ "--i": i } as CSSProperties}
+              >
+                <h2 id={`day-${day}-title`} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 px-5 pt-4 pb-3">
+                  <span className="text-[17px] font-semibold">{DAY.format(utc(day))}</span>
+                  {isToday && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background">Today</span>}
+                  <span className="text-[13px] font-normal text-muted-foreground">{dayCount(going, list.length)}</span>
+                </h2>
+                <ul>
+                  {list.map((s, j) => {
+                    const cancelled = s.status === "CANCELLED";
+                    const status = classRowStatus({ ...s, cancelled }, now);
+                    const fill = classFill(s.booked, s.capacity, cancelled);
+                    const row = (
+                      <li key={s.id}>
+                        <Link
+                          href={`${base}/${s.id}`}
+                          className={cn(
+                            "flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none",
+                            (status.past || day < today) && "opacity-60"
+                          )}
+                        >
+                          <span className="w-24 shrink-0 tabular-nums">
+                            <span className="block text-[15px] font-semibold">{localTime(s.startsAt, tz)}</span>
+                            <span className="block text-xs text-muted-foreground">to {localTime(s.endsAt, tz)}</span>
+                          </span>
+                          <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-2.5 text-[15px] font-semibold">
+                            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: s.classType.color }} />
+                            <span className={cn("truncate", cancelled && "line-through")}>{s.classType.name}</span>
+                          </span>
+                          <span className="flex w-40 min-w-0 items-center gap-2 text-sm text-foreground/80">
+                            <span aria-hidden className="grid size-[26px] shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
+                              {initials(s.trainer.user.name)}
+                            </span>
+                            <span className="truncate">{s.trainer.user.name}</span>
+                          </span>
+                          <span className="w-28 truncate text-sm text-muted-foreground">{placeLabel(s.deliveryMode, s.room?.name)}</span>
+                          <span className="w-32 text-[13px] tabular-nums">
+                            {!cancelled && (s.capacity > 0 ? `${s.booked} / ${s.capacity}` : `${s.booked} booked`)}
+                            {fill.fraction !== null && (
+                              <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
+                                <span className={cn("block h-full rounded-full", fill.tone === "warn" ? "bg-warn" : "bg-brand")} style={{ width: `${Math.round(fill.fraction * 100)}%` }} />
+                              </span>
+                            )}
+                          </span>
+                          <StatusDot tone={status.tone} className="w-44 text-[13px]">
+                            {status.text}
+                          </StatusDot>
+                        </Link>
+                      </li>
+                    );
+                    return j === nowAt ? [nowLine, row] : row;
+                  })}
+                  {isToday && nowAt === -1 && nowLine}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
     </>
