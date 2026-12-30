@@ -152,13 +152,15 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       issuedAt: new Date(),
       dueDate: fromDateString(sale.dueDate),
       isTest: !!args.isTest,
+      // A free sale (a 100% discount, or a ₹0 plan) has nothing to collect: paid as it is issued.
+      ...(sale.totalMinor === 0 ? { status: "PAID" as const, paidAt: new Date() } : {}),
     },
     select: { id: true },
   });
 
   await onMembershipSold(tx, ctx, { memberId: args.memberId, membershipId, invoiceId: invoice.id, totalMinor: sale.totalMinor, planType: plan.type, planName: plan.name });
 
-  const paidMinor = await payAtSale(tx, ctx, args.pay.recordedById, { id: invoice.id, memberId: args.memberId, totalMinor: sale.totalMinor, dueDate: sale.dueDate }, args.pay, meta, !!args.isTest);
+  const paidMinor = sale.totalMinor === 0 ? 0 : await payAtSale(tx, ctx, args.pay.recordedById, { id: invoice.id, memberId: args.memberId, totalMinor: sale.totalMinor, dueDate: sale.dueDate }, args.pay, meta, !!args.isTest);
 
   await recordAudit(tx, ctx, {
     action: "membership.sell",

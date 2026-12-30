@@ -120,6 +120,16 @@ describe("selling with a discount", () => {
     }
   });
 
+  it("a 100% discount (a free membership) gives a paid ₹0 invoice, whatever payment was chosen", async () => {
+    for (const payNow of ["full", "none"] as const) {
+      const r = await sellMembership(ownerA, { ...(await sale(250_000)), payNow }, meta);
+      const inv = await getOwnerDb().invoice.findUniqueOrThrow({ where: { id: r.invoiceId } });
+      expect(inv).toMatchObject({ subtotalMinor: 0, taxMinor: 0, totalMinor: 0, discountMinor: 250_000, status: "PAID", amountPaidMinor: 0 });
+      expect(inv.paidAt).not.toBeNull();
+      expect(await getOwnerDb().payment.count({ where: { invoiceId: r.invoiceId } })).toBe(0);
+    }
+  });
+
   it("no one can give more than the price", async () => {
     await expect(sellMembership(ownerA, await sale(250_001), meta)).rejects.toThrow(/more than the plan's price/);
   });
@@ -133,8 +143,9 @@ describe("selling with a discount", () => {
 
   it("Money shows the discounts given in the period, whatever the payment method filter", async () => {
     // Above: front desk 250, owner 500, manager 500. Refused sales and the full-price one add nothing.
+    // Plus two free memberships (2 × 2,500) from the 100% test.
     const all = await listPayments(ownerA, {});
-    expect(all.totals).toMatchObject({ discountsMinor: 125_000, discountedSales: 3 });
-    expect((await listPayments(ownerA, { method: "CARD" })).totals).toMatchObject({ discountsMinor: 125_000, discountedSales: 3 });
+    expect(all.totals).toMatchObject({ discountsMinor: 625_000, discountedSales: 5 });
+    expect((await listPayments(ownerA, { method: "CARD" })).totals).toMatchObject({ discountsMinor: 625_000, discountedSales: 5 });
   });
 });

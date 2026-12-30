@@ -95,6 +95,8 @@ describe("discountMinorFromInput", () => {
     expect(discountMinorFromInput("percent", "10", 250_000)).toBe(25_000);
     expect(discountMinorFromInput("percent", "10", 99_999)).toBe(discountLimitMinor(99_999, 10));
     expect(discountMinorFromInput("percent", "12.5", 100_000)).toBe(12_500);
+    expect(discountMinorFromInput("percent", "0.29", 100_000)).toBe(290);
+    expect(discountMinorFromInput("percent", "33.33", 300_000)).toBe(99_990);
     expect(discountMinorFromInput("percent", "-5", 100_000)).toBeNull();
     expect(discountMinorFromInput("percent", "1e2", 100_000)).toBeNull();
   });

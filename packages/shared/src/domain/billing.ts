@@ -115,8 +115,11 @@ export function discountMinorFromInput(mode: "amount" | "percent", text: string,
   const t = text.trim();
   if (t === "") return 0;
   if (mode === "amount") return parseMajorToMinor(t);
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Math.floor((priceMinor * Number(t)) / 100);
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  // Whole hundredths of a percent, so 0.29% of ₹1,000 is exactly ₹2.90 (no floating point).
+  const hundredths = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  return Math.floor((priceMinor * hundredths) / 10_000);
 }
 
 /** "10%", "12.5%": the discount as a share of the price, for invoices and the audit log. */

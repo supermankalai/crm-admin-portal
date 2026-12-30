@@ -128,7 +128,9 @@ export function SellForm({
 
   const paying = discountBlocked
     ? "Can't sell with this discount."
-    : payNow === "full"
+    : plan && total === 0
+      ? "Nothing to pay. The invoice is marked paid."
+      : payNow === "full"
       ? `Paying ${figure(total)} now by ${PAYMENT_METHOD_LABELS[method ?? "CASH"].toLowerCase()}.`
       : payNow === "partial"
         ? partMinor !== null && partMinor > 0
@@ -154,7 +156,17 @@ export function SellForm({
                 key={p.id}
                 className="group relative grid min-w-0 cursor-pointer content-start gap-1 rounded-[16px] border p-3.5 sm:p-4 transition-[border-color,box-shadow] hover:border-foreground/25 has-[:checked]:border-primary has-[:checked]:shadow-[0_0_0_1px_var(--primary)] has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
               >
-                <input type="radio" value={p.id} className="sr-only" {...form.register("planId")} />
+                <input
+                  type="radio"
+                  value={p.id}
+                  className="sr-only"
+                  {...form.register("planId", {
+                    // A rupee discount was for the old plan's price: start the discount again.
+                    onChange: () => {
+                      if (discountMode === "amount") setDiscountText("");
+                    },
+                  })}
+                />
                 <span className="text-xs text-muted-foreground">{TYPE_LABELS[p.type] ?? p.type}</span>
                 <span className="pr-6 font-semibold">{p.name}</span>
                 <span className="type-fig mt-2 text-[1.5rem] sm:text-[1.75rem]">{figure(p.priceMinor)}</span>
@@ -221,7 +233,10 @@ export function SellForm({
                 placeholder="0"
                 className="w-36"
                 value={discountText}
-                onChange={(e) => setDiscountText(e.target.value)}
+                onChange={(e) => {
+                  setDiscountText(e.target.value);
+                  form.clearErrors("discount");
+                }}
                 aria-invalid={discountBlocked}
                 aria-describedby="discount-note"
               />
@@ -234,7 +249,9 @@ export function SellForm({
             </div>
           </div>
           <div id="discount-note" aria-live="polite">
-            {discountMinor === null ? (
+            {errors.discount && !problem && discountMinor !== null ? (
+              <p className="text-[13px] text-bad-text">{errors.discount.message}</p>
+            ) : discountMinor === null ? (
               <p className="text-[13px] text-bad-text">{discountMode === "amount" ? "Enter the discount like 250 or 250.50." : "Enter a percentage like 10."}</p>
             ) : problem === "more_than_price" ? (
               <p className="text-[13px] text-bad-text">The discount can&apos;t be more than the plan&apos;s price.</p>
