@@ -14,6 +14,7 @@ export function WeekNav({
   isCurrent,
   unit = "week",
   currentLabel = "This week",
+  alwaysShowCurrent = false,
 }: {
   label: string;
   prevHref: string;
@@ -22,6 +23,8 @@ export function WeekNav({
   isCurrent: boolean;
   unit?: string;
   currentLabel?: string;
+  /** Keep the jump-back button on the current period too (e.g. "Today" scrolls to today's column). */
+  alwaysShowCurrent?: boolean;
 }) {
   const arrow = "grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
   return (
@@ -35,7 +38,7 @@ export function WeekNav({
           <ChevronRight className="size-4" aria-hidden />
         </Link>
       </div>
-      {!isCurrent && (
+      {(alwaysShowCurrent || !isCurrent) && (
         <Button asChild variant="outline" size="sm" className="rounded-full">
           <Link href={currentHref}>{currentLabel}</Link>
         </Button>
