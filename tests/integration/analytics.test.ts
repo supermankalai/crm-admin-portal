@@ -2,7 +2,12 @@ import { createId } from "@paralleldrive/cuid2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, dayBounds, fromDateString, localDate } from "@/domain/dates";
 import { ForbiddenError } from "@/server/errors";
+import { enquiriesAnalytics } from "@/server/services/analytics/enquiries";
 import { exportLeaving, listLeaving, markLeavingContacted } from "@/server/services/analytics/leaving";
+import { membersAnalytics } from "@/server/services/analytics/members";
+import { moneyAnalytics } from "@/server/services/analytics/money";
+import { overviewAnalytics } from "@/server/services/analytics/overview";
+import { visitsAnalytics } from "@/server/services/analytics/visits";
 import { memberCrypto } from "@/server/services/members/shared";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -116,5 +121,62 @@ describe("Likely to leave", () => {
   it("is for owners and managers only", async () => {
     await expect(listLeaving(deskA)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(markLeavingContacted(deskA, ids.meena)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("Analytics pages", () => {
+  it("Visits: how often members with a membership in use came", async () => {
+    const r = await visitsAnalytics(ownerA, { from: addDays(today(), -29), to: today() });
+    // Karthik, Ravi, Meena, Ram and Nina (Fred is frozen).
+    expect(r.now).toMatchObject({ members: 5, came: 4, visits: 14, rare: 4 });
+    expect(Object.fromEntries(r.now.buckets.map((b) => [b.key, b.n]))).toEqual({ none: 1, under1: 3, "1to2": 1, "2to3": 0, "3plus": 0 });
+  });
+
+  it("Members: active members each month, who they are and their plans", async () => {
+    const r = await membersAnalytics(ownerA);
+    expect(r.months).toHaveLength(12);
+    expect(r.months.at(-1)!.active).toBe(6);
+    expect(r.activeNow).toBe(6);
+    expect(r.ages.find((a) => a.band === "Not given")?.n).toBe(6);
+    expect(r.genders.find((g) => g.gender === "Not given")?.n).toBe(6);
+    expect(r.plans[0]).toMatchObject({ name: "Quarterly", members: 6, share: 100 });
+  });
+
+  it("Money: renewals coming up in the next 30 days", async () => {
+    const r = await moneyAnalytics(ownerA, { from: addDays(today(), -29), to: today() });
+    // Karthik, Ram and Fred end in 10 days, Nina in 25; Ravi has renewed, Meena ends in 90.
+    expect(r.renewals.count).toBe(4);
+    expect(r.renewals.worthMinor).toBe(1_600_000);
+    expect(r.renewals.windows.map((x) => x.count)).toEqual([0, 3, 1]);
+  });
+
+  it("Enquiries: the path from enquiry to member, by source, without Meta test leads", async () => {
+    const lead = (data: Record<string, unknown>) =>
+      getOwnerDb().lead.create({ data: { gymId: w.gymA.id, firstName: "L", phoneEnc: "v1", phoneBlindIndex: createId(), source: "WALK_IN", ...data } });
+    await lead({ stage: "JOINED", joinedAt: new Date(), trialVisitedAt: new Date() });
+    await lead({ source: "INSTAGRAM", stage: "LOST", lostReason: "PRICE" });
+    await lead({ source: "INSTAGRAM", stage: "TRIAL_BOOKED", metaLeadId: "m1" });
+    await lead({ source: "INSTAGRAM", metaLeadId: "m2", metaTest: true });
+    const r = await enquiriesAnalytics(ownerA, { from: addDays(today(), -29), to: today() });
+    expect(r.funnel.map((f) => f.n)).toEqual([3, 2, 1, 1]);
+    expect(r.sources.map((s) => [s.label, s.enquiries, s.joined])).toEqual(
+      expect.arrayContaining([
+        ["Walk-in", 1, 1],
+        ["Instagram", 1, 0],
+        ["Meta lead ads", 1, 0],
+      ])
+    );
+    expect(r.lost).toEqual([{ reason: "PRICE", label: "Price", n: 1 }]);
+  });
+
+  it("Overview: the numbers and what needs attention", async () => {
+    const r = await overviewAnalytics(ownerA);
+    expect(r.kpis.active.now).toBe(6);
+    expect(r.insights.some((i) => i.page === "money" && i.title.startsWith("4 memberships end"))).toBe(true);
+  });
+
+  it("is for owners and managers only", async () => {
+    await expect(overviewAnalytics(deskA)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(moneyAnalytics(deskA, { from: today(), to: today() })).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

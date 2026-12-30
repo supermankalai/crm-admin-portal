@@ -41,3 +41,42 @@ export function monthEnd(first: DateString): DateString {
   const [y, m] = first.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
+
+/** Net money received (payments less refunds, test payments left out) for each month starting on `months[i]`, in the gym's time zone. */
+export const MONTHLY_REVENUE_SQL = `
+  WITH mv AS (
+    SELECT p."receivedAt" AS t, p."amountMinor" AS v FROM "Payment" p
+     WHERE p."deletedAt" IS NULL AND p.status <> 'VOID' AND NOT p."isTest" AND p."receivedAt" >= $2
+    UNION ALL
+    SELECT r."refundedAt", -r."amountMinor" FROM "Refund" r JOIN "Payment" p ON p.id = r."paymentId"
+     WHERE NOT p."isTest" AND r."refundedAt" >= $2)
+  SELECT to_char(date_trunc('month', t AT TIME ZONE $1), 'YYYY-MM-01') AS k, sum(v)::bigint AS net FROM mv GROUP BY 1`;
+
+/**
+ * For each month (first day `f`): members active at its end (or today, this month), first-time
+ * joiners, members who left (a membership ended that month, before today, with nothing after it),
+ * and memberships that ended and how many of them renewed. Params: $1 first month, $2 last month, $3 today.
+ */
+export const MONTHLY_MEMBERS_SQL = `
+  WITH months AS (SELECT d::date AS f, (d + interval '1 month' - interval '1 day')::date AS e FROM generate_series($1::date, $2::date, interval '1 month') d),
+  live AS (SELECT s.* FROM "Membership" s JOIN "Member" mm ON mm.id = s."memberId" AND mm."deletedAt" IS NULL
+            WHERE s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")}),
+  firsts AS (SELECT "memberId", min("startDate") AS fs FROM live GROUP BY 1),
+  ends AS (SELECT s."memberId", s."endDate", ${RENEWED("s")} AS renewed FROM live s WHERE s."endDate" >= $1::date AND s."endDate" < $3::date)
+  SELECT to_char(m.f, 'YYYY-MM-DD') AS f,
+         (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."startDate" <= LEAST(m.e, $3::date) AND s."endDate" >= LEAST(m.e, $3::date))::int AS active,
+         (SELECT count(*) FROM firsts WHERE fs BETWEEN m.f AND m.e)::int AS joined,
+         (SELECT count(DISTINCT "memberId") FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND NOT renewed)::int AS "left",
+         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e)::int AS ended,
+         (SELECT count(*) FROM ends WHERE "endDate" BETWEEN m.f AND m.e AND renewed)::int AS renewed
+    FROM months m ORDER BY m.f`;
+
+export type MonthRow = { f: DateString; active: number; joined: number; left: number; ended: number; renewed: number };
+
+export const pctOf = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 100) : null);
+
+/** The first day of the month `k` months after the month starting on `first`. */
+export function addMonths(first: DateString, k: number): DateString {
+  const [y, m] = first.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 10);
+}
