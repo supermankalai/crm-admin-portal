@@ -135,6 +135,19 @@ export function whenFrom(date: DateString, today: DateString): string {
 
 export type Tone = "good" | "warn" | "bad" | "muted";
 
+/** The note under "New members this month": this month's joins against the same days of last month. */
+export function joinsLine(thisMonth: number, lastMonthSoFar: number, lastMonth: string): { text: string; tone: Tone } {
+  const diff = thisMonth - lastMonthSoFar;
+  if (diff > 0) return { text: `${diff} more than ${lastMonth} by this date`, tone: "good" };
+  if (diff < 0) return { text: `${-diff} fewer than ${lastMonth} by this date`, tone: "warn" };
+  return { text: `Same as ${lastMonth} by this date`, tone: "muted" };
+}
+
+/** Which week of its month a day falls in: days 1-7 are week 0, 8-14 week 1, ... 29-31 week 4. */
+export function weekOfMonth(date: DateString): number {
+  return Math.floor((Number(date.slice(8, 10)) - 1) / 7);
+}
+
 /** Today's check-ins so far against a usual day of this weekday by the same hour. Being behind
  *  is said plainly but calmly; it is often just the weather. */
 export function usualLine(todaySoFar: number, usualSoFar: number, hasUsual: boolean, weekday: string): { text: string; tone: Tone } {

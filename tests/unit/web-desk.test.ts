@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { buildStories, greetingFor, hourlyProfile, niceScale, storyHeadline, usualLine, weekdayName, whenFrom } from "@/domain/desk";
+import { buildStories, greetingFor, hourlyProfile, joinsLine, niceScale, storyHeadline, usualLine, weekOfMonth, weekdayName, whenFrom } from "@/domain/desk";
+
+describe("joinsLine", () => {
+  it("compares this month's joins with the same days of last month", () => {
+    expect(joinsLine(13, 9, "November")).toEqual({ text: "4 more than November by this date", tone: "good" });
+    expect(joinsLine(5, 8, "November")).toEqual({ text: "3 fewer than November by this date", tone: "warn" });
+    expect(joinsLine(6, 6, "November")).toEqual({ text: "Same as November by this date", tone: "muted" });
+  });
+});
+
+describe("weekOfMonth", () => {
+  it("puts days 1-7 in week 0, 8-14 in week 1 and 29-31 in week 4", () => {
+    expect(weekOfMonth("2026-12-01")).toBe(0);
+    expect(weekOfMonth("2026-12-07")).toBe(0);
+    expect(weekOfMonth("2026-12-08")).toBe(1);
+    expect(weekOfMonth("2026-12-28")).toBe(3);
+    expect(weekOfMonth("2026-12-29")).toBe(4);
+    expect(weekOfMonth("2026-12-31")).toBe(4);
+  });
+});
 
 describe("greetingFor", () => {
   it("greets by the gym's local hour", () => {

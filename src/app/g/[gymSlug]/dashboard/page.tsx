@@ -4,14 +4,14 @@ import { AutoRefresh } from "@/components/desk/auto-refresh";
 import { CallCard } from "@/components/desk/call-card";
 import { ClassesCard } from "@/components/desk/classes-card";
 import { DoorCard } from "@/components/desk/door-card";
-import { FigureCard } from "@/components/desk/figure-card";
 import { GrowthCard } from "@/components/desk/growth-card";
-import { DeskHero, type HeroFigure } from "@/components/desk/hero";
+import { DeskHero, type HeroFigure, type HeroJoins } from "@/components/desk/hero";
 import { PendingCard } from "@/components/desk/pending-card";
 import { RevenueCard } from "@/components/desk/revenue-card";
-import { diffDays, fromDateString } from "@/domain/dates";
-import { buildStories, greetingFor, hourlyProfile, monthName, usualLine, weekdayName } from "@/domain/desk";
+import { addDays, diffDays, fromDateString } from "@/domain/dates";
+import { buildStories, greetingFor, hourlyProfile, joinsLine, monthName, usualLine, weekOfMonth, weekdayName } from "@/domain/desk";
 import { gymBase } from "@/lib/gym-url";
+import { cn } from "@/lib/utils";
 import { duesSummary } from "@/server/services/billing/dues";
 import { getDashboard } from "@/server/services/dashboard";
 import { getRevenueCard } from "@/server/services/desk-revenue";
@@ -68,8 +68,18 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
     visits: d.visitsByMonth,
   });
 
-  // ── Month so far ──
+  // ── New members this month (in the hero) ──
   const thisMonth = monthName(d.today);
+  const firstOfMonth = `${d.today.slice(0, 8)}01`;
+  const joins: HeroJoins = {
+    month: thisMonth,
+    days: diffDays(firstOfMonth, `${addDays(firstOfMonth, 40).slice(0, 8)}01`), // first of next month minus first of this one
+    value: d.newThisMonth,
+    weeks: d.newByWeek,
+    currentWeek: weekOfMonth(d.today),
+    note: joinsLine(d.newThisMonth, d.newLastMonthSoFar, monthName(addDays(firstOfMonth, -1))),
+    active: d.activeMembers,
+  };
 
   return (
     <>
@@ -79,44 +89,40 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
         greeting={`${greetingFor(d.nowHour)}, ${firstName}`}
         updatedAt={new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(now)}
         figures={figures}
-        night={d.nowHour < 5 || d.nowHour > 17}
+        joins={joins}
         hours={{ hours: profile.hours, nowHour: d.nowHour, weekday, hasUsual: profile.hasUsual }}
       />
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-12 xl:grid-rows-[auto_auto_1fr]">
-        <DoorCard
-          rows={d.atTheDoor}
-          base={base}
-          gymSlug={ctx.gym.slug}
-          timeZone={tz}
-          currency={currency}
-          canSell={hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId}
-          index={1}
-          className="flex flex-col xl:col-span-5"
-        />
-        <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={2} className="flex flex-col xl:col-span-4" />
-        {/* On wide screens this column runs beside both rows, so a long call list never leaves holes on the left. */}
-        <div className="grid content-start gap-6 md:col-span-2 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start xl:col-span-3 xl:row-span-3 xl:grid-cols-1 xl:grid-rows-none xl:self-start">
-          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={3} className="md:row-span-2 xl:row-span-1" />
-          {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={4} />}
-          <FigureCard
-            id="desk-joined"
-            title={`New members in ${thisMonth}`}
-            value={d.newThisMonth}
-            note={`${d.activeMembers.toLocaleString("en-IN")} active members in all`}
-            index={5}
-          />
-        </div>
+      {/* Charts on the left, today's lists on the right, in two rows that line up. Without the revenue
+          card (staff who can't see money), the door and classes share the first row instead. */}
+      <div className="mt-6 grid gap-6 xl:grid-cols-12">
         {revenueCard && (
           <RevenueCard
             data={revenueCard}
             currency={currency}
             pending={dues ? { amountMinor: dues.totals.pendingMinor, members: dues.totals.members, href: `${base}/payments/pending` } : null}
-            index={5}
-            className="md:col-span-2 xl:col-span-9 xl:self-start"
+            index={1}
+            className="xl:col-span-8"
           />
         )}
-        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={6} className="md:col-span-2 xl:col-span-9 xl:self-start" />
+        <div className={cn("grid content-start gap-6 md:grid-cols-2", revenueCard ? "xl:col-span-4 xl:grid-cols-1" : "xl:col-span-12")}>
+          <DoorCard
+            rows={d.atTheDoor}
+            base={base}
+            gymSlug={ctx.gym.slug}
+            timeZone={tz}
+            currency={currency}
+            canSell={hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId}
+            index={2}
+            className="flex flex-col"
+          />
+          <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={3} className="flex flex-col" />
+        </div>
+        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={4} className="xl:col-span-8" />
+        <div className="grid content-start gap-6 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
+          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={5} />
+          {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={6} />}
+        </div>
       </div>
     </>
   );
