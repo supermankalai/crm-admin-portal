@@ -11,7 +11,11 @@ import { searchMembersAction } from "@/app/g/[gymSlug]/payments/actions";
 
 export type PickedMember = { id: string; name: string; memberNumber: number; status: MemberStatus; planName: string | null; endDate: string | null };
 
-/** Accessible search-as-you-type member picker (server-side search, debounced). */
+/**
+ * Accessible search-as-you-type member picker (server-side search, debounced).
+ * The results sit in the page flow, not floating: pickers live in cards and
+ * scrolling dialogs that clip overflow, which hid a floating list.
+ */
 export function MemberPicker({ gymSlug, value, onChange, invalid }: { gymSlug: string; value: PickedMember | null; onChange: (m: PickedMember | null) => void; invalid?: boolean }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<PickedMember[]>([]);
@@ -69,7 +73,7 @@ export function MemberPicker({ gymSlug, value, onChange, invalid }: { gymSlug: s
       />
       {pending && <Loader2 className="absolute top-2.5 right-3 size-4 animate-spin text-muted-foreground" aria-hidden />}
       {show && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-md border bg-popover p-1 shadow-md">
+        <ul id={listId} role="listbox" className="mt-1 max-h-72 w-full overflow-y-auto rounded-md border bg-popover p-1 shadow-sm">
           {results.length === 0 && !pending && <li className="px-3 py-2 text-sm text-muted-foreground">No members found.</li>}
           {results.map((m) => (
             <li key={m.id} role="option" aria-selected={false}>
