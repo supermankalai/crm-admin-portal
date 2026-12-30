@@ -1204,6 +1204,8 @@ enum MemberInviteChannel {
   EMAIL
   SMS
   CODE
+  /// Click to chat: WhatsApp opens on the staff member's device with the invite typed in.
+  WHATSAPP
 }
 
 /// Links a global User login to a Member record in one gym (the member's app access there).
@@ -2380,6 +2382,8 @@ enum WaKind {
   EXPIRING
   EXPIRED
   PAYMENT
+  /// The member app invite, sent when staff press Auto WhatsApp on the member's App card.
+  APP_INVITE
   LEAD_FIRST
   LEAD_REMINDER_1
   LEAD_REMINDER_2

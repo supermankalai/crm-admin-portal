@@ -20,6 +20,7 @@ const WHEN: Record<WaKind, string> = {
   EXPIRING: "Before a membership ends, if it hasn't been renewed.",
   EXPIRED: "The day after a membership ended, if it wasn't renewed.",
   PAYMENT: "When a payment is recorded.",
+  APP_INVITE: "When staff press Auto WhatsApp on a member's App card. It carries the link to set up the member app.",
   ...WA_TIMING,
 };
 

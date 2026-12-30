@@ -14,6 +14,7 @@ import {
   templateName,
   toMetaBody,
   fromMetaBody,
+  hideInviteLink,
   waMessageReason,
   waRetryAt,
 } from "@/domain/whatsapp";
@@ -198,5 +199,30 @@ describe("lead messages (follow-ups part 2)", () => {
     expect(inQuietHours("TRIAL_TOMORROW", 7)).toBe(true);
     expect(inQuietHours("TRIAL_TOMORROW", 20)).toBe(false);
     expect(inQuietHours("LEAD_FIRST", 21)).toBe(true);
+  });
+});
+
+describe("app invite message (Auto WhatsApp)", () => {
+  const link = "https://gympilot.aatralx.com/app/invite/" + "x".repeat(43);
+
+  it("carries the whole invite link to Meta, not the usual 60 characters", () => {
+    expect(fillParams("APP_INVITE", { name: "Priya", gym: "G", link })).toEqual([
+      { name: "name", value: "Priya" },
+      { name: "gym", value: "G" },
+      { name: "link", value: link },
+    ]);
+  });
+
+  it("has default wording Meta accepts, sent as a utility message", () => {
+    expect(checkBody("APP_INVITE", WA_DEFAULT_BODY.APP_INVITE).errors).toEqual([]);
+    expect(WA_DEFAULT_BODY.APP_INVITE).toContain("{link}");
+    expect(WA_CATEGORY.APP_INVITE).toBe("UTILITY");
+  });
+
+  it("keeps the link out of what staff see in the message history", () => {
+    const shown = renderBody(WA_DEFAULT_BODY.APP_INVITE, hideInviteLink({ name: "Priya", gym: "G", link }));
+    expect(shown).not.toContain(link);
+    expect(shown).toContain("Priya");
+    expect(hideInviteLink({ name: "Priya", gym: "G" })).toEqual({ name: "Priya", gym: "G" });
   });
 });

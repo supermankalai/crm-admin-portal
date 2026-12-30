@@ -8,6 +8,7 @@ import { refundPayment, voidInvoice } from "@/server/services/billing/payments";
 import { assignTrainer } from "@/server/services/pt/assignments";
 import { archivePackage, listPackages, memberPackages, savePackage, sellPackage, setCreditsRequired } from "@/server/services/pt/packages";
 import { listPtClients } from "@/server/services/pt/clients";
+import { assignPlan, createPlan } from "@/server/services/fitness/workouts";
 import { trainerReport } from "@/server/services/pt/report";
 import { bookSession, closeSession } from "@/server/services/pt/sessions";
 import { exportReport } from "@/server/services/reports";
@@ -251,5 +252,18 @@ describe("the PT clients list", () => {
     const mine = (await listPtClients(trainer1, {})).clients.find((c) => c.memberId === w.memberA.id)!;
     expect(mine.pkg).toEqual(row.pkg);
     expect(mine.flags).toEqual(row.flags);
+  });
+});
+
+describe("giving a workout plan to a member", () => {
+  it("lets an owner give a plan to a member who isn't their own client, and refuses a trainer for someone else's", async () => {
+    const day = { title: "Day 1", exercises: [{ name: "Squat", sets: 3, reps: "10", restSeconds: 60, notes: null }] };
+    const template = await createPlan(trainer1, { title: "Starter", notes: null, status: "ACTIVE", days: [day], memberId: null }, meta);
+    const given = await assignPlan(ownerA, template.planId, w.memberA.id, meta);
+    expect(given.planId).not.toBe(template.planId);
+    const db = getOwnerDb();
+    expect(await db.workoutPlan.findUnique({ where: { id: given.planId }, select: { memberId: true, status: true } })).toEqual({ memberId: w.memberA.id, status: "ACTIVE" });
+    const other = await db.member.create({ data: { gymId: w.gymA.id, firstName: "Not", lastName: "Mine", memberNumber: 9901, checkInCode: "NOTMINE901" } });
+    await expect(assignPlan(trainer1, template.planId, other.id, meta)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

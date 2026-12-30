@@ -728,6 +728,7 @@ export default async function MemberProfilePage({
           hasEmail={!!member.email}
           hasPhone={!!member.phone}
           canManage={writable && hasPermission(ctx, "members.editContact")}
+          autoWhatsApp={app.autoWhatsApp}
         />
       )}
       {tab === "details" && whatsapp && (

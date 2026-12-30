@@ -5,6 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { MemberPicker, type PickedMember } from "@/components/members/member-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -40,11 +41,16 @@ export function StatusButtons({ gymSlug, planId, status }: { gymSlug: string; pl
   );
 }
 
-/** Copy a plan to one of your clients as their active plan. */
-export function AssignPlan({ gymSlug, planId, clients }: { gymSlug: string; planId: string; clients: { memberId: string; name: string }[] }) {
+/**
+ * Copy a plan to a member as their active plan. Trainers pick from their own clients; owners and
+ * managers (`anyMember`) search every member, as the server allows them to.
+ */
+export function AssignPlan({ gymSlug, planId, clients, anyMember = false }: { gymSlug: string; planId: string; clients: { memberId: string; name: string }[]; anyMember?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [memberId, setMemberId] = useState(clients[0]?.memberId ?? "");
+  const [clientId, setClientId] = useState(clients[0]?.memberId ?? "");
+  const [picked, setPicked] = useState<PickedMember | null>(null);
+  const memberId = anyMember ? (picked?.id ?? "") : clientId;
   const [pending, startTransition] = useTransition();
   const selectId = useId();
   const give = () =>
@@ -57,7 +63,7 @@ export function AssignPlan({ gymSlug, planId, clients }: { gymSlug: string; plan
     });
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={!clients.length} title={clients.length ? undefined : "You have no assigned clients"}>
+      <Button variant="outline" onClick={() => setOpen(true)} disabled={!anyMember && !clients.length} title={anyMember || clients.length ? undefined : "You have no assigned clients"}>
         <UserPlus aria-hidden /> Give to a client
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
@@ -67,14 +73,23 @@ export function AssignPlan({ gymSlug, planId, clients }: { gymSlug: string; plan
             <DialogDescription>A copy becomes their active plan. Later changes to this one won&apos;t change theirs.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor={selectId}>Client</Label>
-            <NativeSelect id={selectId} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-              {clients.map((c) => (
-                <option key={c.memberId} value={c.memberId}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
+            {anyMember ? (
+              <>
+                <Label>Member</Label>
+                <MemberPicker gymSlug={gymSlug} value={picked} onChange={setPicked} />
+              </>
+            ) : (
+              <>
+                <Label htmlFor={selectId}>Client</Label>
+                <NativeSelect id={selectId} value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  {clients.map((c) => (
+                    <option key={c.memberId} value={c.memberId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>

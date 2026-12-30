@@ -42,7 +42,7 @@ export function WhatsAppCard({
   const [pending, start] = useTransition();
   const [optInShown, setOptInShown] = useOptimistic(optIn);
   return (
-    <Card className="lg:col-span-3" role="region" aria-label="WhatsApp updates">
+    <Card role="region" aria-label="WhatsApp updates">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageCircle className="size-4" aria-hidden /> WhatsApp updates

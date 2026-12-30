@@ -1,5 +1,5 @@
 import "server-only";
-import { renderBody, WA_DEFAULT_BODY, WA_KIND_LABEL, waMessageReason, type WaKind } from "@/domain/whatsapp";
+import { hideInviteLink, renderBody, WA_DEFAULT_BODY, WA_KIND_LABEL, waMessageReason, type WaKind } from "@/domain/whatsapp";
 import { logger } from "@/server/logger";
 import { assertCan, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
@@ -26,7 +26,7 @@ export async function memberMessages(ctx: TenantContext, memberId: string): Prom
       const c = messageCrypto(ctx.gym.id, m.id);
       let body = "";
       try {
-        body = c.decBody(m.bodyEnc) ?? renderBody(live.get(m.kind) ?? WA_DEFAULT_BODY[m.kind], c.decParams(m.paramsEnc));
+        body = c.decBody(m.bodyEnc) ?? renderBody(live.get(m.kind) ?? WA_DEFAULT_BODY[m.kind], hideInviteLink(c.decParams(m.paramsEnc)));
       } catch {
         // An unreadable row (e.g. a key change) still shows its kind and status.
         logger.warn("whatsapp message unreadable", { messageId: m.id });

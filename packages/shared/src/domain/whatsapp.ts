@@ -7,7 +7,7 @@ import { isAuthError } from "./meta";
  * lead follow-ups part 2 (docs/superpowers/specs/2026-12-29-lead-follow-ups-part-2-design.md).
  */
 
-export const WA_MEMBER_KINDS = ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT"] as const;
+export const WA_MEMBER_KINDS = ["WELCOME", "EXPIRING", "EXPIRED", "PAYMENT", "APP_INVITE"] as const;
 export const WA_ENQUIRY_KINDS = ["LEAD_FIRST", "LEAD_REMINDER_1", "LEAD_REMINDER_2"] as const;
 export const WA_TRIAL_KINDS = ["TRIAL_BOOKED", "TRIAL_TOMORROW", "TRIAL_AFTER", "TRIAL_MISSED"] as const;
 export const WA_LEAD_KINDS = [...WA_ENQUIRY_KINDS, ...WA_TRIAL_KINDS] as const;
@@ -29,6 +29,7 @@ export const WA_KIND_LABEL: Record<WaKind, string> = {
   EXPIRING: "Membership expiring",
   EXPIRED: "Membership expired",
   PAYMENT: "Payment received",
+  APP_INVITE: "App invite",
   LEAD_FIRST: "First reply",
   LEAD_REMINDER_1: "Reminder 1",
   LEAD_REMINDER_2: "Reminder 2",
@@ -44,6 +45,7 @@ export const WA_CATEGORY: Record<WaKind, "UTILITY" | "MARKETING"> = {
   EXPIRING: "UTILITY",
   EXPIRED: "UTILITY",
   PAYMENT: "UTILITY",
+  APP_INVITE: "UTILITY",
   LEAD_FIRST: "MARKETING",
   LEAD_REMINDER_1: "MARKETING",
   LEAD_REMINDER_2: "MARKETING",
@@ -70,6 +72,7 @@ export const WA_PLACEHOLDERS: Record<WaKind, readonly string[]> = {
   EXPIRING: ["name", "gym", "plan", "end_date"],
   EXPIRED: ["name", "gym", "plan", "end_date"],
   PAYMENT: ["name", "gym", "amount", "paid_on"],
+  APP_INVITE: ["name", "gym", "link"],
   LEAD_FIRST: ["name", "gym"],
   LEAD_REMINDER_1: ["name", "gym"],
   LEAD_REMINDER_2: ["name", "gym"],
@@ -84,6 +87,7 @@ export const WA_DEFAULT_BODY: Record<WaKind, string> = {
   EXPIRING: "Hi {name}, your {plan} membership at {gym} ends on {end_date}. Please renew at the front desk to keep training without a break.",
   EXPIRED: "Hi {name}, your {plan} membership at {gym} ended on {end_date}. We'd love to see you back, renew at the front desk anytime.",
   PAYMENT: "Hi {name}, thank you for your payment. We received {amount} at {gym} on {paid_on}. Please keep this message as your receipt.",
+  APP_INVITE: "Hi {name}, {gym} has invited you to the GymPilot member app: your membership card, class bookings and workouts in one place. Set up your account with this link: {link} The link works for 7 days.",
   LEAD_FIRST: "Hi {name}, thanks for asking about {gym}! Your first workout here is free. Reply to this message and we will help you pick a day.",
   LEAD_REMINDER_1: "Hi {name}, still thinking about joining {gym}? Reply here with a day that suits you for your free trial.",
   LEAD_REMINDER_2: "Hi {name}, your free trial at {gym} is still waiting. Reply YES and our team will call you.",
@@ -102,6 +106,7 @@ export const WA_SAMPLE_VALUES: Record<string, string> = {
   amount: "₹3,000.00",
   paid_on: "5 Jan 2027",
   date: "Wed 31 Dec",
+  link: "https://gympilot.aatralx.com/app/invite/Ab12Cd34",
 };
 
 export const WA_BODY_MIN = 10;
@@ -145,16 +150,21 @@ export function checkBody(kind: WaKind, body: string): { errors: string[]; offer
 
 /** Meta's named parameters for one message: every placeholder of the kind, `-` when empty. */
 export function fillParams(kind: WaKind, values: Partial<Record<string, string>>): { name: string; value: string }[] {
-  return WA_PLACEHOLDERS[kind].map((name) => ({ name, value: clean(values[name]) }));
+  return WA_PLACEHOLDERS[kind].map((name) => ({ name, value: clean(values[name], name === "link" ? 300 : 60) }));
+}
+
+/** The app invite link opens an account: staff see the message without it. */
+export function hideInviteLink<T extends Partial<Record<string, string>>>(values: T): T {
+  return values.link === undefined ? values : { ...values, link: "(invite link)" };
 }
 
 /** The wording with the details filled in (previews and the member's message history). */
 export function renderBody(body: string, values: Partial<Record<string, string>>): string {
-  return body.replace(PLACEHOLDER, (_, name: string) => clean(values[name]));
+  return body.replace(PLACEHOLDER, (_, name: string) => clean(values[name], name === "link" ? 300 : 60));
 }
 
-function clean(value: string | undefined): string {
-  const v = (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+function clean(value: string | undefined, max: number): string {
+  const v = (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   return v || "-";
 }
 
@@ -220,6 +230,7 @@ const REASON_TEXT: Record<string, string> = {
   member_removed: "The member was removed.",
   trial_visitor: "Trial visitors don't get this message.",
   too_late: "It couldn't go out in time, so it was dropped.",
+  replaced: "A newer app invite replaced it.",
 };
 
 /** Plain words for why a message failed, was cancelled or was dropped (null while it's on its way or delivered). */
