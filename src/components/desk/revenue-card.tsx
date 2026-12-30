@@ -112,7 +112,8 @@ export function RevenueCard({
       index={index}
       className={className}
       aside={
-        <div className="flex flex-wrap gap-2">
+        // Full width: the period sits next to the title, the view choice at the right edge.
+        <div className="flex flex-1 flex-wrap justify-between gap-2">
           <Pills label="Period" items={[["month", "This month vs last"], ["six", "6 months"], ["year", "12 months"]]} value={range} onChange={setRange} />
           <Pills
             label="Show as"
