@@ -2,6 +2,8 @@ import { z } from "zod";
 import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
+import { DUES_VIEWS } from "../domain/dues";
+import { UPGRADE_CREDITS } from "../domain/plan-change";
 import { GENDERS } from "../domain/gender";
 import { LEAD_STAGES } from "../domain/marketing";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
@@ -483,7 +485,21 @@ export const staffMemberProfileSchema = z.object({
     joinedAt: isoDateTime,
   }),
   status: memberStatusSchema,
-  memberships: z.array(z.object({ id: z.string(), planName: z.string(), state: z.string(), startDate: dateOnly, endDate: dateOnly, classCreditsRemaining: z.number().int().nullable() })),
+  memberships: z.array(
+    z.object({
+      id: z.string(),
+      planName: z.string(),
+      state: z.string(),
+      startDate: dateOnly,
+      endDate: dateOnly,
+      classCreditsRemaining: z.number().int().nullable(),
+      /** Ended early because it was upgraded or its days were given to someone else. */
+      endReason: z.enum(["UPGRADED", "TRANSFERRED"]).nullable(),
+      /** The caller may open Upgrade / Transfer for it now (the page says why if it's blocked). */
+      canUpgrade: z.boolean(),
+      canTransfer: z.boolean(),
+    })
+  ),
   visits: z.object({ last30Days: z.number().int(), total: z.number().int() }),
   recentCheckIns: z.array(z.object({ id: z.string(), checkedInAt: isoDateTime, allowed: z.boolean(), location: z.string() })),
   payments: z
@@ -503,7 +519,9 @@ export const recordPaymentResponseSchema = z.object({ paymentId: z.string(), inv
 export const staffPlansResponseSchema = z.object({
   currency: z.string(),
   taxRateBps: z.number().int(),
-  plans: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), priceMinor: z.number().int(), durationDays: z.number().int(), classCredits: z.number().int().nullable() })),
+  plans: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), priceMinor: z.number().int(), durationDays: z.number().int(), classCredits: z.number().int().nullable(), maxDiscountPct: z.number().int() })),
+  /** Owners and managers may give more than a plan's discount limit. */
+  canExceedDiscount: z.boolean(),
 });
 
 export const sellResponseSchema = z.object({
@@ -1047,4 +1065,79 @@ export const purchaseStatusSchema = z.object({
   totalMinor: z.number().int(),
   /** "Paid. Your … plan starts …", "Payment not finished", or null while waiting. */
   message: z.string().nullable(),
+});
+
+// ─────────────────────────────── Pending payments, upgrade, transfer (staff) ───────────────────────────────
+
+export const staffDuesQuerySchema = z.object({ view: z.enum(DUES_VIEWS).optional() });
+
+const dueInvoiceSchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  description: z.string().nullable(),
+  dueDate: dateOnly,
+  totalMinor: z.number().int(),
+  amountPaidMinor: z.number().int(),
+  pendingMinor: z.number().int(),
+  overdue: z.boolean(),
+});
+
+export const staffDuesResponseSchema = z.object({
+  currency: z.string(),
+  totals: z.object({ pendingMinor: z.number().int(), overdueMinor: z.number().int(), dueSoonMinor: z.number().int(), members: z.number().int(), overdueMembers: z.number().int() }),
+  counts: z.object({ all: z.number().int(), overdue: z.number().int(), soon: z.number().int() }),
+  rows: z.array(
+    z.object({
+      memberId: z.string(),
+      name: z.string(),
+      memberNumber: z.string(),
+      totalMinor: z.number().int(),
+      paidMinor: z.number().int(),
+      pendingMinor: z.number().int(),
+      overdue: z.boolean(),
+      due: z.object({ text: z.string(), tone: z.enum(["bad", "warn", "muted"]) }),
+      /** wa.me link with a polite reminder, when the member has a phone number. */
+      reminderUrl: z.string().nullable(),
+      invoices: z.array(dueInvoiceSchema),
+    })
+  ),
+  canRecord: z.boolean(),
+});
+
+export const membershipIdParamsSchema = z.object({ membershipId: z.string().min(1).max(64) });
+
+const upgradeWayPreviewSchema = z.object({ way: z.enum(UPGRADE_CREDITS), creditMinor: z.number().int(), startDate: dateOnly, endDate: dateOnly, classCredits: z.number().int().nullable(), problem: z.string().nullable() });
+
+export const staffUpgradeOptionsSchema = z.object({
+  currency: z.string(),
+  taxRateBps: z.number().int(),
+  today: dateOnly,
+  member: z.object({ id: z.string(), name: z.string() }),
+  current: z.object({ id: z.string(), planName: z.string(), paidMinor: z.number().int(), startDate: dateOnly, endDate: dateOnly, paidDays: z.number().int(), daysLeft: z.number().int() }),
+  ways: z.array(z.object({ way: z.enum(UPGRADE_CREDITS), label: z.string(), managersOnly: z.boolean() })),
+  defaultWay: z.enum(UPGRADE_CREDITS),
+  plans: z.array(z.object({ id: z.string(), name: z.string(), priceMinor: z.number().int(), durationDays: z.number().int(), maxDiscountPct: z.number().int(), ways: z.array(upgradeWayPreviewSchema) })),
+  /** Why no upgrade is possible now (money due, a renewal booked, frozen…), or null. */
+  blocked: z.string().nullable(),
+  canExceedDiscount: z.boolean(),
+});
+
+export const staffUpgradeResponseSchema = sellResponseSchema.extend({ creditMinor: z.number().int() });
+
+export const staffTransferOptionsSchema = z.object({
+  currency: z.string(),
+  taxRateBps: z.number().int(),
+  today: dateOnly,
+  member: z.object({ id: z.string(), name: z.string() }),
+  current: z.object({ id: z.string(), planName: z.string(), startDate: dateOnly, endDate: dateOnly, daysLeft: z.number().int().nullable(), classCredits: z.number().int().nullable() }),
+  rules: z.object({ feeMinor: z.number().int(), minDaysLeft: z.number().int(), maxTransfers: z.number().int(), transfersSoFar: z.number().int() }),
+  blocked: z.string().nullable(),
+});
+
+export const staffTransferResponseSchema = z.object({
+  receiverId: z.string(),
+  receiverName: z.string(),
+  daysLeft: z.number().int(),
+  endDate: dateOnly,
+  fee: z.object({ invoiceNumber: z.string(), totalMinor: z.number().int(), paidMinor: z.number().int() }).nullable(),
 });

@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
-import { recordPaymentSchema, sellMembershipSchema } from "../validation/payments";
+import { recordPaymentSchema, sellMembershipSchema, transferMembershipSchema, upgradeMembershipSchema } from "../validation/payments";
 import { callOutcomeSchema, phoneEnquirySchema } from "../validation/marketing";
 import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
 import { startPurchaseSchema } from "../validation/online-pay";
@@ -148,6 +148,11 @@ export const api = {
   staffPlans: { method: "GET", path: "/staff/plans", auth: "staff", tag: "Staff", summary: "Active membership plans for selling", response: s.staffPlansResponseSchema },
   staffSellMembership: { method: "POST", path: "/staff/memberships/sell", auth: "staff", tag: "Staff", summary: "Sell or renew a membership with an optional payment", body: sellMembershipSchema, response: s.sellResponseSchema, status: 201 },
   staffRecordPayment: { method: "POST", path: "/staff/payments", auth: "staff", tag: "Staff", summary: "Record a payment against an open invoice", body: recordPaymentSchema, response: s.recordPaymentResponseSchema, status: 201 },
+  staffDues: { method: "GET", path: "/staff/dues", auth: "staff", tag: "Staff", summary: "Pending payments: everyone who still owes money, with totals", query: s.staffDuesQuerySchema, response: s.staffDuesResponseSchema },
+  staffUpgradeOptions: { method: "GET", path: "/staff/memberships/{membershipId}/upgrade", auth: "staff", tag: "Staff", summary: "Plans a membership can be upgraded to, and what each way of counting the money gives", params: s.membershipIdParamsSchema, response: s.staffUpgradeOptionsSchema },
+  staffUpgrade: { method: "POST", path: "/staff/memberships/upgrade", auth: "staff", tag: "Staff", summary: "Upgrade a membership (same rules as the web)", body: upgradeMembershipSchema, response: s.staffUpgradeResponseSchema, status: 201 },
+  staffTransferOptions: { method: "GET", path: "/staff/memberships/{membershipId}/transfer", auth: "staff", tag: "Staff", summary: "What a transfer would move, its fee, and why it can't happen (if so)", params: s.membershipIdParamsSchema, response: s.staffTransferOptionsSchema },
+  staffTransfer: { method: "POST", path: "/staff/memberships/transfer", auth: "staff", tag: "Staff", summary: "Give a membership's days left to another person (owners and managers)", body: transferMembershipSchema, response: s.staffTransferResponseSchema, status: 201 },
   staffClasses: { method: "GET", path: "/staff/classes", auth: "staff", tag: "Staff", summary: "Classes with booking numbers (trainers: their own)", query: s.classesQuerySchema, response: s.staffClassesResponseSchema },
   staffClass: { method: "GET", path: "/staff/classes/{sessionId}", auth: "staff", tag: "Staff", summary: "One class with its bookings and waitlist", params: s.sessionIdParamsSchema, response: s.staffClassDetailSchema },
   staffFollowUps: { method: "GET", path: "/staff/follow-ups", auth: "staff", tag: "Staff", summary: "Leads to call: counts, progress, the day's leads and done today", query: s.followUpsQuerySchema, response: s.staffFollowUpsResponseSchema },
