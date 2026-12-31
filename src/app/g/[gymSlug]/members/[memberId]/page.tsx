@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowUpCircle, HeartPulse, Repeat } from "lucide-react";
+import { ArrowUpCircle, CalendarPlus, HeartPulse, Repeat } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { LinkTabs } from "@/components/link-tabs";
@@ -188,7 +188,7 @@ export default async function MemberProfilePage({
   // Upgrades and transfers change the membership in use today (not frozen, not being cancelled).
   const changeable = (m: { state: MembershipState; cancelledAt: Date | null }) => m.state === "active" && !m.cancelledAt;
   const canTransfer = canSell && hasPermission(ctx, "members.edit");
-  const changeHref = (what: "upgrade" | "transfer", membershipId: string) => `${gymBase(gymSlug)}/members/${member.id}/${what}?membership=${membershipId}`;
+  const changeHref = (what: "upgrade" | "transfer" | "extend", membershipId: string) => `${gymBase(gymSlug)}/members/${member.id}/${what}?membership=${membershipId}`;
 
   const showOverview = tab === "overview";
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
@@ -375,6 +375,13 @@ export default async function MemberProfilePage({
                               </Link>
                             </Button>
                           )}
+                          {current.canExtend && (
+                            <Button asChild size="sm" variant="ghost">
+                              <Link href={changeHref("extend", current.id)}>
+                                <CalendarPlus aria-hidden /> Extend
+                              </Link>
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -552,16 +559,23 @@ export default async function MemberProfilePage({
                           ))}
                         </TableCell>
                         <TableCell>
-                          {changeable(m) && (canSell || canTransfer) && (m.canUpgrade || m.canTransfer) && (
+                          {((changeable(m) && (canSell || canTransfer) && (m.canUpgrade || m.canTransfer)) || (canSell && m.canExtend)) && (
                             <div className="mb-2 flex flex-wrap gap-2">
-                              {canSell && m.canUpgrade && (
+                              {canSell && m.canExtend && (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href={changeHref("extend", m.id)}>
+                                    <CalendarPlus aria-hidden /> Extend
+                                  </Link>
+                                </Button>
+                              )}
+                              {changeable(m) && canSell && m.canUpgrade && (
                                 <Button asChild size="sm" variant="outline">
                                   <Link href={changeHref("upgrade", m.id)}>
                                     <ArrowUpCircle aria-hidden /> Upgrade
                                   </Link>
                                 </Button>
                               )}
-                              {canTransfer && m.canTransfer && (
+                              {changeable(m) && canTransfer && m.canTransfer && (
                                 <Button asChild size="sm" variant="outline">
                                   <Link href={changeHref("transfer", m.id)}>
                                     <Repeat aria-hidden /> Transfer

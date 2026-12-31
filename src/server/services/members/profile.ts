@@ -118,6 +118,10 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
           : null,
         canUpgrade: s.plan.allowUpgrade && s.plan.type !== "TRIAL",
         canTransfer: s.plan.allowTransfer,
+        /** Extra days added on top of the plan (offers, custom, extending). */
+        bonusDays: s.bonusDays,
+        /** Current, frozen or upcoming, and not being cancelled: extra time can be added. */
+        canExtend: s.plan.type !== "TRIAL" && !s.cancelledAt && ["active", "frozen", "upcoming"].includes(membershipStateOn(s, today)),
         freezes: s.freezes,
         freeze: { allowed: s.plan.allowFreeze, maxDays: s.plan.maxFreezeDays, usedDays: freezeDaysUsed(s) },
         cancellation: { noticeDays: s.plan.cancellationNoticeDays, feeMinor: s.plan.cancellationFeeMinor },

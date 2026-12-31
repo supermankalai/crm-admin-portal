@@ -34,6 +34,16 @@ export async function suggestedStartDate(ctx: TenantContext, memberId: string) {
   });
 }
 
+/** New member or renewal, for the offers a sale to this member can use. */
+export async function saleAudience(ctx: TenantContext, memberId: string) {
+  assertCan(ctx, "payments.record");
+  return inTenant(ctx, async (tx) => {
+    const member = await tx.member.findFirst({ where: { id: memberId, ...visibilityWhere(ctx) }, select: { id: true } });
+    if (!member) throw new NotFoundError("Member not found.");
+    return audienceFor(tx, member.id);
+  });
+}
+
 /**
  * Sell a membership: membership + invoice (+ optional payment) in ONE transaction, so a member
  * never ends up with an active membership and no invoice, or a payment without its membership.
