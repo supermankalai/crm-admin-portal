@@ -41,6 +41,12 @@ export const membershipPlanSchema = z
     sellOnline: z.boolean().default(false),
     /** Most discount front desk and trainers may give, whole % of the price. Left out: keep the plan's. */
     maxDiscountPct: z.coerce.number().int("Use a whole number").min(0, "0 to 100").max(100, "0 to 100").optional(),
+    // Upgrades and transfers. Each one left out keeps the plan's current setting.
+    allowUpgrade: z.boolean().optional(),
+    allowTransfer: z.boolean().optional(),
+    transferFee: money("a fee").optional(),
+    transferMinDaysLeft: z.coerce.number().int("Use a whole number").min(0, "0 or more").max(730, "At most 730").optional(),
+    maxTransfers: z.coerce.number().int("Use a whole number").min(1, "At least 1").max(10, "At most 10").optional(),
   })
   .superRefine((p, ctx) => {
     if (p.type === "CLASS_PACK" && p.classCredits === null) {
@@ -57,7 +63,8 @@ export const membershipPlanSchema = z
   }));
 
 /** `sellOnline` left out (older callers, staff app) keeps the plan's current setting. */
-export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline" | "maxDiscountPct"> & { sellOnline?: boolean; maxDiscountPct?: number };
+export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline" | "maxDiscountPct" | PlanChangeField> & { sellOnline?: boolean; maxDiscountPct?: number } & Partial<Pick<z.output<typeof membershipPlanSchema>, PlanChangeField>>;
+type PlanChangeField = "allowUpgrade" | "allowTransfer" | "transferFee" | "transferMinDaysLeft" | "maxTransfers";
 export type MembershipPlanFormValues = z.input<typeof membershipPlanSchema>;
 
 export const planIdSchema = z.object({ planId: z.string().min(1).max(64) });

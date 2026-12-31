@@ -26,8 +26,10 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
       where: { memberId },
       orderBy: { startDate: "desc" },
       include: {
-        plan: { select: { id: true, priceMinor: true, isActive: true, name: true, type: true, allowFreeze: true, maxFreezeDays: true, cancellationNoticeDays: true, cancellationFeeMinor: true, classCredits: true } },
+        plan: { select: { id: true, priceMinor: true, isActive: true, name: true, type: true, allowFreeze: true, maxFreezeDays: true, cancellationNoticeDays: true, cancellationFeeMinor: true, classCredits: true, allowUpgrade: true, allowTransfer: true } },
         freezes: { orderBy: { startDate: "asc" }, select: { id: true, startDate: true, endDate: true, reason: true } },
+        changedFrom: { select: { memberId: true, endReason: true, plan: { select: { name: true } }, member: { select: { id: true, firstName: true, lastName: true } } } },
+        changedTo: { select: { memberId: true, plan: { select: { name: true } }, member: { select: { id: true, firstName: true, lastName: true } } } },
       },
     });
     const checkIns = await tx.checkIn.findMany({
@@ -104,7 +106,18 @@ export async function getMemberProfile(ctx: TenantContext, memberId: string) {
         isTest: s.isTest,
         cancelledAt: s.cancelledAt,
         cancelReason: s.cancelReason,
+        endReason: s.endReason,
         state: membershipStateOn(s, today),
+        /** Where it came from: the plan it was upgraded from, or who transferred it (another member). */
+        changedFrom: s.changedFrom
+          ? { planName: s.changedFrom.plan.name, otherMember: s.changedFrom.memberId === memberId ? null : { id: s.changedFrom.member.id, name: `${s.changedFrom.member.firstName} ${s.changedFrom.member.lastName}` } }
+          : null,
+        /** Where it went: the plan it was upgraded to, or who got the days. */
+        changedTo: s.changedTo[0]
+          ? { planName: s.changedTo[0].plan.name, otherMember: s.changedTo[0].memberId === memberId ? null : { id: s.changedTo[0].member.id, name: `${s.changedTo[0].member.firstName} ${s.changedTo[0].member.lastName}` } }
+          : null,
+        canUpgrade: s.plan.allowUpgrade && s.plan.type !== "TRIAL",
+        canTransfer: s.plan.allowTransfer,
         freezes: s.freezes,
         freeze: { allowed: s.plan.allowFreeze, maxDays: s.plan.maxFreezeDays, usedDays: freezeDaysUsed(s) },
         cancellation: { noticeDays: s.plan.cancellationNoticeDays, feeMinor: s.plan.cancellationFeeMinor },

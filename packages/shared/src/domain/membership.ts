@@ -12,6 +12,8 @@ export type MembershipRecord = {
   endDate: DateString;
   cancelledAt: Date | null;
   freezes: { startDate: DateString; endDate: DateString }[];
+  /** Freeze days used before this membership was transferred to its member (count against its allowance). */
+  freezeDaysCarried?: number;
 };
 
 export type MembershipState = "upcoming" | "active" | "frozen" | "expired" | "cancelled";
@@ -62,8 +64,9 @@ export type FreezePolicy = { allowFreeze: boolean; maxFreezeDays: number };
 
 export class MembershipRuleError extends Error {}
 
-export function freezeDaysUsed(m: Pick<MembershipRecord, "freezes">): number {
-  return m.freezes.reduce((sum, f) => sum + diffDays(f.startDate, f.endDate) + 1, 0);
+/** Freeze days used on this membership, plus any used before it was transferred. */
+export function freezeDaysUsed(m: Pick<MembershipRecord, "freezes" | "freezeDaysCarried">): number {
+  return m.freezes.reduce((sum, f) => sum + diffDays(f.startDate, f.endDate) + 1, 0) + (m.freezeDaysCarried ?? 0);
 }
 
 /** Members may ask for a freeze starting up to this many days ahead, and for at most this long. */

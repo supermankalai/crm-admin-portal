@@ -33,6 +33,11 @@ const NEW_PLAN: MembershipPlanFormValues = {
   isActive: true,
   sellOnline: false,
   maxDiscountPct: 0,
+  allowUpgrade: true,
+  allowTransfer: false,
+  transferFee: "0",
+  transferMinDaysLeft: 30,
+  maxTransfers: 1,
 };
 
 export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlug: string; currency: string; plan?: MembershipPlanFormValues & { planId: string }; online?: boolean }) {
@@ -43,6 +48,7 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
   const errors = form.formState.errors;
   const type = useWatch({ control: form.control, name: "type" });
   const allowFreeze = useWatch({ control: form.control, name: "allowFreeze" });
+  const allowTransfer = useWatch({ control: form.control, name: "allowTransfer" });
   const price = useWatch({ control: form.control, name: "price" });
   const maxDiscountPct = useWatch({ control: form.control, name: "maxDiscountPct" });
   const discountHelp = discountHelpText(price, maxDiscountPct, currency);
@@ -156,6 +162,41 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
               <p id={id("maxDiscountPct-help")} className="text-xs text-muted-foreground">
                 {discountHelp} Owners and managers can give more. Every discounted sale is recorded with who gave it.
               </p>
+            </fieldset>
+
+            <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3">
+              <legend className="px-1 text-sm font-medium">Upgrades and transfers</legend>
+              <div className="grid gap-1 sm:col-span-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("allowUpgrade")} /> Members can upgrade from this plan
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">To a plan that costs more, starting today. The days not used yet come off the price.</p>
+              </div>
+              <div className="grid gap-1 sm:col-span-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("allowTransfer")} /> Allow transfer to another person
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">The days left go to someone without a membership, ending on the same day.</p>
+              </div>
+              {allowTransfer && (
+                <>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("transferFee")}>Transfer fee ({currency}, before tax)</Label>
+                    <Input id={id("transferFee")} inputMode="decimal" {...form.register("transferFee")} aria-invalid={!!errors.transferFee} />
+                    {msg("transferFee")}
+                  </div>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("transferMinDaysLeft")}>Days that must be left</Label>
+                    <Input id={id("transferMinDaysLeft")} type="number" min={0} {...form.register("transferMinDaysLeft")} aria-invalid={!!errors.transferMinDaysLeft} />
+                    {msg("transferMinDaysLeft")}
+                  </div>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("maxTransfers")}>Transfers per membership</Label>
+                    <Input id={id("maxTransfers")} type="number" min={1} max={10} {...form.register("maxTransfers")} aria-invalid={!!errors.maxTransfers} />
+                    {msg("maxTransfers")}
+                  </div>
+                </>
+              )}
             </fieldset>
 
             <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">

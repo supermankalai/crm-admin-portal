@@ -124,7 +124,9 @@ export async function voidInvoice(ctx: TenantContext, invoiceId: string, reason:
     const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { id: true, status: true, amountPaidMinor: true, membershipId: true, description: true } });
     if (!canVoid(invoice)) throw new ValidationError(invoice.amountPaidMinor > 0 ? "Invoices with payments can't be voided — refund the payment instead." : "Only open invoices can be voided.");
     await tx.invoice.update({ where: { id: invoiceId }, data: { status: "VOID" }, select: { id: true } });
-    const isMembershipSale = invoice.membershipId && !invoice.description?.startsWith("Cancellation fee");
+    // Fee invoices hang off a membership too; voiding one only drops the fee.
+    const isFee = ["Cancellation fee", "Transfer fee"].some((p) => invoice.description?.startsWith(p));
+    const isMembershipSale = invoice.membershipId && !isFee;
     if (isMembershipSale) {
       await tx.membership.update({
         where: { id: invoice.membershipId! },

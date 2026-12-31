@@ -63,7 +63,7 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
   });
 }
 
-function discountProblemText(problem: DiscountProblem, plan: { name: string; priceMinor: number; maxDiscountPct: number }, currency: string): string {
+export function discountProblemText(problem: DiscountProblem, plan: { name: string; priceMinor: number; maxDiscountPct: number }, currency: string): string {
   if (problem === "negative") return "The discount can't be below zero.";
   if (problem === "more_than_price") return "The discount can't be more than the plan's price.";
   if (plan.maxDiscountPct === 0) return `${plan.name} allows no discount. Ask an owner or manager to sell this one.`;
@@ -87,6 +87,8 @@ export type SaleArgs = {
   isTest?: boolean;
   /** Start after the member's latest membership instead of refusing an overlap (the member has paid). */
   shiftOverlap?: boolean;
+  /** An upgrade: the unused part of the old membership is taken off before tax. */
+  upgrade?: { creditMinor: number; fromMembershipId: string; fromPlanName: string };
 };
 
 /**
@@ -96,7 +98,8 @@ export type SaleArgs = {
 export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: SaleArgs, meta: RequestMeta) {
   const { plan, today } = args;
   const discountMinor = args.discount?.minor ?? 0;
-  let sale = priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - discountMinor }, ctx.gym.taxRateBps, args.startDate, today);
+  const creditMinor = args.upgrade?.creditMinor ?? 0;
+  let sale = priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - discountMinor - creditMinor }, ctx.gym.taxRateBps, args.startDate, today);
   if (args.priced) sale = { ...sale, ...args.priced };
 
   // A free trial ends when the paid membership starts (it never blocks the sale).
@@ -128,9 +131,11 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       planId: plan.id,
       startDate: fromDateString(sale.startDate),
       endDate: fromDateString(sale.endDate),
+      // What this membership is worth (an upgrade's credit is part of it), for any later upgrade credit.
       priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor - discountMinor,
       classCreditsRemaining: sale.classCredits,
       isTest: !!args.isTest,
+      changedFromId: args.upgrade?.fromMembershipId ?? null,
     },
     select: { id: true },
   });
@@ -140,7 +145,9 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     data: {
       gymId: ctx.gym.id,
       number: invoiceNumber,
-      description: `${plan.name} membership`,
+      description: args.upgrade
+        ? `${plan.name} membership, upgraded from ${args.upgrade.fromPlanName} (${formatMoneyFigure(creditMinor, ctx.gym.currency)} credit)`
+        : `${plan.name} membership`,
       memberId: args.memberId,
       membershipId,
       currency: ctx.gym.currency,
@@ -174,6 +181,7 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       totalMinor: sale.totalMinor,
       paidMinor,
       ...(args.pay.method === "ONLINE" ? { via: "online" } : {}),
+      ...(args.upgrade ? { upgradedFrom: args.upgrade.fromMembershipId, creditMinor } : {}),
       ...(args.discount
         ? { discountMinor, discountPercent: discountPercentLabel(discountMinor, plan.priceMinor), discountAboveLimit: args.discount.aboveLimit, discountReason: args.discount.reason }
         : {}),

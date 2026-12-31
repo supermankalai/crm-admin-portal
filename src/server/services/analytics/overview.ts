@@ -8,7 +8,7 @@ import { enquiriesAnalytics } from "./enquiries";
 import { listLeaving } from "./leaving";
 import { loadMonthlyRevenue, loadMonthRows } from "./members";
 import { renewalsAhead } from "./money";
-import { firstOfMonth, NOT_TRIAL, RENEWED } from "./shared";
+import { firstOfMonth, NOT_HANDED_ON, NOT_TRIAL, RENEWED } from "./shared";
 import { visitsTrend } from "./visits";
 
 /**
@@ -37,7 +37,7 @@ export async function overviewAnalytics(ctx: TenantContext) {
                - COALESCE((SELECT sum(r."amountMinor") FROM "Refund" r JOIN "Payment" p ON p.id = r."paymentId" WHERE NOT p."isTest" AND r."refundedAt" >= $1 AND r."refundedAt" < $2), 0))::bigint AS net,
                 (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."startDate" <= $4::date AND s."endDate" >= $4::date)::int AS active,
                 (SELECT count(*) FROM (SELECT min(s."startDate") AS fs FROM live s GROUP BY s."memberId") f WHERE f.fs BETWEEN $3::date AND $4::date)::int AS joined,
-                (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."endDate" BETWEEN $3::date AND $4::date AND s."endDate" < $5::date AND NOT ${RENEWED("s")})::int AS "left"`,
+                (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."endDate" BETWEEN $3::date AND $4::date AND s."endDate" < $5::date AND ${NOT_HANDED_ON("s")} AND NOT ${RENEWED("s")})::int AS "left"`,
         dayBounds(lastMonth, tz).start,
         dayBounds(lastSameDay, tz).end,
         lastMonth,

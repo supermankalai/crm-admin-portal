@@ -30,6 +30,7 @@ export async function loadForChange(tx: Tx, membershipId: string) {
     endDate: toDateString(m.endDate),
     cancelledAt: m.cancelledAt,
     freezes: m.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })),
+    freezeDaysCarried: m.freezeDaysCarried,
   };
   return { m, record };
 }

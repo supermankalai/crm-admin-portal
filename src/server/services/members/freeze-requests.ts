@@ -29,6 +29,7 @@ const MEMBERSHIP_SELECT = {
   startDate: true,
   endDate: true,
   cancelledAt: true,
+  freezeDaysCarried: true,
   plan: { select: { name: true, allowFreeze: true, maxFreezeDays: true } },
   freezes: { select: { startDate: true, endDate: true }, orderBy: { startDate: "asc" as const } },
 } as const;
@@ -39,6 +40,7 @@ type MembershipRow = {
   startDate: Date;
   endDate: Date;
   cancelledAt: Date | null;
+  freezeDaysCarried: number;
   plan: { name: string; allowFreeze: boolean; maxFreezeDays: number };
   freezes: { startDate: Date; endDate: Date }[];
 };
@@ -50,6 +52,7 @@ const toRecord = (m: MembershipRow): MembershipRecord => ({
   endDate: toDateString(m.endDate),
   cancelledAt: m.cancelledAt,
   freezes: m.freezes.map((f) => ({ startDate: toDateString(f.startDate), endDate: toDateString(f.endDate) })),
+  freezeDaysCarried: m.freezeDaysCarried,
 });
 
 export type PendingRequestView = { id: string; startDate: DateString; days: number; reason: FreezeReason; note: string | null; newEndDate: DateString; createdAt: string };

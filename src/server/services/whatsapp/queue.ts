@@ -193,6 +193,8 @@ export async function queueDailyReminders(db: OwnerClient, gymId: string, now: D
         gymId,
         endDate: fromDateString(end),
         status: kind === "EXPIRING" ? "ACTIVE" : { in: ["ACTIVE", "EXPIRED"] },
+        // Upgraded or transferred: it ended early on purpose, not a membership running out.
+        endReason: null,
         plan: { type: { in: [...REMINDER_PLAN_TYPES] } },
         member: { deletedAt: null, prospect: false, whatsappOptIn: true, whatsappOptOutAt: null },
       },

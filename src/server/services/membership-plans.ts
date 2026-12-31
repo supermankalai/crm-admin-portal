@@ -43,8 +43,12 @@ function sellOnlineFor(ctx: TenantContext, input: MembershipPlanInput, current: 
   throw new ValidationError(SELL_ONLINE_PROBLEM_TEXT[problem], { sellOnline: [SELL_ONLINE_PROBLEM_TEXT[problem]] });
 }
 
-/** `current`: the plan's limit today (0 for a new plan), kept when the caller leaves it out. */
-function planData(input: MembershipPlanInput, currentMaxDiscountPct: number) {
+type KeptSettings = { maxDiscountPct: number; allowUpgrade: boolean; allowTransfer: boolean; transferFeeMinor: number; transferMinDaysLeft: number; maxTransfers: number };
+/** A new plan's settings for the fields a caller may leave out (the database defaults). */
+const NEW_PLAN: KeptSettings = { maxDiscountPct: 0, allowUpgrade: true, allowTransfer: false, transferFeeMinor: 0, transferMinDaysLeft: 30, maxTransfers: 1 };
+
+/** `current`: the plan's settings today (defaults for a new plan), kept for any field the caller leaves out. */
+function planData(input: MembershipPlanInput, current: KeptSettings) {
   return {
     name: input.name,
     description: input.description,
@@ -56,7 +60,12 @@ function planData(input: MembershipPlanInput, currentMaxDiscountPct: number) {
     maxFreezeDays: input.maxFreezeDays,
     cancellationNoticeDays: input.cancellationNoticeDays,
     cancellationFeeMinor: input.cancellationFee,
-    maxDiscountPct: input.maxDiscountPct ?? currentMaxDiscountPct,
+    maxDiscountPct: input.maxDiscountPct ?? current.maxDiscountPct,
+    allowUpgrade: input.allowUpgrade ?? current.allowUpgrade,
+    allowTransfer: input.allowTransfer ?? current.allowTransfer,
+    transferFeeMinor: input.transferFee ?? current.transferFeeMinor,
+    transferMinDaysLeft: input.transferMinDaysLeft ?? current.transferMinDaysLeft,
+    maxTransfers: input.maxTransfers ?? current.maxTransfers,
     isActive: input.isActive,
   };
 }
@@ -70,7 +79,7 @@ export async function createMembershipPlan(ctx: TenantContext, input: Membership
   assertCan(ctx, "plans.manage");
   try {
     return await inTenant(ctx, async (tx) => {
-      const data = { ...planData(input, 0), sellOnline: sellOnlineFor(ctx, input, false) };
+      const data = { ...planData(input, NEW_PLAN), sellOnline: sellOnlineFor(ctx, input, false) };
       const plan = await tx.membershipPlan.create({ data: { gymId: ctx.gym.id, ...data }, select: { id: true } });
       await recordAudit(tx, ctx, { action: "plan.create", entityType: "MembershipPlan", entityId: plan.id, changes: data }, meta);
       return plan;
@@ -90,7 +99,7 @@ export async function updateMembershipPlan(ctx: TenantContext, planId: string, i
     return await inTenant(ctx, async (tx) => {
       const before = await tx.membershipPlan.findFirst({ where: { id: planId, deletedAt: null, type: { not: "TRIAL" } } });
       if (!before) throw new NotFoundError("Plan not found.");
-      const data = { ...planData(input, before.maxDiscountPct), sellOnline: sellOnlineFor(ctx, input, before.sellOnline) };
+      const data = { ...planData(input, before), sellOnline: sellOnlineFor(ctx, input, before.sellOnline) };
       await tx.membershipPlan.update({ where: { id: planId }, data, select: { id: true } });
       const changes = Object.fromEntries(
         (Object.keys(data) as (keyof typeof data)[]).filter((k) => before[k] !== data[k]).map((k) => [k, { from: before[k], to: data[k] }])

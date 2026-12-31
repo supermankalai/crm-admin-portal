@@ -231,6 +231,8 @@ const REASON_TEXT: Record<string, string> = {
   trial_visitor: "Trial visitors don't get this message.",
   too_late: "It couldn't go out in time, so it was dropped.",
   replaced: "A newer app invite replaced it.",
+  upgraded: "The membership was upgraded.",
+  transferred: "The membership was transferred to someone else.",
 };
 
 /** Plain words for why a message failed, was cancelled or was dropped (null while it's on its way or delivered). */
