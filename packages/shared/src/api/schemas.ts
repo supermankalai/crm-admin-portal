@@ -4,6 +4,7 @@ import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { DUES_VIEWS } from "../domain/dues";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
+import { EXTRA_UNITS, OFFER_AUDIENCES } from "../domain/offers";
 import { GENDERS } from "../domain/gender";
 import { LEAD_STAGES } from "../domain/marketing";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
@@ -498,6 +499,9 @@ export const staffMemberProfileSchema = z.object({
       /** The caller may open Upgrade / Transfer for it now (the page says why if it's blocked). */
       canUpgrade: z.boolean(),
       canTransfer: z.boolean(),
+      /** Extra days on top of the plan, and whether the caller may add more now. */
+      bonusDays: z.number().int().default(0),
+      canExtend: z.boolean().default(false),
     })
   ),
   visits: z.object({ last30Days: z.number().int(), total: z.number().int() }),
@@ -516,12 +520,42 @@ export const staffMemberProfileSchema = z.object({
 export const createMemberResponseSchema = z.object({ memberId: z.string(), memberNumber: z.string() });
 export const recordPaymentResponseSchema = z.object({ paymentId: z.string(), invoiceStatus: z.enum(["OPEN", "PAID", "VOID"]), amountPaidMinor: z.number().int() });
 
+export const staffPlansQuerySchema = z.object({ memberId: z.string().min(1).max(64).optional() });
+
+/** An offer staff can pick now: extra time, free or for an extra price. */
+export const staffOfferSchema = z.object({
+  id: z.string(),
+  planId: z.string(),
+  name: z.string(),
+  extraCount: z.number().int(),
+  extraUnit: z.enum(EXTRA_UNITS),
+  extraPriceMinor: z.number().int(),
+  audiences: z.array(z.enum(OFFER_AUDIENCES)),
+  endsOn: dateOnly.nullable(),
+});
+
 export const staffPlansResponseSchema = z.object({
   currency: z.string(),
   taxRateBps: z.number().int(),
-  plans: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), priceMinor: z.number().int(), durationDays: z.number().int(), classCredits: z.number().int().nullable(), maxDiscountPct: z.number().int() })),
-  /** Owners and managers may give more than a plan's discount limit. */
+  plans: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      type: z.string(),
+      priceMinor: z.number().int(),
+      durationDays: z.number().int(),
+      classCredits: z.number().int().nullable(),
+      maxDiscountPct: z.number().int(),
+      allowCustomExtend: z.boolean().default(false),
+      extendMinMonthMinor: z.number().int().default(0),
+    })
+  ),
+  /** Owners and managers may give more than a plan's discount limit (and go below the lowest price for extra time). */
   canExceedDiscount: z.boolean(),
+  /** Offers on now for new members or renewals. */
+  offers: z.array(staffOfferSchema).default([]),
+  /** With ?memberId: new member or renewal, which decides the offers they can get. */
+  audience: z.enum(OFFER_AUDIENCES).nullable().default(null),
 });
 
 export const sellResponseSchema = z.object({
@@ -532,6 +566,7 @@ export const sellResponseSchema = z.object({
   paidMinor: z.number().int(),
   startDate: dateOnly,
   endDate: dateOnly,
+  bonusDays: z.number().int().default(0),
 });
 
 export const staffAlertsResponseSchema = z.object({
@@ -1123,6 +1158,28 @@ export const staffUpgradeOptionsSchema = z.object({
 });
 
 export const staffUpgradeResponseSchema = sellResponseSchema.extend({ creditMinor: z.number().int() });
+
+export const staffExtendOptionsSchema = z.object({
+  currency: z.string(),
+  taxRateBps: z.number().int(),
+  today: dateOnly,
+  member: z.object({ id: z.string(), name: z.string() }),
+  membership: z.object({ id: z.string(), planName: z.string(), startDate: dateOnly, endDate: dateOnly, state: z.string(), bonusDays: z.number().int() }),
+  plan: z.object({ priceMinor: z.number().int(), durationDays: z.number().int(), allowCustomExtend: z.boolean(), extendMinMonthMinor: z.number().int() }),
+  offers: z.array(staffOfferSchema.omit({ planId: true, audiences: true })),
+  canGoBelowMinimum: z.boolean(),
+  /** Why it can't be extended now, or null. */
+  blocked: z.string().nullable(),
+});
+
+export const staffExtendResponseSchema = z.object({
+  membershipId: z.string(),
+  days: z.number().int(),
+  endDate: dateOnly,
+  invoiceId: z.string().nullable(),
+  totalMinor: z.number().int(),
+  paidMinor: z.number().int(),
+});
 
 export const staffTransferOptionsSchema = z.object({
   currency: z.string(),

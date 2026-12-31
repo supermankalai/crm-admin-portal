@@ -4,14 +4,16 @@ import { duesReminder, type DuesView } from "@/domain/dues";
 import { addDays, dayBounds, fromDateString, isDateString, toDateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
 import type { MemberInput } from "@/lib/validation/members";
-import type { SellMembershipInput, TransferMembershipInput, UpgradeMembershipInput } from "@/lib/validation/payments";
+import type { ExtendMembershipInput, SellMembershipInput, TransferMembershipInput, UpgradeMembershipInput } from "@/lib/validation/payments";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { recordPayment } from "./billing/payments";
 import { listInvoices } from "./billing/queries";
-import { sellMembership } from "./billing/sell";
+import { saleAudience, sellMembership } from "./billing/sell";
+import { extendMembership, extendOptions } from "./members/extend";
+import { listPlanOffers } from "./plan-offers";
 import { listDues } from "./billing/dues";
 import { transferMembership, transferOptions, upgradeMembership, upgradeOptions } from "./members/plan-change";
 import { canMarkAttendance } from "@/domain/classes";
@@ -180,6 +182,8 @@ export async function staffMemberProfile(ctx: TenantContext, memberId: string) {
         endReason: m.endReason,
         canUpgrade: changeable && m.canUpgrade,
         canTransfer: changeable && m.canTransfer && hasPermission(ctx, "members.edit"),
+        bonusDays: m.bonusDays,
+        canExtend: writable && m.canExtend && hasPermission(ctx, "payments.record"),
       };
     }),
     visits: p.visits,
@@ -211,22 +215,60 @@ export async function staffCreateMember(ctx: TenantContext, input: MemberInput, 
 
 // ─────────────────────────────── Payments ───────────────────────────────
 
-export async function staffPlans(ctx: TenantContext) {
-  const plans = await listMembershipPlans(ctx);
+export async function staffPlans(ctx: TenantContext, query: { memberId?: string } = {}) {
+  const [plans, offers, audience] = await Promise.all([
+    listMembershipPlans(ctx),
+    listPlanOffers(ctx),
+    query.memberId && hasPermission(ctx, "payments.record") ? saleAudience(ctx, query.memberId).catch(() => null) : Promise.resolve(null),
+  ]);
+  const active = plans.filter((p) => p.isActive);
   return {
     currency: ctx.gym.currency,
     taxRateBps: ctx.gym.taxRateBps,
-    plans: plans
-      .filter((p) => p.isActive)
-      .map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits, maxDiscountPct: p.maxDiscountPct })),
+    plans: active.map((p) => ({
+      id: p.id,
+      name: p.name,
+      type: p.type,
+      priceMinor: p.priceMinor,
+      durationDays: p.durationDays,
+      classCredits: p.classCredits,
+      maxDiscountPct: p.maxDiscountPct,
+      allowCustomExtend: p.allowCustomExtend,
+      extendMinMonthMinor: p.extendMinMonthMinor,
+    })),
     canExceedDiscount: canExceedDiscountLimit(ctx.role),
+    offers: offers
+      .filter((o) => o.status === "on" && active.some((p) => p.id === o.planId) && o.audiences.some((a) => a !== "EXTENDING"))
+      .map((o) => ({ id: o.id, planId: o.planId, name: o.name, extraCount: o.extraCount, extraUnit: o.extraUnit, extraPriceMinor: o.extraPriceMinor, audiences: o.audiences, endsOn: o.endsOn })),
+    audience,
   };
+}
+
+export async function staffExtendOptions(ctx: TenantContext, membershipId: string) {
+  const o = await extendOptions(ctx, membershipId);
+  return {
+    currency: ctx.gym.currency,
+    taxRateBps: o.taxRateBps,
+    today: o.today,
+    member: { id: o.member.id, name: o.member.name },
+    membership: o.membership,
+    plan: o.plan,
+    offers: o.offers,
+    canGoBelowMinimum: o.canGoBelowMinimum,
+    blocked: o.blocked,
+  };
+}
+
+export async function staffExtend(ctx: TenantContext, input: ExtendMembershipInput, meta: RequestMeta) {
+  assertWritable(ctx);
+  const r = await extendMembership(ctx, input, meta);
+  return { membershipId: r.membershipId, days: r.days, endDate: r.endDate, invoiceId: r.invoiceId, totalMinor: r.totalMinor, paidMinor: r.paidMinor };
 }
 
 export async function staffSell(ctx: TenantContext, input: SellMembershipInput, meta: RequestMeta) {
   assertWritable(ctx);
   const r = await sellMembership(ctx, input, meta);
-  return { membershipId: r.membershipId, invoiceId: r.invoiceId, invoiceNumber: formatInvoiceNumber(r.invoiceNumber), totalMinor: r.totalMinor, paidMinor: r.paidMinor, startDate: r.startDate, endDate: r.endDate };
+  return { membershipId: r.membershipId, invoiceId: r.invoiceId, invoiceNumber: formatInvoiceNumber(r.invoiceNumber), totalMinor: r.totalMinor, paidMinor: r.paidMinor, startDate: r.startDate, endDate: r.endDate, bonusDays: r.bonusDays };
 }
 
 export async function staffRecordPayment(ctx: TenantContext, input: { invoiceId: string; amount: number; method: "CASH" | "CARD" | "TRANSFER"; reference: string | null }, meta: RequestMeta) {

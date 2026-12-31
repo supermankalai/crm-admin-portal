@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
-import { recordPaymentSchema, sellMembershipSchema, transferMembershipSchema, upgradeMembershipSchema } from "../validation/payments";
+import { extendMembershipSchema, recordPaymentSchema, sellMembershipSchema, transferMembershipSchema, upgradeMembershipSchema } from "../validation/payments";
 import { callOutcomeSchema, phoneEnquirySchema } from "../validation/marketing";
 import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
 import { startPurchaseSchema } from "../validation/online-pay";
@@ -145,11 +145,13 @@ export const api = {
   staffMembers: { method: "GET", path: "/staff/members", auth: "staff", tag: "Staff", summary: "Search and filter members", query: s.staffMembersQuerySchema, response: s.staffMembersResponseSchema },
   staffMember: { method: "GET", path: "/staff/members/{memberId}", auth: "staff", tag: "Staff", summary: "A member's profile, status, payments and attendance", params: s.memberIdParamsSchema, response: s.staffMemberProfileSchema },
   staffCreateMember: { method: "POST", path: "/staff/members", auth: "staff", tag: "Staff", summary: "Quick member sign-up (same rules as the web)", body: memberSchema, response: s.createMemberResponseSchema, status: 201 },
-  staffPlans: { method: "GET", path: "/staff/plans", auth: "staff", tag: "Staff", summary: "Active membership plans for selling", response: s.staffPlansResponseSchema },
+  staffPlans: { method: "GET", path: "/staff/plans", auth: "staff", tag: "Staff", summary: "Active membership plans for selling, with their offers (and, for a member, new member or renewal)", query: s.staffPlansQuerySchema, response: s.staffPlansResponseSchema },
   staffSellMembership: { method: "POST", path: "/staff/memberships/sell", auth: "staff", tag: "Staff", summary: "Sell or renew a membership with an optional payment", body: sellMembershipSchema, response: s.sellResponseSchema, status: 201 },
   staffRecordPayment: { method: "POST", path: "/staff/payments", auth: "staff", tag: "Staff", summary: "Record a payment against an open invoice", body: recordPaymentSchema, response: s.recordPaymentResponseSchema, status: 201 },
   staffDues: { method: "GET", path: "/staff/dues", auth: "staff", tag: "Staff", summary: "Pending payments: everyone who still owes money, with totals", query: s.staffDuesQuerySchema, response: s.staffDuesResponseSchema },
   staffUpgradeOptions: { method: "GET", path: "/staff/memberships/{membershipId}/upgrade", auth: "staff", tag: "Staff", summary: "Plans a membership can be upgraded to, and what each way of counting the money gives", params: s.membershipIdParamsSchema, response: s.staffUpgradeOptionsSchema },
+  staffExtendOptions: { method: "GET", path: "/staff/memberships/{membershipId}/extend", auth: "staff", tag: "Staff", summary: "Offers and custom rules for adding extra time to a membership", params: s.membershipIdParamsSchema, response: s.staffExtendOptionsSchema },
+  staffExtend: { method: "POST", path: "/staff/memberships/extend", auth: "staff", tag: "Staff", summary: "Add extra time to a membership (same rules as the web)", body: extendMembershipSchema, response: s.staffExtendResponseSchema, status: 201 },
   staffUpgrade: { method: "POST", path: "/staff/memberships/upgrade", auth: "staff", tag: "Staff", summary: "Upgrade a membership (same rules as the web)", body: upgradeMembershipSchema, response: s.staffUpgradeResponseSchema, status: 201 },
   staffTransferOptions: { method: "GET", path: "/staff/memberships/{membershipId}/transfer", auth: "staff", tag: "Staff", summary: "What a transfer would move, its fee, and why it can't happen (if so)", params: s.membershipIdParamsSchema, response: s.staffTransferOptionsSchema },
   staffTransfer: { method: "POST", path: "/staff/memberships/transfer", auth: "staff", tag: "Staff", summary: "Give a membership's days left to another person (owners and managers)", body: transferMembershipSchema, response: s.staffTransferResponseSchema, status: 201 },

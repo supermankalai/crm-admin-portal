@@ -115,6 +115,8 @@ function sampleBody(name: keyof typeof api): unknown {
       return { note: "Not this month" };
     case "staffUpgrade":
       return { membershipId: A.membershipId, planId: A.membershipPlanId, credit: "UNUSED_DAYS", payNow: "full", amount: "", method: "CASH", reference: "" };
+    case "staffExtend":
+      return { membershipId: A.membershipId, offer: "custom", extraCount: "7", extraUnit: "DAYS", extraPrice: "0", extraReason: "Matrix", payNow: "none", amount: "", method: "CASH", reference: "" };
     case "staffTransfer":
       return { membershipId: A.membershipId, to: { kind: "new", firstName: "Ravi", lastName: "Kumar", phone: "+91 98888 22222" }, feePaidBy: "giver", payNow: "none", amount: "", method: "CASH", reference: "", agreed: true };
     case "changePassword":
