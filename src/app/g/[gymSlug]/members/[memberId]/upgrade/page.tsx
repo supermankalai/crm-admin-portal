@@ -33,7 +33,7 @@ export default async function UpgradePage({ params, searchParams }: { params: Pr
     <div>
       <PageHeader
         title={`Upgrade ${options.member.firstName}'s plan`}
-        description="The new plan starts today. The days not used yet on the current plan come off the price."
+        description="Pick the new plan, then how the money already paid for the current plan counts."
         actions={
           <Button asChild variant="outline">
             <Link href={back}>Back to {options.member.firstName}</Link>
@@ -51,6 +51,8 @@ export default async function UpgradePage({ params, searchParams }: { params: Pr
           memberName={options.member.name}
           current={options.current}
           plans={options.plans}
+          ways={options.ways}
+          defaultWay={options.defaultWay}
           today={options.today}
           currency={ctx.gym.currency}
           taxRateBps={ctx.gym.taxRateBps}

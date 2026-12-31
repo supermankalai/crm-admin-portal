@@ -84,6 +84,16 @@ enum MembershipEndReason {
   TRANSFERRED
 }
 
+/// How the money paid for the old plan counts in an upgrade.
+enum UpgradeCredit {
+  /// Starts today; only the days (or classes) not used yet are credited.
+  UNUSED_DAYS
+  /// Replaces the old plan from its first day; all that was paid counts.
+  FROM_START
+  /// Starts today and all that was paid counts (the days used are free). Owners and managers only.
+  FULL
+}
+
 enum InvoiceStatus {
   OPEN
   PAID
@@ -737,6 +747,10 @@ model MembershipPlan {
   transferMinDaysLeft    Int       @default(30)
   /// How many times one membership's days may be handed on.
   maxTransfers           Int       @default(1)
+  /// The upgrade ways staff may use on this plan.
+  upgradeCredits         UpgradeCredit[] @default([UNUSED_DAYS, FROM_START])
+  /// The way ticked first on the upgrade page. Always one of upgradeCredits.
+  upgradeDefault         UpgradeCredit   @default(UNUSED_DAYS)
   deletedAt              DateTime? @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @db.Timestamptz(3)

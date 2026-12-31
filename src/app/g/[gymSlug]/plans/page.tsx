@@ -114,6 +114,8 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                       transferFee: minorToMajorInput(p.transferFeeMinor),
                       transferMinDaysLeft: p.transferMinDaysLeft,
                       maxTransfers: p.maxTransfers,
+                      upgradeCredits: p.upgradeCredits,
+                      upgradeDefault: p.upgradeDefault,
                     }}
                   />
                   <ArchivePlanButton gymSlug={ctx.gym.slug} planId={p.id} name={p.name} activeMemberships={p.activeMemberships} />

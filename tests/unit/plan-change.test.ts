@@ -15,11 +15,11 @@ const monthly = (over: Partial<ChangingMembership> = {}): ChangingMembership => 
   classCreditsRemaining: null,
   freezeDaysCarried: 0,
   transferCount: 0,
-  plan: { priceMinor: 200_000, classCredits: null, allowUpgrade: true, allowTransfer: true, transferFeeMinor: 50_000, transferMinDaysLeft: 15, maxTransfers: 1 },
+  plan: { priceMinor: 200_000, classCredits: null, allowUpgrade: true, allowTransfer: true, transferFeeMinor: 50_000, transferMinDaysLeft: 15, maxTransfers: 1, upgradeCredits: ["UNUSED_DAYS", "FROM_START", "FULL"] },
   ...over,
 });
 
-const quarterly = { id: "q", priceMinor: 540_000, type: "QUARTERLY", isActive: true };
+const quarterly = { id: "q", priceMinor: 540_000, type: "QUARTERLY", isActive: true, durationDays: 90, classCredits: null };
 
 describe("upgrade credit", () => {
   it("is the price paid ÷ days paid for × days left, today included", () => {
@@ -50,7 +50,10 @@ describe("upgrade credit", () => {
 
 describe("planUpgrade", () => {
   it("ends the old membership yesterday and starts the new plan today", () => {
-    expect(planUpgrade(monthly(), quarterly, today)).toEqual({ creditMinor: 120_000, daysLeft: 18, basis: "days", oldEndDate: "2026-12-12", oldUnused: false });
+    expect(planUpgrade(monthly(), quarterly, today)).toEqual({
+      way: "UNUSED_DAYS", creditMinor: 120_000, daysLeft: 18, basis: "days", oldEndDate: "2026-12-12", oldUnused: false,
+      startDate: today, endDate: "2027-03-12", classCredits: null,
+    });
   });
 
   it("cancels an old membership that started today (none of it was used)", () => {
@@ -130,5 +133,46 @@ describe("freeze allowance after a transfer", () => {
     // Started today with 10 carried freeze days: all 30 days are still paid days.
     const m = monthly({ startDate: today, endDate: "2027-01-11", freezeDaysCarried: 10 });
     expect(upgradeCredit(m, today).creditMinor).toBe(200_000);
+  });
+});
+
+describe("upgrade ways", () => {
+  it("Start from the first day: all that was paid counts and the new plan starts on the old start date", () => {
+    // ₹5,400 − ₹2,000 = ₹3,400 to pay; Quarterly 1 Dec – 28 Feb, the 12 days used are inside it.
+    expect(planUpgrade(monthly(), quarterly, today, "FROM_START")).toEqual({
+      way: "FROM_START", creditMinor: 200_000, daysLeft: 18, basis: "days", oldEndDate: "2026-12-01", oldUnused: true,
+      startDate: "2026-12-01", endDate: "2027-02-28", classCredits: null,
+    });
+  });
+
+  it("Start from the first day: refused once the new plan would already be over", () => {
+    expect(() => planUpgrade(monthly(), { ...quarterly, durationDays: 10 }, today, "FROM_START")).toThrow("would already have ended");
+  });
+
+  it("Start from the first day: refused for a membership that was frozen (its dates moved)", () => {
+    const m = monthly({ endDate: "2027-01-04", freezes: [{ startDate: "2026-12-05", endDate: "2026-12-09" }] });
+    expect(() => planUpgrade(m, quarterly, today, "FROM_START")).toThrow("was frozen");
+    expect(() => planUpgrade(monthly({ freezeDaysCarried: 3 }), quarterly, today, "FROM_START")).toThrow("was frozen");
+  });
+
+  it("Start from the first day: classes already used come off a class pack", () => {
+    const pack = monthly({ classCreditsRemaining: 3, plan: { ...monthly().plan, classCredits: 10 } });
+    const bigPack = { ...quarterly, durationDays: 60, classCredits: 20 };
+    expect(planUpgrade(pack, bigPack, today, "FROM_START").classCredits).toBe(13);
+    expect(planUpgrade(pack, bigPack, today, "UNUSED_DAYS").classCredits).toBe(20);
+  });
+
+  it("Full credit: all that was paid counts and the new plan starts today", () => {
+    expect(planUpgrade(monthly(), quarterly, today, "FULL")).toEqual({
+      way: "FULL", creditMinor: 200_000, daysLeft: 18, basis: "days", oldEndDate: "2026-12-12", oldUnused: false,
+      startDate: today, endDate: "2027-03-12", classCredits: null,
+    });
+  });
+
+  it("only uses a way the old plan allows", () => {
+    const m = monthly({ plan: { ...monthly().plan, upgradeCredits: ["UNUSED_DAYS"] } });
+    expect(() => planUpgrade(m, quarterly, today, "FROM_START")).toThrow("Start from the first day");
+    expect(() => planUpgrade(m, quarterly, today, "FULL")).toThrow("Full credit, start today");
+    expect(planUpgrade(m, quarterly, today, "UNUSED_DAYS").creditMinor).toBe(120_000);
   });
 });

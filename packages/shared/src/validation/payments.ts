@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isDateString } from "../domain/dates";
 import { parseMajorToMinor } from "../domain/money";
 import { normalisePhone } from "../domain/phone";
+import { UPGRADE_CREDITS } from "../domain/plan-change";
 
 const id = z.string().trim().min(1).max(64);
 
@@ -101,7 +102,7 @@ export const sellMembershipSchema = z
  * upgrade invoice could be voided, which would leave the member with neither plan.
  */
 export const upgradeMembershipSchema = z
-  .object({ membershipId: id, planId: id, ...saleFields, payNow: z.enum(["full", "partial"]) })
+  .object({ membershipId: id, planId: id, credit: z.enum(UPGRADE_CREDITS).default("UNUSED_DAYS"), ...saleFields, payNow: z.enum(["full", "partial"]) })
   .superRefine(checkSale)
   .transform(toSale);
 export type UpgradeMembershipInput = z.output<typeof upgradeMembershipSchema>;

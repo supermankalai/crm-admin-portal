@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseMajorToMinor } from "../domain/money";
+import { UPGRADE_CREDITS } from "../domain/plan-change";
 
 const money = (label: string) =>
   z
@@ -47,6 +48,9 @@ export const membershipPlanSchema = z
     transferFee: money("a fee").optional(),
     transferMinDaysLeft: z.coerce.number().int("Use a whole number").min(0, "0 or more").max(730, "At most 730").optional(),
     maxTransfers: z.coerce.number().int("Use a whole number").min(1, "At least 1").max(10, "At most 10").optional(),
+    /** The upgrade ways staff may use, and the one ticked first. Left out: keep the plan's. */
+    upgradeCredits: z.array(z.enum(UPGRADE_CREDITS)).min(1, "Pick at least one way").optional(),
+    upgradeDefault: z.enum(UPGRADE_CREDITS).optional(),
   })
   .superRefine((p, ctx) => {
     if (p.type === "CLASS_PACK" && p.classCredits === null) {
@@ -54,6 +58,9 @@ export const membershipPlanSchema = z
     }
     if (p.allowFreeze && p.maxFreezeDays < 1) {
       ctx.addIssue({ code: "custom", path: ["maxFreezeDays"], message: "Allow at least 1 freeze day, or turn freezing off" });
+    }
+    if (p.upgradeCredits && p.upgradeDefault && !p.upgradeCredits.includes(p.upgradeDefault)) {
+      ctx.addIssue({ code: "custom", path: ["upgradeDefault"], message: "Tick this way too, or pick another to start with" });
     }
   })
   .transform((p) => ({
@@ -64,7 +71,7 @@ export const membershipPlanSchema = z
 
 /** `sellOnline` left out (older callers, staff app) keeps the plan's current setting. */
 export type MembershipPlanInput = Omit<z.output<typeof membershipPlanSchema>, "sellOnline" | "maxDiscountPct" | PlanChangeField> & { sellOnline?: boolean; maxDiscountPct?: number } & Partial<Pick<z.output<typeof membershipPlanSchema>, PlanChangeField>>;
-type PlanChangeField = "allowUpgrade" | "allowTransfer" | "transferFee" | "transferMinDaysLeft" | "maxTransfers";
+type PlanChangeField = "allowUpgrade" | "allowTransfer" | "transferFee" | "transferMinDaysLeft" | "maxTransfers" | "upgradeCredits" | "upgradeDefault";
 export type MembershipPlanFormValues = z.input<typeof membershipPlanSchema>;
 
 export const planIdSchema = z.object({ planId: z.string().min(1).max(64) });

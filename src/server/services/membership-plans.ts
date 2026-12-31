@@ -7,6 +7,7 @@ import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { MembershipPlanInput } from "@/lib/validation/plans";
 import { SELL_ONLINE_PROBLEM_TEXT, sellOnlineProblem } from "@/domain/online-pay";
+import { UPGRADE_CREDITS, type UpgradeCreditWay } from "@/domain/plan-change";
 
 const NAME_TAKEN = "A plan with this name already exists.";
 
@@ -43,9 +44,40 @@ function sellOnlineFor(ctx: TenantContext, input: MembershipPlanInput, current: 
   throw new ValidationError(SELL_ONLINE_PROBLEM_TEXT[problem], { sellOnline: [SELL_ONLINE_PROBLEM_TEXT[problem]] });
 }
 
-type KeptSettings = { maxDiscountPct: number; allowUpgrade: boolean; allowTransfer: boolean; transferFeeMinor: number; transferMinDaysLeft: number; maxTransfers: number };
+type KeptSettings = {
+  maxDiscountPct: number;
+  allowUpgrade: boolean;
+  allowTransfer: boolean;
+  transferFeeMinor: number;
+  transferMinDaysLeft: number;
+  maxTransfers: number;
+  upgradeCredits: UpgradeCreditWay[];
+  upgradeDefault: UpgradeCreditWay;
+};
 /** A new plan's settings for the fields a caller may leave out (the database defaults). */
-const NEW_PLAN: KeptSettings = { maxDiscountPct: 0, allowUpgrade: true, allowTransfer: false, transferFeeMinor: 0, transferMinDaysLeft: 30, maxTransfers: 1 };
+const NEW_PLAN: KeptSettings = {
+  maxDiscountPct: 0,
+  allowUpgrade: true,
+  allowTransfer: false,
+  transferFeeMinor: 0,
+  transferMinDaysLeft: 30,
+  maxTransfers: 1,
+  upgradeCredits: ["UNUSED_DAYS", "FROM_START"],
+  upgradeDefault: "UNUSED_DAYS",
+};
+
+/**
+ * The ways kept consistent when only one is sent: the default must be one of the ways, so a list
+ * without the current default moves it to the list's first.
+ */
+function upgradeWays(input: MembershipPlanInput, current: KeptSettings) {
+  const upgradeCredits = input.upgradeCredits ? UPGRADE_CREDITS.filter((w) => input.upgradeCredits!.includes(w)) : current.upgradeCredits;
+  const wanted = input.upgradeDefault ?? current.upgradeDefault;
+  if (input.upgradeDefault && !upgradeCredits.includes(input.upgradeDefault)) {
+    throw new ValidationError("Tick this way too, or pick another to start with", { upgradeDefault: ["Tick this way too, or pick another to start with"] });
+  }
+  return { upgradeCredits, upgradeDefault: upgradeCredits.includes(wanted) ? wanted : upgradeCredits[0] };
+}
 
 /** `current`: the plan's settings today (defaults for a new plan), kept for any field the caller leaves out. */
 function planData(input: MembershipPlanInput, current: KeptSettings) {
@@ -66,6 +98,7 @@ function planData(input: MembershipPlanInput, current: KeptSettings) {
     transferFeeMinor: input.transferFee ?? current.transferFeeMinor,
     transferMinDaysLeft: input.transferMinDaysLeft ?? current.transferMinDaysLeft,
     maxTransfers: input.maxTransfers ?? current.maxTransfers,
+    ...upgradeWays(input, current),
     isActive: input.isActive,
   };
 }

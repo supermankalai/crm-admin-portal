@@ -6,6 +6,7 @@ import { memberSchema } from "@/lib/validation/members";
 import { ForbiddenError } from "@/server/errors";
 import { voidInvoice } from "@/server/services/billing/payments";
 import { createMember } from "@/server/services/members/commands";
+import { createMembershipPlan, updateMembershipPlan } from "@/server/services/membership-plans";
 import { transferMembership, transferOptions, upgradeMembership, upgradeOptions } from "@/server/services/members/plan-change";
 import { queueDailyReminders } from "@/server/services/whatsapp/queue";
 import { resolveTenant } from "@/server/tenant/resolve";
@@ -28,6 +29,8 @@ let cheap: string;
 let seq = 500;
 
 const pay = { payNow: "full" as const, amount: "", amountMinor: null, method: "CASH" as const, reference: null };
+const up = { ...pay, credit: "UNUSED_DAYS" as const };
+const none = { discountMinor: 0, discountReason: null };
 
 async function newMember(first = "Priya") {
   const id = createId();
@@ -87,7 +90,7 @@ describe("upgrade", () => {
     expect(options.plans.map((p) => p.name)).toEqual(["Quarterly"]);
     expect(options.current).toMatchObject({ creditMinor: 120_000, daysLeft: 18 });
 
-    const r = await upgradeMembership(desk, { membershipId: old, planId: quarterly, ...pay, discountMinor: 0, discountReason: null }, meta);
+    const r = await upgradeMembership(desk, { membershipId: old, planId: quarterly, ...up, discountMinor: 0, discountReason: null }, meta);
     // ₹5,400 − ₹1,200 credit = ₹4,200 + 18% GST ₹756 = ₹4,956
     expect(r).toMatchObject({ creditMinor: 120_000, totalMinor: 495_600, paidMinor: 495_600, startDate: today(), endDate: addDays(today(), 89) });
     const invoice = await db().invoice.findUniqueOrThrow({ where: { id: r.invoiceId } });
@@ -104,7 +107,7 @@ describe("upgrade", () => {
   it("cancels an old membership that only started today: none of it was used, all of it is credit", async () => {
     const id = await newMember();
     const old = await monthlyFor(id, { start: today() });
-    const r = await upgradeMembership(owner, { membershipId: old, planId: quarterly, ...pay, discountMinor: 0, discountReason: null }, meta);
+    const r = await upgradeMembership(owner, { membershipId: old, planId: quarterly, ...up, discountMinor: 0, discountReason: null }, meta);
     expect(r.creditMinor).toBe(200_000);
     expect(await membership(old)).toMatchObject({ status: "CANCELLED", endReason: "UPGRADED", cancelReason: "Upgraded to Quarterly" });
   });
@@ -112,18 +115,18 @@ describe("upgrade", () => {
   it("refuses a cheaper plan, money still owed, a renewal already booked, and a discount bigger than what's left", async () => {
     const a = await newMember();
     const oldA = await monthlyFor(a);
-    await refuses(upgradeMembership(owner, { membershipId: oldA, planId: cheap, ...pay, discountMinor: 0, discountReason: null }, meta), "costs more");
-    await refuses(upgradeMembership(owner, { membershipId: oldA, planId: quarterly, ...pay, discountMinor: 450_000, discountReason: null }, meta), "what's left to pay");
+    await refuses(upgradeMembership(owner, { membershipId: oldA, planId: cheap, ...up, discountMinor: 0, discountReason: null }, meta), "costs more");
+    await refuses(upgradeMembership(owner, { membershipId: oldA, planId: quarterly, ...up, discountMinor: 450_000, discountReason: null }, meta), "what's left to pay");
 
     const b = await newMember();
     const oldB = await monthlyFor(b, { paid: false });
-    await refuses(upgradeMembership(owner, { membershipId: oldB, planId: quarterly, ...pay, discountMinor: 0, discountReason: null }, meta), "still due on this membership");
+    await refuses(upgradeMembership(owner, { membershipId: oldB, planId: quarterly, ...up, discountMinor: 0, discountReason: null }, meta), "still due on this membership");
     expect((await upgradeOptions(owner, oldB)).blocked).toContain("still due");
 
     const c = await newMember();
     const oldC = await monthlyFor(c);
     await monthlyFor(c, { start: addDays(today(), 18) });
-    await refuses(upgradeMembership(owner, { membershipId: oldC, planId: quarterly, ...pay, discountMinor: 0, discountReason: null }, meta), "already booked");
+    await refuses(upgradeMembership(owner, { membershipId: oldC, planId: quarterly, ...up, discountMinor: 0, discountReason: null }, meta), "already booked");
     // Nothing changed on a refusal.
     expect(await membership(oldA)).toMatchObject({ status: "ACTIVE", endReason: null });
   });
@@ -131,10 +134,65 @@ describe("upgrade", () => {
   it("front desk stays within the new plan's discount limit", async () => {
     const id = await newMember();
     const old = await monthlyFor(id);
-    await refuses(upgradeMembership(desk, { membershipId: old, planId: quarterly, ...pay, discountMinor: 60_000, discountReason: null }, meta), "allows up to 10%");
-    const r = await upgradeMembership(owner, { membershipId: old, planId: quarterly, ...pay, discountMinor: 60_000, discountReason: "Loyal" }, meta);
+    await refuses(upgradeMembership(desk, { membershipId: old, planId: quarterly, ...up, discountMinor: 60_000, discountReason: null }, meta), "allows up to 10%");
+    const r = await upgradeMembership(owner, { membershipId: old, planId: quarterly, ...up, discountMinor: 60_000, discountReason: "Loyal" }, meta);
     // ₹5,400 − ₹600 discount − ₹1,200 credit = ₹3,600 + GST
     expect(r.totalMinor).toBe(424_800);
+  });
+});
+
+describe("upgrade ways", () => {
+  it("Start from the first day: all that was paid counts, the new plan starts on the old start date, the old one is cancelled", async () => {
+    const id = await newMember();
+    const old = await monthlyFor(id);
+    const start = addDays(today(), -12);
+    const options = await upgradeOptions(desk, old);
+    expect(options.ways.map((x) => x.way)).toEqual(["UNUSED_DAYS", "FROM_START"]);
+    expect(options.defaultWay).toBe("UNUSED_DAYS");
+    expect(options.current).toMatchObject({ paidDays: 30, daysLeft: 18 });
+    expect(options.plans[0].ways.FROM_START).toMatchObject({ creditMinor: 200_000, startDate: start, endDate: addDays(start, 89), problem: null });
+
+    const r = await upgradeMembership(desk, { membershipId: old, planId: quarterly, ...up, credit: "FROM_START", ...none }, meta);
+    // ₹5,400 − ₹2,000 = ₹3,400 + 18% GST ₹612 = ₹4,012
+    expect(r).toMatchObject({ creditMinor: 200_000, totalMinor: 401_200, startDate: start, endDate: addDays(start, 89) });
+    const invoice = await db().invoice.findUniqueOrThrow({ where: { id: r.invoiceId } });
+    expect(invoice.description).toBe(`Quarterly membership from ${start}, upgraded from Monthly (₹2,000 paid counted)`);
+    expect(await membership(old)).toMatchObject({ status: "CANCELLED", endReason: "UPGRADED", cancelReason: "Upgraded to Quarterly from its first day" });
+    expect(await membership(r.membershipId)).toMatchObject({ changedFromId: old, status: "ACTIVE" });
+    const audit = await db().auditLog.findFirstOrThrow({ where: { action: "membership.upgrade", entityId: old } });
+    expect(audit.changes).toMatchObject({ way: "FROM_START", creditMinor: 200_000 });
+  });
+
+  it("Full credit: only when the plan allows it, and only by an owner or manager", async () => {
+    const id = await newMember();
+    const old = await monthlyFor(id);
+    await refuses(upgradeMembership(owner, { membershipId: old, planId: quarterly, ...up, credit: "FULL", ...none }, meta), "doesn't allow “Full credit, start today”");
+    await db().membershipPlan.update({ where: { id: monthly }, data: { upgradeCredits: ["UNUSED_DAYS", "FROM_START", "FULL"] } });
+    try {
+      await refuses(upgradeMembership(desk, { membershipId: old, planId: quarterly, ...up, credit: "FULL", ...none }, meta), "Only owners and managers");
+      expect((await upgradeOptions(desk, old)).plans[0].ways.FULL.problem).toContain("Only owners and managers");
+      expect((await upgradeOptions(owner, old)).plans[0].ways.FULL.problem).toBeNull();
+      const r = await upgradeMembership(owner, { membershipId: old, planId: quarterly, ...up, credit: "FULL", ...none }, meta);
+      expect(r).toMatchObject({ creditMinor: 200_000, startDate: today(), endDate: addDays(today(), 89) });
+      const before = await membership(old);
+      expect(before).toMatchObject({ status: "EXPIRED", endReason: "UPGRADED" });
+      expect(toDateString(before.endDate)).toBe(addDays(today(), -1));
+    } finally {
+      await db().membershipPlan.update({ where: { id: monthly }, data: { upgradeCredits: ["UNUSED_DAYS", "FROM_START"] } });
+    }
+  });
+
+  it("starts the page on the plan's chosen way, and a plan keeps its default one of its ways", async () => {
+    const base = { description: null, type: "MONTHLY" as const, price: 100_000, durationDays: 30, classCredits: null, allowFreeze: false, maxFreezeDays: 0, cancellationNoticeDays: 0, cancellationFee: 0, isActive: true };
+    const planId = (await createMembershipPlan(owner, { ...base, name: "Ways test", upgradeCredits: ["UNUSED_DAYS", "FROM_START"], upgradeDefault: "FROM_START" }, meta))!.id;
+    expect(await db().membershipPlan.findUniqueOrThrow({ where: { id: planId } })).toMatchObject({ upgradeCredits: ["UNUSED_DAYS", "FROM_START"], upgradeDefault: "FROM_START" });
+    const id = await newMember();
+    const old = await monthlyFor(id, { planId, priceMinor: 100_000 });
+    expect((await upgradeOptions(owner, old)).defaultWay).toBe("FROM_START");
+    // Taking the default's way off moves the default to the first way left.
+    await updateMembershipPlan(owner, planId, { ...base, name: "Ways test", upgradeCredits: ["UNUSED_DAYS"] }, meta);
+    expect(await db().membershipPlan.findUniqueOrThrow({ where: { id: planId } })).toMatchObject({ upgradeCredits: ["UNUSED_DAYS"], upgradeDefault: "UNUSED_DAYS" });
+    await refuses(updateMembershipPlan(owner, planId, { ...base, name: "Ways test", upgradeDefault: "FULL" }, meta), "Tick this way too");
   });
 });
 

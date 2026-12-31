@@ -1,10 +1,19 @@
 import "server-only";
 import { createId } from "@paralleldrive/cuid2";
-import { addDays, fromDateString, toDateString, type DateString } from "@/domain/dates";
+import { addDays, diffDays, fromDateString, toDateString, type DateString } from "@/domain/dates";
 import { canExceedDiscountLimit, discountLimitMinor, discountProblem } from "@/domain/billing";
-import { membershipStateOn } from "@/domain/membership";
+import { freezeDaysUsed, membershipStateOn } from "@/domain/membership";
 import { formatMoneyFigure, invoiceTotals } from "@/domain/money";
-import { planTransfer, planUpgrade, upgradeCredit, type ChangingMembership } from "@/domain/plan-change";
+import {
+  planTransfer,
+  planUpgrade,
+  UPGRADE_CREDIT_LABELS,
+  UPGRADE_CREDIT_MANAGERS_ONLY,
+  UPGRADE_CREDITS,
+  upgradeCredit,
+  type ChangingMembership,
+  type UpgradeCreditWay,
+} from "@/domain/plan-change";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import type { Tx } from "@/server/db/context";
 import { NotFoundError, ValidationError } from "@/server/errors";
@@ -38,6 +47,8 @@ const PLAN_SELECT = {
   transferFeeMinor: true,
   transferMinDaysLeft: true,
   maxTransfers: true,
+  upgradeCredits: true,
+  upgradeDefault: true,
 } as const;
 
 /** Load a membership the caller may see, locked for the change. */
@@ -109,7 +120,25 @@ async function endEarly(tx: Tx, id: string, how: { unused: boolean; endDate: Dat
 
 // ─────────────────────────────── Upgrade ───────────────────────────────
 
-/** For the upgrade page: the membership, its credit today, and the plans it can move to. */
+/** Full credit gives the used days away: owners and managers only, like a discount over the limit. */
+function wayProblem(ctx: TenantContext, way: UpgradeCreditWay): string | null {
+  return UPGRADE_CREDIT_MANAGERS_ONLY.includes(way) && !canExceedDiscountLimit(ctx.role) ? `Only owners and managers can use “${UPGRADE_CREDIT_LABELS[way]}”.` : null;
+}
+
+type TargetPlan = { id: string; priceMinor: number; type: string; durationDays: number; classCredits: number | null };
+
+/** What one way gives for one plan, or why it can't be used. */
+function previewWay(ctx: TenantContext, changing: ChangingMembership, target: TargetPlan, today: DateString, way: UpgradeCreditWay) {
+  try {
+    const r = rule(() => planUpgrade(changing, { ...target, isActive: true }, today, way));
+    return { creditMinor: r.creditMinor, startDate: r.startDate, endDate: r.endDate, classCredits: r.classCredits, problem: wayProblem(ctx, way) };
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error;
+    return { creditMinor: 0, startDate: today, endDate: today, classCredits: null, problem: error.message };
+  }
+}
+
+/** For the upgrade page: the membership, the ways its plan allows, and what each gives for each plan. */
 export async function upgradeOptions(ctx: TenantContext, membershipId: string) {
   assertCan(ctx, "payments.record");
   const today = todayFor(ctx);
@@ -120,16 +149,21 @@ export async function upgradeOptions(ctx: TenantContext, membershipId: string) {
       orderBy: { priceMinor: "asc" },
       select: { id: true, name: true, type: true, priceMinor: true, durationDays: true, classCredits: true, maxDiscountPct: true },
     });
+    const ways = UPGRADE_CREDITS.filter((w) => row.plan.upgradeCredits.includes(w));
     let blocked = await blockers(tx, ctx, row, today);
     if (!blocked) {
       try {
-        rule(() => planUpgrade(changing, { id: "", priceMinor: Number.MAX_SAFE_INTEGER, type: "MONTHLY", isActive: true }, today));
+        // Any plan and way would do: these checks are about the membership itself.
+        rule(() => planUpgrade(changing, { id: "", priceMinor: Number.MAX_SAFE_INTEGER, type: "MONTHLY", isActive: true, durationDays: 36_500, classCredits: null }, today, ways[0]));
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
         blocked = error.message;
       }
     }
     if (!blocked && plans.length === 0) blocked = `No plan on sale costs more than ${row.plan.name}.`;
+    const usable = ways.filter((w) => !wayProblem(ctx, w));
+    if (!blocked && usable.length === 0) blocked = `${row.plan.name} only allows upgrades an owner or manager can give.`;
+    const unused = upgradeCredit(changing, today);
     return {
       today,
       member: { id: row.member.id, name: `${row.member.firstName} ${row.member.lastName}`, firstName: row.member.firstName },
@@ -140,9 +174,15 @@ export async function upgradeOptions(ctx: TenantContext, membershipId: string) {
         paidMinor: row.priceMinor,
         startDate: changing.startDate,
         endDate: changing.endDate,
-        ...upgradeCredit(changing, today),
+        /** Days paid for: the whole length less any freeze days (those were free). */
+        paidDays: diffDays(changing.startDate, changing.endDate) + 1 - freezeDaysUsed({ freezes: changing.freezes }),
+        classCredits: row.plan.classCredits,
+        classesLeft: row.classCreditsRemaining,
+        ...unused,
       },
-      plans,
+      ways: ways.map((way) => ({ way, label: UPGRADE_CREDIT_LABELS[way], managersOnly: UPGRADE_CREDIT_MANAGERS_ONLY.includes(way) })),
+      defaultWay: usable.includes(row.plan.upgradeDefault) ? row.plan.upgradeDefault : (usable[0] ?? ways[0]),
+      plans: plans.map((p) => ({ ...p, ways: Object.fromEntries(ways.map((w) => [w, previewWay(ctx, changing, p, today, w)])) as Record<UpgradeCreditWay, ReturnType<typeof previewWay>> })),
       blocked,
     };
   });
@@ -153,11 +193,14 @@ export async function upgradeMembership(ctx: TenantContext, input: UpgradeMember
   if (!ctx.staffId) throw new ValidationError("Only staff can upgrade memberships.");
   const staffId = ctx.staffId;
   const today = todayFor(ctx);
+  const way = input.credit;
+  const notAllowed = wayProblem(ctx, way);
+  if (notAllowed) throw new ValidationError(notAllowed, { credit: [notAllowed] });
   return inTenant(ctx, async (tx) => {
     const { row, changing } = await loadChanging(tx, ctx, input.membershipId, true);
     const target = await tx.membershipPlan.findFirst({ where: { id: input.planId, deletedAt: null } });
     if (!target) throw new ValidationError("Choose a plan that is on sale.", { planId: ["Choose a plan that is on sale."] });
-    const plan = rule(() => planUpgrade(changing, target, today));
+    const plan = rule(() => planUpgrade(changing, target, today, way));
     const blocked = await blockers(tx, ctx, row, today);
     if (blocked) throw new ValidationError(blocked);
 
@@ -172,7 +215,8 @@ export async function upgradeMembership(ctx: TenantContext, input: UpgradeMember
       throw new ValidationError(text, { discount: [text] });
     }
 
-    await endEarly(tx, row.id, { unused: plan.oldUnused, endDate: plan.oldEndDate, reason: "UPGRADED", note: `Upgraded to ${target.name}` });
+    const note = way === "FROM_START" ? `Upgraded to ${target.name} from its first day` : `Upgraded to ${target.name}`;
+    await endEarly(tx, row.id, { unused: plan.oldUnused, endDate: plan.oldEndDate, reason: "UPGRADED", note });
     await cancelQueued(tx, ctx.gym.id, { dedupePrefix: reminderKeys(row.id) }, "upgraded");
     const discount = discountMinor > 0 ? { minor: discountMinor, reason: input.discountReason ?? null, aboveLimit: discountMinor > discountLimitMinor(target.priceMinor, target.maxDiscountPct) } : undefined;
     const sale = await recordMembershipSale(
@@ -181,10 +225,10 @@ export async function upgradeMembership(ctx: TenantContext, input: UpgradeMember
       {
         memberId: row.memberId,
         plan: target,
-        startDate: today,
+        startDate: plan.startDate,
         today,
         discount,
-        upgrade: { creditMinor: plan.creditMinor, fromMembershipId: row.id, fromPlanName: row.plan.name },
+        upgrade: { creditMinor: plan.creditMinor, fromMembershipId: row.id, fromPlanName: row.plan.name, way, classCredits: plan.classCredits },
         pay: { ...input, recordedById: staffId },
       },
       meta
@@ -193,7 +237,15 @@ export async function upgradeMembership(ctx: TenantContext, input: UpgradeMember
       action: "membership.upgrade",
       entityType: "Membership",
       entityId: row.id,
-      changes: { from: row.plan.name, to: target.name, newMembershipId: sale.membershipId, creditMinor: plan.creditMinor, creditBasis: plan.basis, endDate: { from: changing.endDate, to: plan.oldEndDate } },
+      changes: {
+        from: row.plan.name,
+        to: target.name,
+        way,
+        newMembershipId: sale.membershipId,
+        creditMinor: plan.creditMinor,
+        creditBasis: plan.basis,
+        endDate: { from: changing.endDate, to: plan.oldEndDate },
+      },
     }, meta);
     return { ...sale, memberId: row.memberId, creditMinor: plan.creditMinor };
   });

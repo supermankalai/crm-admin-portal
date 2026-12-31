@@ -4,6 +4,7 @@ import { addDays, fromDateString, toDateString } from "@/domain/dates";
 import { canExceedDiscountLimit, discountLimitMinor, discountPercentLabel, discountProblem, priceMembershipSale, renewalStartDate, type DiscountProblem } from "@/domain/billing";
 import { formatMoneyFigure } from "@/domain/money";
 import { membershipStateOn } from "@/domain/membership";
+import type { UpgradeCreditWay } from "@/domain/plan-change";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
@@ -71,6 +72,12 @@ export function discountProblemText(problem: DiscountProblem, plan: { name: stri
   return `${plan.name} allows up to ${plan.maxDiscountPct}% (${limit}) off. Lower the discount, or ask an owner or manager to sell this one.`;
 }
 
+function upgradeDescription(planName: string, upgrade: NonNullable<SaleArgs["upgrade"]>, startDate: DateString, credit: string) {
+  if (upgrade.way === "FROM_START") return `${planName} membership from ${startDate}, upgraded from ${upgrade.fromPlanName} (${credit} paid counted)`;
+  if (upgrade.way === "FULL") return `${planName} membership, upgraded from ${upgrade.fromPlanName} (${credit} full credit)`;
+  return `${planName} membership, upgraded from ${upgrade.fromPlanName} (${credit} credit)`;
+}
+
 type SalePlan = { id: string; name: string; type: PlanType; priceMinor: number; durationDays: number; classCredits: number | null };
 
 export type SaleArgs = {
@@ -87,8 +94,11 @@ export type SaleArgs = {
   isTest?: boolean;
   /** Start after the member's latest membership instead of refusing an overlap (the member has paid). */
   shiftOverlap?: boolean;
-  /** An upgrade: the unused part of the old membership is taken off before tax. */
-  upgrade?: { creditMinor: number; fromMembershipId: string; fromPlanName: string };
+  /**
+   * An upgrade: the credit for the old membership is taken off before tax. `classCredits` set:
+   * the classes the new membership starts with (classes already used counted).
+   */
+  upgrade?: { creditMinor: number; fromMembershipId: string; fromPlanName: string; way: UpgradeCreditWay; classCredits?: number | null };
 };
 
 /**
@@ -133,7 +143,7 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       endDate: fromDateString(sale.endDate),
       // What this membership is worth (an upgrade's credit is part of it), for any later upgrade credit.
       priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor - discountMinor,
-      classCreditsRemaining: sale.classCredits,
+      classCreditsRemaining: args.upgrade && args.upgrade.classCredits !== undefined ? args.upgrade.classCredits : sale.classCredits,
       isTest: !!args.isTest,
       changedFromId: args.upgrade?.fromMembershipId ?? null,
     },
@@ -145,9 +155,7 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     data: {
       gymId: ctx.gym.id,
       number: invoiceNumber,
-      description: args.upgrade
-        ? `${plan.name} membership, upgraded from ${args.upgrade.fromPlanName} (${formatMoneyFigure(creditMinor, ctx.gym.currency)} credit)`
-        : `${plan.name} membership`,
+      description: args.upgrade ? upgradeDescription(plan.name, args.upgrade, sale.startDate, formatMoneyFigure(creditMinor, ctx.gym.currency)) : `${plan.name} membership`,
       memberId: args.memberId,
       membershipId,
       currency: ctx.gym.currency,
@@ -181,7 +189,7 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       totalMinor: sale.totalMinor,
       paidMinor,
       ...(args.pay.method === "ONLINE" ? { via: "online" } : {}),
-      ...(args.upgrade ? { upgradedFrom: args.upgrade.fromMembershipId, creditMinor } : {}),
+      ...(args.upgrade ? { upgradedFrom: args.upgrade.fromMembershipId, creditMinor, upgradeWay: args.upgrade.way } : {}),
       ...(args.discount
         ? { discountMinor, discountPercent: discountPercentLabel(discountMinor, plan.priceMinor), discountAboveLimit: args.discount.aboveLimit, discountReason: args.discount.reason }
         : {}),

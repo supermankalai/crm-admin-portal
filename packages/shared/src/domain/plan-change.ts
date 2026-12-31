@@ -6,6 +6,17 @@ import { freezeDaysUsed, MembershipRuleError, membershipStateOn, type Membership
  * to someone else. Pure functions, no I/O. Errors are MembershipRuleError with text for staff.
  */
 
+/** How the money paid for the old plan counts in an upgrade. */
+export const UPGRADE_CREDITS = ["UNUSED_DAYS", "FROM_START", "FULL"] as const;
+export type UpgradeCreditWay = (typeof UPGRADE_CREDITS)[number];
+export const UPGRADE_CREDIT_LABELS: Record<UpgradeCreditWay, string> = {
+  UNUSED_DAYS: "Credit unused days",
+  FROM_START: "Start from the first day",
+  FULL: "Full credit, start today",
+};
+/** Full credit gives the used days away, so only owners and managers may use it. */
+export const UPGRADE_CREDIT_MANAGERS_ONLY: readonly UpgradeCreditWay[] = ["FULL"];
+
 export type ChangePolicy = {
   /** The plan's current list price. Upgrades go only to plans that cost more than this. */
   priceMinor: number;
@@ -15,7 +26,11 @@ export type ChangePolicy = {
   transferFeeMinor: number;
   transferMinDaysLeft: number;
   maxTransfers: number;
+  /** The upgrade ways staff may use on this plan. */
+  upgradeCredits: readonly UpgradeCreditWay[];
 };
+
+export type UpgradeTarget = { id: string; priceMinor: number; type: string; isActive: boolean; durationDays: number; classCredits: number | null };
 
 export type ChangingMembership = MembershipRecord & {
   /** What was paid for this membership before tax, after any discount (0 when given free). */
@@ -55,11 +70,16 @@ export function upgradeCredit(m: ChangingMembership, today: DateString) {
 }
 
 /**
- * Upgrade: the new plan starts today for its full length and the unused part of the old one is
- * credited. The old membership ends yesterday; one that only started today was never used, so it
- * is cancelled instead (`oldUnused`, its end date stays on its start day).
+ * Upgrade to a dearer plan, one of three ways:
+ * - UNUSED_DAYS: starts today; only the part not used yet is credited (upgradeCredit).
+ * - FROM_START: replaces the old plan from its first day; all that was paid counts, and the days
+ *   (or classes) already used are inside the new plan. Refused once frozen (its dates moved) or
+ *   when the new plan would already be over.
+ * - FULL: starts today and all that was paid counts, so the days used are free.
+ * Starting today, the old membership ends yesterday; one that only started today, or one replaced
+ * from its first day, was never kept, so it is cancelled instead (`oldUnused`).
  */
-export function planUpgrade(m: ChangingMembership, target: { id: string; priceMinor: number; type: string; isActive: boolean }, today: DateString) {
+export function planUpgrade(m: ChangingMembership, target: UpgradeTarget, today: DateString, way: UpgradeCreditWay = "UNUSED_DAYS") {
   if (!m.plan.allowUpgrade) throw new MembershipRuleError("This plan doesn't allow upgrades. Turn them on in the plan's settings.");
   assertChangeable(m, today, "upgraded");
   if (target.type === "TRIAL") throw new MembershipRuleError("Pick a paid plan to upgrade to.");
@@ -67,8 +87,42 @@ export function planUpgrade(m: ChangingMembership, target: { id: string; priceMi
   if (target.priceMinor <= m.plan.priceMinor) {
     throw new MembershipRuleError("Pick a plan that costs more than the current one. A cheaper plan starts at renewal.");
   }
+  if (!m.plan.upgradeCredits.includes(way)) {
+    throw new MembershipRuleError(`This plan doesn't allow “${UPGRADE_CREDIT_LABELS[way]}”. Change it in the plan's settings.`);
+  }
+  const unused = upgradeCredit(m, today);
+  const paidMinor = Math.min(m.priceMinor, target.priceMinor);
+  if (way === "FROM_START") {
+    if (m.freezes.length > 0 || m.freezeDaysCarried > 0) {
+      throw new MembershipRuleError("This membership was frozen, so its dates moved. Use “Credit unused days” instead.");
+    }
+    const endDate = addDays(m.startDate, target.durationDays - 1);
+    if (endDate < today) {
+      throw new MembershipRuleError(`Counted from ${m.startDate}, the new plan would already have ended. Use “Credit unused days” instead.`);
+    }
+    const classesUsed = m.plan.classCredits && m.classCreditsRemaining !== null ? Math.max(m.plan.classCredits - m.classCreditsRemaining, 0) : 0;
+    return {
+      way,
+      ...unused,
+      creditMinor: paidMinor,
+      oldEndDate: m.startDate,
+      oldUnused: true,
+      startDate: m.startDate,
+      endDate,
+      classCredits: target.classCredits === null ? null : Math.max(target.classCredits - classesUsed, 0),
+    };
+  }
   const oldUnused = m.startDate >= today;
-  return { ...upgradeCredit(m, today), oldEndDate: oldUnused ? m.startDate : addDays(today, -1), oldUnused };
+  return {
+    way,
+    ...unused,
+    creditMinor: way === "FULL" ? paidMinor : unused.creditMinor,
+    oldEndDate: oldUnused ? m.startDate : addDays(today, -1),
+    oldUnused,
+    startDate: today,
+    endDate: addDays(today, target.durationDays - 1),
+    classCredits: target.classCredits,
+  };
 }
 
 /**
