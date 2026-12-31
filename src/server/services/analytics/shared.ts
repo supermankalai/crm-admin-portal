@@ -21,6 +21,12 @@ export const IN_USE = (a: string, day: string) =>
 /** Payments that count as money received (test payments left out). */
 export const PAID = (a: string) => `${a}."deletedAt" IS NULL AND ${a}.status <> 'VOID' AND NOT ${a}."isTest"`;
 
+/**
+ * Not a membership whose days were transferred to someone else. Its member didn't leave and didn't
+ * renew either: it is left out of endings, "left" and renewal rates (the days carry on with the new owner).
+ */
+export const NOT_HANDED_ON = (a: string) => `${a}."endReason" IS DISTINCT FROM 'TRANSFERRED'`;
+
 /** Days after a membership ends in which a new one still counts as a renewal (for renewal rates). */
 export { RENEW_GRACE_DAYS };
 
@@ -81,7 +87,7 @@ export const MONTHLY_MEMBERS_SQL = `
             WHERE s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")}),
   firsts AS (SELECT "memberId", min("startDate") AS fs FROM live GROUP BY 1),
   ends AS (SELECT s."memberId", s."endDate", ${RENEWED("s")} AS renewed, ${RENEWED_IN_TIME("s")} AS "inTime", ${DECIDED("s", "$3::date")} AS decided
-             FROM live s WHERE s."endDate" >= $1::date AND s."endDate" < $3::date)
+             FROM live s WHERE s."endDate" >= $1::date AND s."endDate" < $3::date AND ${NOT_HANDED_ON("s")})
   SELECT to_char(m.f, 'YYYY-MM-DD') AS f,
          (SELECT count(DISTINCT s."memberId") FROM live s WHERE s."startDate" <= LEAST(m.e, $3::date) AND s."endDate" >= LEAST(m.e, $3::date))::int AS active,
          (SELECT count(*) FROM firsts WHERE fs BETWEEN m.f AND m.e)::int AS joined,

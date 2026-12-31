@@ -109,6 +109,13 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                       isActive: p.isActive,
                       sellOnline: p.sellOnline,
                       maxDiscountPct: p.maxDiscountPct,
+                      allowUpgrade: p.allowUpgrade,
+                      allowTransfer: p.allowTransfer,
+                      transferFee: minorToMajorInput(p.transferFeeMinor),
+                      transferMinDaysLeft: p.transferMinDaysLeft,
+                      maxTransfers: p.maxTransfers,
+                      upgradeCredits: p.upgradeCredits,
+                      upgradeDefault: p.upgradeDefault,
                     }}
                   />
                   <ArchivePlanButton gymSlug={ctx.gym.slug} planId={p.id} name={p.name} activeMemberships={p.activeMemberships} />

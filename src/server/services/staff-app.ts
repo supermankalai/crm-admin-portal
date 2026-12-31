@@ -1,9 +1,10 @@
 import "server-only";
-import { formatInvoiceNumber } from "@/domain/billing";
+import { canExceedDiscountLimit, formatInvoiceNumber } from "@/domain/billing";
+import { duesReminder, type DuesView } from "@/domain/dues";
 import { addDays, dayBounds, fromDateString, isDateString, toDateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
 import type { MemberInput } from "@/lib/validation/members";
-import type { SellMembershipInput } from "@/lib/validation/payments";
+import type { SellMembershipInput, TransferMembershipInput, UpgradeMembershipInput } from "@/lib/validation/payments";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
@@ -11,6 +12,8 @@ import type { TenantContext } from "@/server/tenant/types";
 import { recordPayment } from "./billing/payments";
 import { listInvoices } from "./billing/queries";
 import { sellMembership } from "./billing/sell";
+import { listDues } from "./billing/dues";
+import { transferMembership, transferOptions, upgradeMembership, upgradeOptions } from "./members/plan-change";
 import { canMarkAttendance } from "@/domain/classes";
 import { getSession, ownSessionsOnly } from "./classes/sessions";
 import { getDashboard } from "./dashboard";
@@ -164,7 +167,21 @@ export async function staffMemberProfile(ctx: TenantContext, memberId: string) {
       joinedAt: iso(p.member.joinedAt),
     },
     status: p.status,
-    memberships: p.memberships.map((m) => ({ id: m.id, planName: m.planName, state: m.state, startDate: m.startDate, endDate: m.endDate, classCreditsRemaining: m.classCreditsRemaining })),
+    memberships: p.memberships.map((m) => {
+      // Same rule as the web: only the membership in use today (not frozen, not being cancelled).
+      const changeable = writable && m.state === "active" && !m.cancelledAt && hasPermission(ctx, "payments.record");
+      return {
+        id: m.id,
+        planName: m.planName,
+        state: m.state,
+        startDate: m.startDate,
+        endDate: m.endDate,
+        classCreditsRemaining: m.classCreditsRemaining,
+        endReason: m.endReason,
+        canUpgrade: changeable && m.canUpgrade,
+        canTransfer: changeable && m.canTransfer && hasPermission(ctx, "members.edit"),
+      };
+    }),
     visits: p.visits,
     recentCheckIns: p.checkIns.slice(0, 10).map((c) => ({ id: c.id, checkedInAt: iso(c.checkedInAt), allowed: c.result === "ALLOWED", location: c.location.name })),
     payments: p.permissions.canSeePayments
@@ -201,7 +218,8 @@ export async function staffPlans(ctx: TenantContext) {
     taxRateBps: ctx.gym.taxRateBps,
     plans: plans
       .filter((p) => p.isActive)
-      .map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits })),
+      .map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits, maxDiscountPct: p.maxDiscountPct })),
+    canExceedDiscount: canExceedDiscountLimit(ctx.role),
   };
 }
 
@@ -215,6 +233,92 @@ export async function staffRecordPayment(ctx: TenantContext, input: { invoiceId:
   assertWritable(ctx);
   const r = await recordPayment(ctx, input, meta);
   return { paymentId: r.paymentId, invoiceStatus: r.status, amountPaidMinor: r.amountPaidMinor };
+}
+
+/** Pending payments: the web page's list, one row per member, with a WhatsApp reminder link. */
+export async function staffDues(ctx: TenantContext, query: { view?: DuesView }) {
+  const r = await listDues(ctx, { view: query.view, sort: "overdue" });
+  return {
+    currency: ctx.gym.currency,
+    totals: r.totals,
+    counts: r.counts,
+    rows: r.rows.map((m) => ({
+      memberId: m.memberId,
+      name: m.name,
+      memberNumber: formatMemberNumber(m.memberNumber),
+      totalMinor: m.totalMinor,
+      paidMinor: m.paidMinor,
+      pendingMinor: m.pendingMinor,
+      overdue: m.overdue,
+      due: { text: m.due.text, tone: m.due.tone },
+      reminderUrl: duesReminder({ name: m.name, phone: m.phone, pendingMinor: m.pendingMinor, currency: ctx.gym.currency, gymName: ctx.gym.name }).url,
+      invoices: m.invoices.map((i) => ({
+        id: i.id,
+        number: formatInvoiceNumber(i.number),
+        description: i.description,
+        dueDate: i.dueDate,
+        totalMinor: i.totalMinor,
+        amountPaidMinor: i.amountPaidMinor,
+        pendingMinor: i.pendingMinor,
+        overdue: i.overdue,
+      })),
+    })),
+    canRecord: ctx.access.writable && !ctx.supportSessionId && hasPermission(ctx, "payments.record"),
+  };
+}
+
+export async function staffUpgradeOptions(ctx: TenantContext, membershipId: string) {
+  const o = await upgradeOptions(ctx, membershipId);
+  return {
+    currency: ctx.gym.currency,
+    taxRateBps: ctx.gym.taxRateBps,
+    today: o.today,
+    member: { id: o.member.id, name: o.member.name },
+    current: { id: o.current.id, planName: o.current.planName, paidMinor: o.current.paidMinor, startDate: o.current.startDate, endDate: o.current.endDate, paidDays: o.current.paidDays, daysLeft: o.current.daysLeft },
+    ways: o.ways,
+    defaultWay: o.defaultWay,
+    plans: o.plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      priceMinor: p.priceMinor,
+      durationDays: p.durationDays,
+      maxDiscountPct: p.maxDiscountPct,
+      ways: o.ways.map((w) => ({ way: w.way, ...p.ways[w.way] })),
+    })),
+    blocked: o.blocked,
+    canExceedDiscount: canExceedDiscountLimit(ctx.role),
+  };
+}
+
+export async function staffUpgrade(ctx: TenantContext, input: UpgradeMembershipInput, meta: RequestMeta) {
+  assertWritable(ctx);
+  const r = await upgradeMembership(ctx, input, meta);
+  return { membershipId: r.membershipId, invoiceId: r.invoiceId, invoiceNumber: formatInvoiceNumber(r.invoiceNumber), totalMinor: r.totalMinor, paidMinor: r.paidMinor, startDate: r.startDate, endDate: r.endDate, creditMinor: r.creditMinor };
+}
+
+export async function staffTransferOptions(ctx: TenantContext, membershipId: string) {
+  const o = await transferOptions(ctx, membershipId);
+  return {
+    currency: ctx.gym.currency,
+    taxRateBps: ctx.gym.taxRateBps,
+    today: o.today,
+    member: { id: o.member.id, name: o.member.name },
+    current: { id: o.current.id, planName: o.current.planName, startDate: o.current.startDate, endDate: o.current.endDate, daysLeft: o.current.daysLeft, classCredits: o.current.classCredits },
+    rules: o.rules,
+    blocked: o.blocked,
+  };
+}
+
+export async function staffTransfer(ctx: TenantContext, input: TransferMembershipInput, meta: RequestMeta) {
+  assertWritable(ctx);
+  const r = await transferMembership(ctx, input, meta);
+  return {
+    receiverId: r.receiverId,
+    receiverName: r.receiverName,
+    daysLeft: r.daysLeft,
+    endDate: r.endDate,
+    fee: r.fee ? { invoiceNumber: formatInvoiceNumber(r.fee.number), totalMinor: r.fee.totalMinor, paidMinor: r.fee.paidMinor } : null,
+  };
 }
 
 // ─────────────────────────────── Classes ───────────────────────────────

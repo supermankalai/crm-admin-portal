@@ -14,6 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { discountLimitMinor } from "@/domain/billing";
 import { formatMoneyFigure, parseMajorToMinor } from "@/domain/money";
+import { UPGRADE_CREDIT_LABELS, UPGRADE_CREDIT_MANAGERS_ONLY, UPGRADE_CREDITS } from "@/domain/plan-change";
 import { DEFAULT_DURATION, membershipPlanSchema, PLAN_TYPES, type MembershipPlanFormValues, type MembershipPlanInput } from "@/lib/validation/plans";
 import { saveMembershipPlanAction } from "./actions";
 
@@ -33,6 +34,19 @@ const NEW_PLAN: MembershipPlanFormValues = {
   isActive: true,
   sellOnline: false,
   maxDiscountPct: 0,
+  allowUpgrade: true,
+  allowTransfer: false,
+  transferFee: "0",
+  transferMinDaysLeft: 30,
+  maxTransfers: 1,
+  upgradeCredits: ["UNUSED_DAYS", "FROM_START"],
+  upgradeDefault: "UNUSED_DAYS",
+};
+
+const WAY_HELP: Record<(typeof UPGRADE_CREDITS)[number], string> = {
+  UNUSED_DAYS: "Starts today. Only the days not used come off the price.",
+  FROM_START: "Counts from the old plan's first day. All that was paid comes off.",
+  FULL: "Starts today. All that was paid comes off, so the days used are free.",
 };
 
 export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlug: string; currency: string; plan?: MembershipPlanFormValues & { planId: string }; online?: boolean }) {
@@ -43,6 +57,8 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
   const errors = form.formState.errors;
   const type = useWatch({ control: form.control, name: "type" });
   const allowFreeze = useWatch({ control: form.control, name: "allowFreeze" });
+  const allowTransfer = useWatch({ control: form.control, name: "allowTransfer" });
+  const allowUpgrade = useWatch({ control: form.control, name: "allowUpgrade" });
   const price = useWatch({ control: form.control, name: "price" });
   const maxDiscountPct = useWatch({ control: form.control, name: "maxDiscountPct" });
   const discountHelp = discountHelpText(price, maxDiscountPct, currency);
@@ -156,6 +172,70 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
               <p id={id("maxDiscountPct-help")} className="text-xs text-muted-foreground">
                 {discountHelp} Owners and managers can give more. Every discounted sale is recorded with who gave it.
               </p>
+            </fieldset>
+
+            <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3">
+              <legend className="px-1 text-sm font-medium">Upgrades and transfers</legend>
+              <div className="grid gap-1 sm:col-span-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("allowUpgrade")} /> Members can upgrade from this plan
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">To a plan that costs more. Staff pick one of the ways ticked below.</p>
+              </div>
+              {allowUpgrade && (
+                <div className="grid gap-3 pl-6 sm:col-span-3">
+                  <fieldset className="grid gap-2" aria-describedby={id("upgradeCredits-err")}>
+                    <legend className="mb-1 text-sm font-medium">How the money already paid counts</legend>
+                    {UPGRADE_CREDITS.map((w) => (
+                      <label key={w} className="flex items-start gap-2 text-sm">
+                        <input type="checkbox" value={w} className="mt-0.5 size-4" {...form.register("upgradeCredits")} />
+                        <span>
+                          {UPGRADE_CREDIT_LABELS[w]}
+                          {UPGRADE_CREDIT_MANAGERS_ONLY.includes(w) && <span className="text-muted-foreground"> (owners and managers only)</span>}
+                          <span className="block text-xs text-muted-foreground">{WAY_HELP[w]}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <div id={id("upgradeCredits-err")}>{msg("upgradeCredits")}</div>
+                  </fieldset>
+                  <div className="grid max-w-xs gap-2">
+                    <Label htmlFor={id("upgradeDefault")}>Ticked first on the upgrade page</Label>
+                    <NativeSelect id={id("upgradeDefault")} {...form.register("upgradeDefault")} aria-invalid={!!errors.upgradeDefault}>
+                      {UPGRADE_CREDITS.map((w) => (
+                        <option key={w} value={w}>
+                          {UPGRADE_CREDIT_LABELS[w]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    {msg("upgradeDefault")}
+                  </div>
+                </div>
+              )}
+              <div className="grid gap-1 sm:col-span-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("allowTransfer")} /> Allow transfer to another person
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">The days left go to someone without a membership, ending on the same day.</p>
+              </div>
+              {allowTransfer && (
+                <>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("transferFee")}>Transfer fee ({currency}, before tax)</Label>
+                    <Input id={id("transferFee")} inputMode="decimal" {...form.register("transferFee")} aria-invalid={!!errors.transferFee} />
+                    {msg("transferFee")}
+                  </div>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("transferMinDaysLeft")}>Days that must be left</Label>
+                    <Input id={id("transferMinDaysLeft")} type="number" min={0} {...form.register("transferMinDaysLeft")} aria-invalid={!!errors.transferMinDaysLeft} />
+                    {msg("transferMinDaysLeft")}
+                  </div>
+                  <div className="grid content-start gap-2">
+                    <Label htmlFor={id("maxTransfers")}>Transfers per membership</Label>
+                    <Input id={id("maxTransfers")} type="number" min={1} max={10} {...form.register("maxTransfers")} aria-invalid={!!errors.maxTransfers} />
+                    {msg("maxTransfers")}
+                  </div>
+                </>
+              )}
             </fieldset>
 
             <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">

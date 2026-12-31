@@ -11,7 +11,6 @@ import { RevenueCard } from "@/components/desk/revenue-card";
 import { addDays, diffDays, fromDateString } from "@/domain/dates";
 import { buildStories, greetingFor, hourlyProfile, joinsLine, monthName, usualLine, weekOfMonth, weekdayName } from "@/domain/desk";
 import { gymBase } from "@/lib/gym-url";
-import { cn } from "@/lib/utils";
 import { duesSummary } from "@/server/services/billing/dues";
 import { getDashboard } from "@/server/services/dashboard";
 import { getRevenueCard } from "@/server/services/desk-revenue";
@@ -93,8 +92,8 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
         hours={{ hours: profile.hours, nowHour: d.nowHour, weekday, hasUsual: profile.hasUsual }}
       />
 
-      {/* Charts on the left, today's lists on the right, in two rows that line up. Without the revenue
-          card (staff who can't see money), the door and classes share the first row instead. */}
+      {/* Revenue across the full width first; today's lists below it in one row, then growth and
+          pending payments. Staff who can't see money start at today's lists. */}
       <div className="mt-6 grid gap-6 xl:grid-cols-12">
         {revenueCard && (
           <RevenueCard
@@ -102,10 +101,10 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
             currency={currency}
             pending={dues ? { amountMinor: dues.totals.pendingMinor, members: dues.totals.members, href: `${base}/payments/pending` } : null}
             index={1}
-            className="xl:col-span-8"
+            className="xl:col-span-12"
           />
         )}
-        <div className={cn("grid content-start gap-6 md:grid-cols-2", revenueCard ? "xl:col-span-4 xl:grid-cols-1" : "xl:col-span-12")}>
+        <div className="grid gap-6 md:grid-cols-2 xl:col-span-12 xl:grid-cols-3">
           <DoorCard
             rows={d.atTheDoor}
             base={base}
@@ -117,12 +116,10 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
             className="flex flex-col"
           />
           <ClassesCard sessions={d.classesToday} base={base} timeZone={tz} now={now} ownOnly={d.ownClassesOnly} index={3} className="flex flex-col" />
+          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={4} className="flex flex-col md:col-span-2 xl:col-span-1" />
         </div>
-        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={4} className="xl:col-span-8" />
-        <div className="grid content-start gap-6 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
-          <CallCard rows={d.toCall} today={d.today} base={base} currency={currency} index={5} />
-          {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={6} />}
-        </div>
+        <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={5} className={dues ? "xl:col-span-8" : "xl:col-span-12"} />
+        {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={6} className="xl:col-span-4" />}
       </div>
     </>
   );

@@ -113,6 +113,10 @@ function sampleBody(name: keyof typeof api): unknown {
       return { name: "Ravi Kumar", phone: "+91 98888 11111", visitDate: addDays(today(), 1), agreed: true };
     case "staffFreezeDecline":
       return { note: "Not this month" };
+    case "staffUpgrade":
+      return { membershipId: A.membershipId, planId: A.membershipPlanId, credit: "UNUSED_DAYS", payNow: "full", amount: "", method: "CASH", reference: "" };
+    case "staffTransfer":
+      return { membershipId: A.membershipId, to: { kind: "new", firstName: "Ravi", lastName: "Kumar", phone: "+91 98888 22222" }, feePaidBy: "giver", payNow: "none", amount: "", method: "CASH", reference: "", agreed: true };
     case "changePassword":
       return { currentPassword: "x", newPassword: "Another-Pass-2027", confirmPassword: "Another-Pass-2027" };
     default:
@@ -189,6 +193,7 @@ beforeAll(async () => {
   for (const memberId of [w.memberA.id, a2.id]) {
     const membershipId = createId();
     membershipIds.push(membershipId);
+    A.membershipId ??= membershipId;
     await db.membership.create({ data: { id: membershipId, gymId: w.gymA.id, memberId, planId: A.membershipPlanId, startDate: fromDateString(addDays(today(), -5)), endDate: fromDateString(addDays(today(), 25)), priceMinor: 100 } });
   }
   A.bookingId = (await db.booking.create({ data: { gymId: w.gymA.id, sessionId: A.sessionId, memberId: w.memberA.id, status: "BOOKED" } })).id;

@@ -365,7 +365,7 @@ describe("dashboard", () => {
     expect(await screen.findByText("₹7,869.50")).toBeTruthy();
   });
 
-  it("greets the owner and leads with money collected; dues open Alerts", async () => {
+  it("greets the owner and leads with money collected; dues open the pending payments list", async () => {
     routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: { todayMinor: 1240000, monthMinor: 32450000 }, overdue: { count: 6, totalMinor: 1800000 } };
     await show(<DashboardTab />);
     expect(await screen.findByText("Collected today")).toBeTruthy();
@@ -377,7 +377,7 @@ describe("dashboard", () => {
     expect(screen.getByText("Check-ins today")).toBeTruthy();
     expect(screen.getByText("+6 this month")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "6 Dues pending, ₹18,000 due" }));
-    expect(mockPush).toHaveBeenCalledWith("/alerts");
+    expect(mockPush).toHaveBeenCalledWith("/members/dues");
   });
 
   it("the front desk leads with check-ins and sees no money", async () => {
@@ -395,13 +395,14 @@ describe("dashboard", () => {
     expect(screen.queryByRole("button", { name: "0 Expiring in 7 days" })).toBeNull();
   });
 
-  it("a front desk allowed to see payments still sees dues pending, as a plain number", async () => {
+  it("a front desk allowed to see payments sees dues pending and can open the list", async () => {
     __setSessionForTests({ user: { id: "u", name: "Nisha" }, gym: { ...deskGym, permissions: ["leads.manage", "payments.view"] } });
     routes["GET /staff/dashboard"] = { ...DASHBOARD, revenue: null, overdue: { count: 2, totalMinor: 400000 } };
     await show(<DashboardTab />);
     expect(await screen.findByText("Dues pending")).toBeTruthy();
     expect(screen.getByText("₹4,000 due")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "2 Dues pending, ₹4,000 due" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "2 Dues pending, ₹4,000 due" }));
+    expect(mockPush).toHaveBeenCalledWith("/members/dues");
   });
 
   it("lists who is expiring soon with how many days are left", async () => {

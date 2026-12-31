@@ -78,6 +78,22 @@ enum MembershipStatus {
   EXPIRED
 }
 
+/// Why a membership ended early without the member leaving: it was upgraded, or its days were transferred.
+enum MembershipEndReason {
+  UPGRADED
+  TRANSFERRED
+}
+
+/// How the money paid for the old plan counts in an upgrade.
+enum UpgradeCredit {
+  /// Starts today; only the days (or classes) not used yet are credited.
+  UNUSED_DAYS
+  /// Replaces the old plan from its first day; all that was paid counts.
+  FROM_START
+  /// Starts today and all that was paid counts (the days used are free). Owners and managers only.
+  FULL
+}
+
 enum InvoiceStatus {
   OPEN
   PAID
@@ -721,6 +737,20 @@ model MembershipPlan {
   sellOnline             Boolean   @default(false)
   /// GymPilot Studio: members on this plan (running or upcoming) play every clip. Read live.
   includesStudio         Boolean   @default(false)
+  /// Members on this plan can move to a plan that costs more, with credit for the unused part.
+  allowUpgrade           Boolean   @default(true)
+  /// A member can hand the days left to another person.
+  allowTransfer          Boolean   @default(false)
+  /// Charged for a transfer, before tax.
+  transferFeeMinor       Int       @default(0)
+  /// Days that must be left to transfer.
+  transferMinDaysLeft    Int       @default(30)
+  /// How many times one membership's days may be handed on.
+  maxTransfers           Int       @default(1)
+  /// The upgrade ways staff may use on this plan.
+  upgradeCredits         UpgradeCredit[] @default([UNUSED_DAYS, FROM_START])
+  /// The way ticked first on the upgrade page. Always one of upgradeCredits.
+  upgradeDefault         UpgradeCredit   @default(UNUSED_DAYS)
   deletedAt              DateTime? @db.Timestamptz(3)
   createdAt              DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
@@ -853,12 +883,22 @@ model Membership {
   isTest                Boolean          @default(false)
   cancelledAt           DateTime?        @db.Timestamptz(3)
   cancelReason          String?
+  /// Set when it ended early because it was upgraded or transferred (not a member leaving).
+  endReason             MembershipEndReason?
+  /// The membership this one replaced (upgrade) or took its days from (transfer).
+  changedFromId         String?
+  /// How many times these days have been handed to another person.
+  transferCount         Int              @default(0)
+  /// Freeze days used before a transfer; they count against this membership's allowance.
+  freezeDaysCarried     Int              @default(0)
   createdAt             DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
 
   gym            Gym                @relation(fields: [gymId], references: [id])
   member         Member             @relation(fields: [gymId, memberId], references: [gymId, id])
   plan           MembershipPlan     @relation(fields: [gymId, planId], references: [gymId, id])
+  changedFrom    Membership?        @relation("MembershipChange", fields: [gymId, changedFromId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  changedTo      Membership[]       @relation("MembershipChange")
   freezes        MembershipFreeze[]
   invoices       Invoice[]
   creditBookings Booking[]          @relation("BookingCredit")

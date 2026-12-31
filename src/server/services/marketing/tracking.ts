@@ -90,7 +90,8 @@ export async function endTrialsBefore(tx: Tx, memberId: string, startDate: DateS
 export async function onMembershipSold(
   tx: Tx,
   ctx: TenantContext,
-  sale: { memberId: string; membershipId: string; invoiceId: string; totalMinor: number; planType: string; planName: string }
+  /** invoiceId is null for a transfer whose fee (if any) the giver paid. */
+  sale: { memberId: string; membershipId: string; invoiceId: string | null; totalMinor: number; planType: string; planName: string }
 ): Promise<void> {
   if (sale.planType === "TRIAL") return;
   const flipped = await tx.member.updateMany({ where: { id: sale.memberId, prospect: true }, data: { prospect: false } });

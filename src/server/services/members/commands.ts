@@ -9,6 +9,7 @@ import type { RequestMeta } from "@/server/security/request-meta";
 import { getStorage, inspectImage, storageKey } from "@/server/storage";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
+import type { Tx } from "@/server/db/context";
 import type { MemberInput } from "@/lib/validation/members";
 import { linkLeadByPhone } from "../marketing/tracking";
 import { applyConsent } from "../whatsapp/consent";
@@ -27,12 +28,22 @@ export function emergencyOrNull(c: EmergencyContact | undefined): EmergencyConta
   return c && c.name && c.phone ? c : null;
 }
 
-export async function createMember(ctx: TenantContext, input: Omit<MemberInput, "whatsappOptIn"> & { whatsappOptIn?: boolean }, meta: RequestMeta) {
+export type NewMemberInput = Omit<MemberInput, "whatsappOptIn"> & { whatsappOptIn?: boolean };
+
+export async function createMember(ctx: TenantContext, input: NewMemberInput, meta: RequestMeta) {
   assertCan(ctx, "members.create");
-  const id = createId();
-  const crypto = memberCrypto(ctx.gym.id, id);
   try {
-    return await inTenant(ctx, async (tx) => {
+    return await inTenant(ctx, (tx) => insertMember(tx, ctx, input, meta));
+  } catch (error) {
+    if (isUniqueViolation(error, "emailKey")) throw new ValidationError(EMAIL_TAKEN, { email: [EMAIL_TAKEN] });
+    throw error;
+  }
+}
+
+/** Add a member inside the caller's transaction (a transfer adds the person who gets the days). */
+export async function insertMember(tx: Tx, ctx: TenantContext, input: NewMemberInput, meta: RequestMeta) {
+      const id = createId();
+      const crypto = memberCrypto(ctx.gym.id, id);
       // Someone on a free trial already has a record (hidden under Trial visitors): sell to it instead.
       const bi = phoneBlindIndex(ctx.gym.id, input.phone);
       const onTrial = bi ? await tx.member.findFirst({ where: { phoneBlindIndex: bi, prospect: true, deletedAt: null }, select: { memberNumber: true } }) : null;
@@ -69,11 +80,6 @@ export async function createMember(ctx: TenantContext, input: Omit<MemberInput, 
       await queueMessage(tx, ctx.gym.id, { memberId: id, kind: "WELCOME", dedupeKey: `welcome:${id}`, values: {} });
       await recordAudit(tx, ctx, { action: "member.create", entityType: "Member", entityId: id, changes: { memberNumber: counter.value } }, meta);
       return { id, memberNumber: counter.value };
-    });
-  } catch (error) {
-    if (isUniqueViolation(error, "emailKey")) throw new ValidationError(EMAIL_TAKEN, { email: [EMAIL_TAKEN] });
-    throw error;
-  }
 }
 
 const CONTACT_FIELDS = ["email", "phone", "address", "emergencyContact"] as const;

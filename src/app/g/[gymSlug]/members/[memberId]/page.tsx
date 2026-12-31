@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
-import { HeartPulse } from "lucide-react";
+import { ArrowUpCircle, HeartPulse, Repeat } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { LinkTabs } from "@/components/link-tabs";
@@ -185,6 +185,10 @@ export default async function MemberProfilePage({
   const renew = renewOffer(governing?.plan ?? null, ctx.gym.taxRateBps);
   const renewHref = renew.planId ? `${sellHref}&planId=${renew.planId}` : sellHref;
   const renewLabel = renew.totalMinor !== null ? `Renew for ${money(renew.totalMinor)}` : "Renew";
+  // Upgrades and transfers change the membership in use today (not frozen, not being cancelled).
+  const changeable = (m: { state: MembershipState; cancelledAt: Date | null }) => m.state === "active" && !m.cancelledAt;
+  const canTransfer = canSell && hasPermission(ctx, "members.edit");
+  const changeHref = (what: "upgrade" | "transfer", membershipId: string) => `${gymBase(gymSlug)}/members/${member.id}/${what}?membership=${membershipId}`;
 
   const showOverview = tab === "overview";
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
@@ -358,9 +362,20 @@ export default async function MemberProfilePage({
                         </StatusDot>
                       )}
                       {canSell && !renewal && (
-                        <Button asChild size="sm" variant="outline" className="mt-1 justify-self-start">
-                          <Link href={renewHref}>{renewLabel}</Link>
-                        </Button>
+                        <div className="mt-1 flex flex-wrap gap-2">
+                          {!renewal && (
+                            <Button asChild size="sm" variant="outline">
+                              <Link href={renewHref}>{renewLabel}</Link>
+                            </Button>
+                          )}
+                          {changeable(current) && current.canUpgrade && (
+                            <Button asChild size="sm" variant="ghost">
+                              <Link href={changeHref("upgrade", current.id)}>
+                                <ArrowUpCircle aria-hidden /> Upgrade
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -482,17 +497,47 @@ export default async function MemberProfilePage({
                 </TableHeader>
                 <TableBody>
                   {profile.memberships.map((m) => {
-                    const s = membershipState(m.state, !!m.cancelledAt, m.startDate);
+                    const s = m.endReason
+                      ? { text: m.endReason === "UPGRADED" ? "Upgraded" : "Transferred", tone: "neutral" as RowTone }
+                      : membershipState(m.state, !!m.cancelledAt, m.startDate);
                     return (
                       <TableRow key={m.id}>
                         <TableCell>
                           <span className="font-medium">{m.planName}</span>
                           {m.isTest && <TestBadge />}
                           {m.classCreditsRemaining !== null && <span className="block text-xs text-muted-foreground">{m.classCreditsRemaining} classes left</span>}
+                          {m.changedFrom && (
+                            <span className="block text-xs text-muted-foreground">
+                              {m.changedFrom.otherMember ? (
+                                <>
+                                  Transferred from{" "}
+                                  <Link href={`${gymBase(gymSlug)}/members/${m.changedFrom.otherMember.id}?tab=memberships`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                                    {m.changedFrom.otherMember.name}
+                                  </Link>
+                                </>
+                              ) : (
+                                `Upgraded from ${m.changedFrom.planName}`
+                              )}
+                            </span>
+                          )}
+                          {m.changedTo && (
+                            <span className="block text-xs text-muted-foreground">
+                              {m.changedTo.otherMember ? (
+                                <>
+                                  Days transferred to{" "}
+                                  <Link href={`${gymBase(gymSlug)}/members/${m.changedTo.otherMember.id}?tab=memberships`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                                    {m.changedTo.otherMember.name}
+                                  </Link>
+                                </>
+                              ) : (
+                                `Upgraded to ${m.changedTo.planName}, unused days given as credit`
+                              )}
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="text-xs">
                           {formatDate(m.startDate)} to {formatDate(m.endDate)}
-                          {m.cancelReason && <span className="block text-muted-foreground">Cancelled: {m.cancelReason}</span>}
+                          {m.cancelReason && !m.endReason && <span className="block text-muted-foreground">Cancelled: {m.cancelReason}</span>}
                         </TableCell>
                         <TableCell>
                           <StatusDot tone={s.tone}>{s.text}</StatusDot>
@@ -507,6 +552,24 @@ export default async function MemberProfilePage({
                           ))}
                         </TableCell>
                         <TableCell>
+                          {changeable(m) && (canSell || canTransfer) && (m.canUpgrade || m.canTransfer) && (
+                            <div className="mb-2 flex flex-wrap gap-2">
+                              {canSell && m.canUpgrade && (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href={changeHref("upgrade", m.id)}>
+                                    <ArrowUpCircle aria-hidden /> Upgrade
+                                  </Link>
+                                </Button>
+                              )}
+                              {canTransfer && m.canTransfer && (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href={changeHref("transfer", m.id)}>
+                                    <Repeat aria-hidden /> Transfer
+                                  </Link>
+                                </Button>
+                              )}
+                            </div>
+                          )}
                           {writable && hasPermission(ctx, "members.edit") && (
                             <MembershipActions
                               gymSlug={gymSlug}

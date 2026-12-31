@@ -5,6 +5,7 @@ import { ENDING_WITHIN_DAYS } from "@/domain/member-list";
 import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { todayFor, visibilityWhere } from "./members/shared";
+import { NOT_HANDED_ON } from "./analytics/shared";
 
 export type DoorFlag = "trial" | "overdue" | "ending" | null;
 export type CallReason = "expired" | "overdue" | "ending";
@@ -247,7 +248,7 @@ export async function getDashboard(ctx: TenantContext) {
       `SELECT DISTINCT ON (m.id) m.id AS "memberId", m."firstName" || ' ' || m."lastName" AS name, s."endDate"
          FROM "Membership" s JOIN "Member" m ON m.id = s."memberId"
         WHERE m."deletedAt" IS NULL AND NOT m.prospect AND s.status <> 'CANCELLED' AND ${NOT_TRIAL("s")}
-          AND s."endDate" >= $1::date AND s."endDate" < $2::date
+          AND s."endDate" >= $1::date AND s."endDate" < $2::date AND ${NOT_HANDED_ON("s")}
           AND NOT EXISTS (SELECT 1 FROM "Membership" n WHERE n."memberId" = s."memberId" AND n.id <> s.id AND n."endDate" >= $2::date AND n.status <> 'CANCELLED')
           AND (NOT $3::boolean OR EXISTS (SELECT 1 FROM "TrainerClient" tc WHERE tc."memberId" = m.id AND tc."trainerId" = $4))
         ORDER BY m.id, s."endDate" DESC`,

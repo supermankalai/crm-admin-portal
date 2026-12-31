@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { isDateString } from "../domain/dates";
 import { parseMajorToMinor } from "../domain/money";
+import { normalisePhone } from "../domain/phone";
+import { UPGRADE_CREDITS } from "../domain/plan-change";
 
 const id = z.string().trim().min(1).max(64);
 
@@ -40,36 +42,99 @@ export const recordPaymentSchema = z
   .object({ invoiceId: id, amount, ...paymentFields })
   .refine((p) => p.method !== "TRANSFER" || p.reference !== null, { path: ["reference"], message: "Add the transfer / UPI reference" });
 
+/** Paying at the desk while selling: in full, part, or later. */
+const payAtSaleFields = {
+  payNow: z.enum(["full", "partial", "none"]),
+  amount: z.string().trim(),
+  ...paymentFields,
+};
+const saleFields = {
+  ...payAtSaleFields,
+  /** Rupees off the plan's price; empty or left out (the phone app) is none. */
+  discount: z.string().trim().default(""),
+  discountReason: z.string().trim().max(120).default(""),
+};
+
+type PayValues = { payNow: "full" | "partial" | "none"; amount: string; method: string; reference: string | null };
+
+function checkPayment(v: PayValues, ctx: z.RefinementCtx) {
+  if (v.payNow === "partial") {
+    const minor = parseMajorToMinor(v.amount);
+    if (minor === null || minor <= 0) ctx.addIssue({ code: "custom", path: ["amount"], message: "Enter the amount received" });
+  }
+  if (v.payNow !== "none" && v.method === "TRANSFER" && v.reference === null) {
+    ctx.addIssue({ code: "custom", path: ["reference"], message: "Add the transfer / UPI reference" });
+  }
+}
+
+function checkSale(v: PayValues & { discount: string }, ctx: z.RefinementCtx) {
+  checkPayment(v, ctx);
+  if (v.discount !== "" && parseMajorToMinor(v.discount) === null) {
+    ctx.addIssue({ code: "custom", path: ["discount"], message: "Enter the discount like 250 or 250.50" });
+  }
+}
+
+const amountMinorOf = (v: PayValues) => (v.payNow === "partial" ? (parseMajorToMinor(v.amount) as number) : null);
+
+type SaleOutput<T> = Omit<T, "discount" | "discountReason"> & { amountMinor: number | null; discountMinor: number; discountReason: string | null };
+
+function toSale<T extends PayValues & { discount: string; discountReason: string }>({ discount, discountReason, ...v }: T): SaleOutput<T> {
+  return {
+    ...v,
+    amountMinor: amountMinorOf(v),
+    discountMinor: discount === "" ? 0 : (parseMajorToMinor(discount) as number),
+    discountReason: discountReason === "" ? null : discountReason,
+  };
+}
+
 export const sellMembershipSchema = z
   .object({
     memberId: id,
     planId: id,
     startDate: z.string().trim().refine(isDateString, "Choose a start date"),
-    payNow: z.enum(["full", "partial", "none"]),
-    amount: z.string().trim(),
-    ...paymentFields,
-    /** Rupees off the plan's price; empty or left out (the phone app) is none. */
-    discount: z.string().trim().default(""),
-    discountReason: z.string().trim().max(120).default(""),
+    ...saleFields,
   })
-  .superRefine((v, ctx) => {
-    if (v.payNow === "partial") {
-      const minor = parseMajorToMinor(v.amount);
-      if (minor === null || minor <= 0) ctx.addIssue({ code: "custom", path: ["amount"], message: "Enter the amount received" });
-    }
-    if (v.discount !== "" && parseMajorToMinor(v.discount) === null) {
-      ctx.addIssue({ code: "custom", path: ["discount"], message: "Enter the discount like 250 or 250.50" });
-    }
-    if (v.payNow !== "none" && v.method === "TRANSFER" && v.reference === null) {
-      ctx.addIssue({ code: "custom", path: ["reference"], message: "Add the transfer / UPI reference" });
-    }
+  .superRefine(checkSale)
+  .transform(toSale);
+
+/**
+ * Upgrade to a plan that costs more. Some money is taken now ("pay later" is not offered): an unpaid
+ * upgrade invoice could be voided, which would leave the member with neither plan.
+ */
+export const upgradeMembershipSchema = z
+  .object({ membershipId: id, planId: id, credit: z.enum(UPGRADE_CREDITS).default("UNUSED_DAYS"), ...saleFields, payNow: z.enum(["full", "partial"]) })
+  .superRefine(checkSale)
+  .transform(toSale);
+export type UpgradeMembershipInput = z.output<typeof upgradeMembershipSchema>;
+export type UpgradeMembershipFormValues = z.input<typeof upgradeMembershipSchema>;
+
+const personName = (what: string) => z.string().trim().min(1, `Enter a ${what}`).max(60);
+
+/** Hand a membership's days left to someone else, an existing member or a new person. */
+export const transferMembershipSchema = z
+  .object({
+    membershipId: id,
+    to: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("member"), memberId: id }),
+      z.object({
+        kind: z.literal("new"),
+        firstName: personName("first name"),
+        lastName: personName("last name"),
+        phone: z
+          .string()
+          .trim()
+          .refine((v) => normalisePhone(v) !== null, "Enter a valid mobile number"),
+        whatsappOptIn: z.boolean().default(false),
+      }),
+    ]),
+    feePaidBy: z.enum(["giver", "receiver"]),
+    ...payAtSaleFields,
+    agreed: z.literal(true, { error: "Both people need to agree to the transfer" }),
   })
-  .transform(({ discount, ...v }) => ({
-    ...v,
-    amountMinor: v.payNow === "partial" ? (parseMajorToMinor(v.amount) as number) : null,
-    discountMinor: discount === "" ? 0 : (parseMajorToMinor(discount) as number),
-    discountReason: v.discountReason === "" ? null : v.discountReason,
-  }));
+  .superRefine(checkPayment)
+  .transform((v) => ({ ...v, amountMinor: amountMinorOf(v) }));
+export type TransferMembershipInput = z.output<typeof transferMembershipSchema>;
+export type TransferMembershipFormValues = z.input<typeof transferMembershipSchema>;
 
 export const refundSchema = z.object({
   paymentId: id,
