@@ -53,6 +53,8 @@ type KeptSettings = {
   maxTransfers: number;
   upgradeCredits: UpgradeCreditWay[];
   upgradeDefault: UpgradeCreditWay;
+  allowCustomExtend: boolean;
+  extendMinMonthMinor: number;
 };
 /** A new plan's settings for the fields a caller may leave out (the database defaults). */
 const NEW_PLAN: KeptSettings = {
@@ -64,6 +66,8 @@ const NEW_PLAN: KeptSettings = {
   maxTransfers: 1,
   upgradeCredits: ["UNUSED_DAYS", "FROM_START"],
   upgradeDefault: "UNUSED_DAYS",
+  allowCustomExtend: true,
+  extendMinMonthMinor: 0,
 };
 
 /**
@@ -99,6 +103,8 @@ function planData(input: MembershipPlanInput, current: KeptSettings) {
     transferMinDaysLeft: input.transferMinDaysLeft ?? current.transferMinDaysLeft,
     maxTransfers: input.maxTransfers ?? current.maxTransfers,
     ...upgradeWays(input, current),
+    allowCustomExtend: input.allowCustomExtend ?? current.allowCustomExtend,
+    extendMinMonthMinor: input.extendMinMonth ?? current.extendMinMonthMinor,
     isActive: input.isActive,
   };
 }

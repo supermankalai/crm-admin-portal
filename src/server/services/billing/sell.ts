@@ -1,6 +1,6 @@
 import "server-only";
 import { createId } from "@paralleldrive/cuid2";
-import { addDays, fromDateString, toDateString } from "@/domain/dates";
+import { addDays, diffDays, fromDateString, toDateString } from "@/domain/dates";
 import { canExceedDiscountLimit, discountLimitMinor, discountPercentLabel, discountProblem, priceMembershipSale, renewalStartDate, type DiscountProblem } from "@/domain/billing";
 import { formatMoneyFigure } from "@/domain/money";
 import { membershipStateOn } from "@/domain/membership";
@@ -14,6 +14,8 @@ import type { SellMembershipInput } from "@/lib/validation/payments";
 import { assertWithinLimit } from "@/server/plan/limits";
 import { todayFor, visibilityWhere } from "../members/shared";
 import { endTrialsBefore, onMembershipSold } from "../marketing/tracking";
+import { extendEndDate } from "@/domain/offers";
+import { audienceFor, recordExtension, resolveExtra, resolvedLabel, type ResolvedExtra } from "../members/extra-time";
 import { nextInvoiceNumber, payAtSale, type PayAtSale } from "./shared";
 import type { Tx } from "@/server/db/context";
 import type { DateString } from "@/domain/dates";
@@ -60,7 +62,10 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
       throw new ValidationError(text, { discount: [text] });
     }
     const discount = discountMinor > 0 ? { minor: discountMinor, reason: input.discountReason ?? null, aboveLimit: discountMinor > discountLimitMinor(plan.priceMinor, plan.maxDiscountPct) } : undefined;
-    return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, discount, pay: { ...input, recordedById: staffId } }, meta);
+    const choice = input.extra ?? { kind: "none" as const };
+    const extra =
+      choice.kind === "none" ? undefined : ((await resolveExtra(tx, ctx, plan, choice, await audienceFor(tx, member.id), today, addDays(input.startDate, plan.durationDays - 1))) ?? undefined);
+    return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, discount, extra, pay: { ...input, recordedById: staffId } }, meta);
   });
 }
 
@@ -99,6 +104,8 @@ export type SaleArgs = {
    * the classes the new membership starts with (classes already used counted).
    */
   upgrade?: { creditMinor: number; fromMembershipId: string; fromPlanName: string; way: UpgradeCreditWay; classCredits?: number | null };
+  /** Extra time on top of the plan (an offer or custom), already checked; its price is added before tax. */
+  extra?: ResolvedExtra;
 };
 
 /**
@@ -109,7 +116,11 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
   const { plan, today } = args;
   const discountMinor = args.discount?.minor ?? 0;
   const creditMinor = args.upgrade?.creditMinor ?? 0;
-  let sale = priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - discountMinor - creditMinor }, ctx.gym.taxRateBps, args.startDate, today);
+  const extra = args.extra;
+  const extraPriceMinor = extra?.priceMinor ?? 0;
+  // The extra time goes on after the plan's own days, wherever the membership ends up starting.
+  const withExtra = <T extends { endDate: DateString }>(s: T): T => (extra ? { ...s, endDate: extendEndDate(s.endDate, extra.count, extra.unit) } : s);
+  let sale = withExtra(priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - discountMinor - creditMinor + extraPriceMinor }, ctx.gym.taxRateBps, args.startDate, today));
   if (args.priced) sale = { ...sale, ...args.priced };
 
   // A free trial ends when the paid membership starts (it never blocks the sale).
@@ -121,18 +132,19 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     if (!args.shiftOverlap) {
       throw new ValidationError(`This overlaps the member's current membership. Start it on ${next} instead.`, { startDate: [`Start on ${next} or later`] });
     }
-    const shifted = priceMembershipSale(plan, ctx.gym.taxRateBps, next, today);
+    const shifted = withExtra(priceMembershipSale(plan, ctx.gym.taxRateBps, next, today));
     sale = { ...sale, startDate: shifted.startDate, endDate: shifted.endDate };
     // Memberships starting after the shifted one would overlap it too; start after the very last.
     const later = await overlappingMemberships(tx, args.memberId, sale.startDate, "9999-12-31", today);
     if (later.length) {
       const last = addDays(later.map((m) => m.endDate).sort().at(-1)!, 1);
-      const again = priceMembershipSale(plan, ctx.gym.taxRateBps, last, today);
+      const again = withExtra(priceMembershipSale(plan, ctx.gym.taxRateBps, last, today));
       sale = { ...sale, startDate: again.startDate, endDate: again.endDate };
     }
   }
 
   const membershipId = createId();
+  const bonusDays = extra ? diffDays(addDays(sale.startDate, plan.durationDays - 1), sale.endDate) : 0;
   await tx.membership.create({
     data: {
       id: membershipId,
@@ -142,7 +154,8 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       startDate: fromDateString(sale.startDate),
       endDate: fromDateString(sale.endDate),
       // What this membership is worth (an upgrade's credit is part of it), for any later upgrade credit.
-      priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor - discountMinor,
+      priceMinor: args.priced ? args.priced.subtotalMinor : plan.priceMinor - discountMinor + extraPriceMinor,
+      bonusDays,
       classCreditsRemaining: args.upgrade && args.upgrade.classCredits !== undefined ? args.upgrade.classCredits : sale.classCredits,
       isTest: !!args.isTest,
       changedFromId: args.upgrade?.fromMembershipId ?? null,
@@ -155,7 +168,9 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     data: {
       gymId: ctx.gym.id,
       number: invoiceNumber,
-      description: args.upgrade ? upgradeDescription(plan.name, args.upgrade, sale.startDate, formatMoneyFigure(creditMinor, ctx.gym.currency)) : `${plan.name} membership`,
+      description:
+        (args.upgrade ? upgradeDescription(plan.name, args.upgrade, sale.startDate, formatMoneyFigure(creditMinor, ctx.gym.currency)) : `${plan.name} membership`) +
+        (extra ? ` ${resolvedLabel(extra)}` : ""),
       memberId: args.memberId,
       membershipId,
       currency: ctx.gym.currency,
@@ -172,6 +187,8 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
     },
     select: { id: true },
   });
+
+  if (extra) await recordExtension(tx, ctx, { membershipId, kind: "SALE", extra, days: bonusDays, invoiceId: invoice.id });
 
   await onMembershipSold(tx, ctx, { memberId: args.memberId, membershipId, invoiceId: invoice.id, totalMinor: sale.totalMinor, planType: plan.type, planName: plan.name });
 
@@ -190,13 +207,14 @@ export async function recordMembershipSale(tx: Tx, ctx: TenantContext, args: Sal
       paidMinor,
       ...(args.pay.method === "ONLINE" ? { via: "online" } : {}),
       ...(args.upgrade ? { upgradedFrom: args.upgrade.fromMembershipId, creditMinor, upgradeWay: args.upgrade.way } : {}),
+      ...(extra ? { extra: resolvedLabel(extra), bonusDays, extraPriceMinor, ...(extra.belowMinimum ? { extraBelowMinimum: true, extraReason: extra.reason } : {}) } : {}),
       ...(args.discount
         ? { discountMinor, discountPercent: discountPercentLabel(discountMinor, plan.priceMinor), discountAboveLimit: args.discount.aboveLimit, discountReason: args.discount.reason }
         : {}),
     },
   }, meta);
 
-  return { membershipId, invoiceId: invoice.id, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, startDate: sale.startDate, endDate: sale.endDate };
+  return { membershipId, invoiceId: invoice.id, invoiceNumber, totalMinor: sale.totalMinor, paidMinor, startDate: sale.startDate, endDate: sale.endDate, bonusDays };
 }
 
 /** The member's ACTIVE/FROZEN memberships (not cancelled by now) overlapping [start, end]. */

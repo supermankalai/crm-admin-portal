@@ -84,6 +84,26 @@ enum MembershipEndReason {
   TRANSFERRED
 }
 
+/// The unit of extra time an offer or an extension gives.
+enum ExtraUnit {
+  DAYS
+  WEEKS
+  MONTHS
+}
+
+/// Who an offer is for: new members joining, members renewing, or extending a membership they have.
+enum OfferAudience {
+  NEW_MEMBERS
+  RENEWALS
+  EXTENDING
+}
+
+/// Where extra time came from: an offer or custom extra time on a sale, or extending later.
+enum ExtensionKind {
+  SALE
+  EXTEND
+}
+
 /// How the money paid for the old plan counts in an upgrade.
 enum UpgradeCredit {
   /// Starts today; only the days (or classes) not used yet are credited.
@@ -358,78 +378,80 @@ model Gym {
   createdAt                DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
 
-  subscription        GymSubscription?
-  subscriptionHistory SubscriptionHistory[]
-  supportSessions     SupportAccessSession[]
-  staff               StaffMember[]
-  invitations         StaffInvitation[]
-  shifts              StaffShift[]
-  trainerClients      TrainerClient[]
-  locations           Location[]
-  openingHours        OpeningHours[]
-  counters            GymCounter[]
-  membershipPlans     MembershipPlan[]
-  members             Member[]
-  leads               Lead[]
-  leadActivities      LeadActivity[]
-  metaConnection      MetaConnection?
-  metaLeadForms       MetaLeadForm[]
-  metaWebhookEvents   MetaWebhookEvent[]
-  metaConversions     MetaConversionEvent[]
-  metaAdSpend         MetaAdSpendDaily[]
-  metaConnectPending  MetaConnectPending[]
-  whatsappConnection  WhatsAppConnection?
-  whatsappTemplates   WhatsAppTemplate[]
-  whatsappMessages    WhatsAppMessage[]
-  whatsappUsage       WhatsAppUsageDaily[]
-  whatsappEvents      WhatsAppWebhookEvent[]
-  memberNotes         MemberNote[]
-  memberships         Membership[]
-  freezes             MembershipFreeze[]
-  invoices            Invoice[]
-  payments            Payment[]
-  refunds             Refund[]
-  checkIns            CheckIn[]
-  rooms               Room[]
-  classTypes          ClassType[]
-  classSessions       ClassSession[]
-  bookings            Booking[]
-  notifications       Notification[]
-  files               FileAsset[]
-  auditLogs           AuditLog[]
-  memberAccounts      MemberAccount[]
-  memberAppInvites    MemberAppInvite[]
-  workoutPlans        WorkoutPlan[]
-  workoutPlanDays     WorkoutPlanDay[]
-  workoutExercises    WorkoutExercise[]
-  workoutCompletions  WorkoutCompletion[]
-  progressEntries     ProgressEntry[]
-  progressPhotos      ProgressPhoto[]
-  trainerClientNotes  TrainerClientNote[]
-  trainingSessions    TrainingSession[]
-  pushTokens          PushToken[]
-  notificationPrefs   NotificationPreference[]
-  announcements       Announcement[]
-  deletionRequests    AccountDeletionRequest[]
-  ptAssignmentHistory PtAssignmentHistory[]
-  ptPackages          PtPackage[]
-  ptPurchases         PtPackagePurchase[]
-  liveAttendance      LiveAttendance[]
-  accessDevices       AccessDevice[]
-  deviceUsers         DeviceUser[]
-  devicePunches       DevicePunch[]
-  deviceCommands      DeviceCommand[]
-  biometricLinks      BiometricLink[]
-  shopProducts        ShopProduct[]
-  shopOrders          ShopOrder[]
-  guestPasses         GuestPass[]
-  freezeRequests      FreezeRequest[]
-  homeBanners         HomeBanner[]
-  onlinePaySettings   OnlinePaymentSettings?
-  onlinePurchases     OnlinePlanPurchase[]
-  studioSettings      GymStudioSettings?
-  studioPlays         StudioPlay[]
-  shopOrderItems      ShopOrderItem[]
+  subscription         GymSubscription?
+  subscriptionHistory  SubscriptionHistory[]
+  supportSessions      SupportAccessSession[]
+  staff                StaffMember[]
+  invitations          StaffInvitation[]
+  shifts               StaffShift[]
+  trainerClients       TrainerClient[]
+  locations            Location[]
+  openingHours         OpeningHours[]
+  counters             GymCounter[]
+  membershipPlans      MembershipPlan[]
+  members              Member[]
+  leads                Lead[]
+  leadActivities       LeadActivity[]
+  metaConnection       MetaConnection?
+  metaLeadForms        MetaLeadForm[]
+  metaWebhookEvents    MetaWebhookEvent[]
+  metaConversions      MetaConversionEvent[]
+  metaAdSpend          MetaAdSpendDaily[]
+  metaConnectPending   MetaConnectPending[]
+  whatsappConnection   WhatsAppConnection?
+  whatsappTemplates    WhatsAppTemplate[]
+  whatsappMessages     WhatsAppMessage[]
+  whatsappUsage        WhatsAppUsageDaily[]
+  whatsappEvents       WhatsAppWebhookEvent[]
+  memberNotes          MemberNote[]
+  memberships          Membership[]
+  freezes              MembershipFreeze[]
+  invoices             Invoice[]
+  payments             Payment[]
+  refunds              Refund[]
+  checkIns             CheckIn[]
+  rooms                Room[]
+  classTypes           ClassType[]
+  classSessions        ClassSession[]
+  bookings             Booking[]
+  notifications        Notification[]
+  files                FileAsset[]
+  auditLogs            AuditLog[]
+  memberAccounts       MemberAccount[]
+  memberAppInvites     MemberAppInvite[]
+  workoutPlans         WorkoutPlan[]
+  workoutPlanDays      WorkoutPlanDay[]
+  workoutExercises     WorkoutExercise[]
+  workoutCompletions   WorkoutCompletion[]
+  progressEntries      ProgressEntry[]
+  progressPhotos       ProgressPhoto[]
+  trainerClientNotes   TrainerClientNote[]
+  trainingSessions     TrainingSession[]
+  pushTokens           PushToken[]
+  notificationPrefs    NotificationPreference[]
+  announcements        Announcement[]
+  deletionRequests     AccountDeletionRequest[]
+  ptAssignmentHistory  PtAssignmentHistory[]
+  ptPackages           PtPackage[]
+  ptPurchases          PtPackagePurchase[]
+  liveAttendance       LiveAttendance[]
+  accessDevices        AccessDevice[]
+  deviceUsers          DeviceUser[]
+  devicePunches        DevicePunch[]
+  deviceCommands       DeviceCommand[]
+  biometricLinks       BiometricLink[]
+  shopProducts         ShopProduct[]
+  shopOrders           ShopOrder[]
+  guestPasses          GuestPass[]
+  freezeRequests       FreezeRequest[]
+  planOffers           PlanOffer[]
+  membershipExtensions MembershipExtension[]
+  homeBanners          HomeBanner[]
+  onlinePaySettings    OnlinePaymentSettings?
+  onlinePurchases      OnlinePlanPurchase[]
+  studioSettings       GymStudioSettings?
+  studioPlays          StudioPlay[]
+  shopOrderItems       ShopOrderItem[]
 }
 
 model GymSubscription {
@@ -717,7 +739,7 @@ model GymCounter {
 }
 
 model MembershipPlan {
-  id                     String    @id @default(cuid(2))
+  id                     String          @id @default(cuid(2))
   gymId                  String
   name                   String
   nameKey                String? // trigger: lower(name) while not deleted
@@ -726,39 +748,44 @@ model MembershipPlan {
   priceMinor             Int
   durationDays           Int
   classCredits           Int?
-  allowFreeze            Boolean   @default(false)
-  maxFreezeDays          Int       @default(0)
-  cancellationNoticeDays Int       @default(0)
-  cancellationFeeMinor   Int       @default(0)
+  allowFreeze            Boolean         @default(false)
+  maxFreezeDays          Int             @default(0)
+  cancellationNoticeDays Int             @default(0)
+  cancellationFeeMinor   Int             @default(0)
   /// Most discount front desk and trainers may give on a sale, whole % of the price (owners and managers may exceed it).
-  maxDiscountPct         Int       @default(0)
-  isActive               Boolean   @default(true)
+  maxDiscountPct         Int             @default(0)
+  isActive               Boolean         @default(true)
   /// Members can buy this plan in the app (online payments).
-  sellOnline             Boolean   @default(false)
+  sellOnline             Boolean         @default(false)
   /// GymPilot Studio: members on this plan (running or upcoming) play every clip. Read live.
-  includesStudio         Boolean   @default(false)
+  includesStudio         Boolean         @default(false)
   /// Members on this plan can move to a plan that costs more, with credit for the unused part.
-  allowUpgrade           Boolean   @default(true)
+  allowUpgrade           Boolean         @default(true)
   /// A member can hand the days left to another person.
-  allowTransfer          Boolean   @default(false)
+  allowTransfer          Boolean         @default(false)
   /// Charged for a transfer, before tax.
-  transferFeeMinor       Int       @default(0)
+  transferFeeMinor       Int             @default(0)
   /// Days that must be left to transfer.
-  transferMinDaysLeft    Int       @default(30)
+  transferMinDaysLeft    Int             @default(30)
   /// How many times one membership's days may be handed on.
-  maxTransfers           Int       @default(1)
+  maxTransfers           Int             @default(1)
   /// The upgrade ways staff may use on this plan.
   upgradeCredits         UpgradeCredit[] @default([UNUSED_DAYS, FROM_START])
   /// The way ticked first on the upgrade page. Always one of upgradeCredits.
   upgradeDefault         UpgradeCredit   @default(UNUSED_DAYS)
-  deletedAt              DateTime? @db.Timestamptz(3)
-  createdAt              DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
+  /// Staff may add any amount of extra time (custom), not only the plan's offers.
+  allowCustomExtend      Boolean         @default(true)
+  /// The lowest price for a month of custom extra time (0 = it may be free). Owners and managers may go below with a reason.
+  extendMinMonthMinor    Int             @default(0)
+  deletedAt              DateTime?       @db.Timestamptz(3)
+  createdAt              DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @db.Timestamptz(3)
 
   gym             Gym                  @relation(fields: [gymId], references: [id])
   memberships     Membership[]
   leads           Lead[]
   onlinePurchases OnlinePlanPurchase[]
+  offers          PlanOffer[]
 
   @@unique([gymId, id])
   @@unique([gymId, nameKey])
@@ -870,43 +897,99 @@ model MemberNote {
 }
 
 model Membership {
-  id                    String           @id @default(cuid(2))
+  id                    String               @id @default(cuid(2))
   gymId                 String
   memberId              String
   planId                String
-  status                MembershipStatus @default(ACTIVE)
-  startDate             DateTime         @db.Date
-  endDate               DateTime         @db.Date
+  status                MembershipStatus     @default(ACTIVE)
+  startDate             DateTime             @db.Date
+  endDate               DateTime             @db.Date
   priceMinor            Int
   classCreditsRemaining Int?
   /// Created by an online payment made with Razorpay test keys.
-  isTest                Boolean          @default(false)
-  cancelledAt           DateTime?        @db.Timestamptz(3)
+  isTest                Boolean              @default(false)
+  cancelledAt           DateTime?            @db.Timestamptz(3)
   cancelReason          String?
   /// Set when it ended early because it was upgraded or transferred (not a member leaving).
   endReason             MembershipEndReason?
   /// The membership this one replaced (upgrade) or took its days from (transfer).
   changedFromId         String?
   /// How many times these days have been handed to another person.
-  transferCount         Int              @default(0)
+  transferCount         Int                  @default(0)
   /// Freeze days used before a transfer; they count against this membership's allowance.
-  freezeDaysCarried     Int              @default(0)
-  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
+  freezeDaysCarried     Int                  @default(0)
+  /// Extra days added on top of the plan (offers, custom extra time, extending).
+  bonusDays             Int                  @default(0)
+  createdAt             DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @db.Timestamptz(3)
 
-  gym            Gym                @relation(fields: [gymId], references: [id])
-  member         Member             @relation(fields: [gymId, memberId], references: [gymId, id])
-  plan           MembershipPlan     @relation(fields: [gymId, planId], references: [gymId, id])
-  changedFrom    Membership?        @relation("MembershipChange", fields: [gymId, changedFromId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
-  changedTo      Membership[]       @relation("MembershipChange")
+  gym            Gym                   @relation(fields: [gymId], references: [id])
+  member         Member                @relation(fields: [gymId, memberId], references: [gymId, id])
+  plan           MembershipPlan        @relation(fields: [gymId, planId], references: [gymId, id])
+  changedFrom    Membership?           @relation("MembershipChange", fields: [gymId, changedFromId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  changedTo      Membership[]          @relation("MembershipChange")
   freezes        MembershipFreeze[]
   invoices       Invoice[]
-  creditBookings Booking[]          @relation("BookingCredit")
+  creditBookings Booking[]             @relation("BookingCredit")
   freezeRequests FreezeRequest[]
+  extensions     MembershipExtension[]
 
   @@unique([gymId, id])
   @@index([gymId, memberId])
   @@index([gymId, status, endDate])
+}
+
+/// A plan's offer: extra time free or for a small extra price, for new members, renewals or extending.
+model PlanOffer {
+  id              String          @id @default(cuid(2))
+  gymId           String
+  planId          String
+  name            String
+  extraCount      Int
+  extraUnit       ExtraUnit
+  /// 0 = free.
+  extraPriceMinor Int             @default(0)
+  audiences       OfferAudience[]
+  /// Gym-local first and last day it can be used (null = no limit).
+  startsOn        DateTime?       @db.Date
+  endsOn          DateTime?       @db.Date
+  isActive        Boolean         @default(true)
+  deletedAt       DateTime?       @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  gym        Gym                   @relation(fields: [gymId], references: [id])
+  plan       MembershipPlan        @relation(fields: [gymId, planId], references: [gymId, id])
+  extensions MembershipExtension[]
+
+  @@unique([gymId, id])
+  @@index([gymId, planId])
+}
+
+/// Every time extra time was added to a membership: with the sale, or extended later.
+model MembershipExtension {
+  id           String        @id @default(cuid(2))
+  gymId        String
+  membershipId String
+  offerId      String?
+  kind         ExtensionKind
+  days         Int
+  /// "+1 month (New year offer)", as shown on the invoice.
+  label        String
+  priceMinor   Int           @default(0)
+  invoiceId    String?
+  /// Why custom extra time went below the plan's lowest price (owners and managers only).
+  reason       String?
+  belowMinimum Boolean       @default(false)
+  createdById  String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+
+  gym        Gym        @relation(fields: [gymId], references: [id])
+  membership Membership @relation(fields: [gymId, membershipId], references: [gymId, id])
+  offer      PlanOffer? @relation(fields: [gymId, offerId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gymId, membershipId])
+  @@index([gymId, offerId])
 }
 
 model MembershipFreeze {

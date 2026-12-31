@@ -100,3 +100,7 @@ REVOKE UPDATE, DELETE ON "gym-admin-portal"."StudioPlay" FROM gym_app;
 -- freeze requests are cancelled or decided, never deleted.
 REVOKE INSERT, UPDATE, DELETE ON "gym-admin-portal"."GuestPass" FROM gym_app;
 REVOKE DELETE ON "gym-admin-portal"."FreezeRequest" FROM gym_app;
+
+-- Plan offers are archived, never deleted; extra time added to a membership is history.
+REVOKE DELETE ON "gym-admin-portal"."PlanOffer" FROM gym_app;
+REVOKE UPDATE, DELETE ON "gym-admin-portal"."MembershipExtension" FROM gym_app;
