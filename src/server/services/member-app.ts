@@ -25,6 +25,8 @@ type MembershipRow = {
   endDate: Date;
   cancelledAt: Date | null;
   classCreditsRemaining: number | null;
+  /** Extra days on top of the plan (offers, extending); left out by callers that don't show it. */
+  bonusDays?: number;
   plan: { name: string; type: "MONTHLY" | "QUARTERLY" | "YEARLY" | "CLASS_PACK" };
   freezes: { startDate: Date; endDate: Date }[];
 };
@@ -52,6 +54,7 @@ export function view(m: MembershipRow, day: DateString) {
     endDate: r.endDate,
     daysRemaining: Math.max(0, daysRemaining(r, day)),
     classCreditsRemaining: m.classCreditsRemaining,
+    bonusDays: m.bonusDays ?? 0,
     frozen: freeze ? { from: freeze.startDate, to: freeze.endDate } : null,
     cancelledAt: m.cancelledAt?.toISOString() ?? null,
   };
@@ -71,6 +74,7 @@ export async function loadMemberships(ctx: MemberContext) {
         endDate: true,
         cancelledAt: true,
         classCreditsRemaining: true,
+        bonusDays: true,
         plan: { select: { name: true, type: true } },
         freezes: { select: { startDate: true, endDate: true }, orderBy: { startDate: "asc" } },
       },

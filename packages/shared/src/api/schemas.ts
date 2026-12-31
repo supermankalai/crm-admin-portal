@@ -245,6 +245,8 @@ export const membershipViewSchema = z.object({
   endDate: dateOnly,
   daysRemaining: z.number().int(),
   classCreditsRemaining: z.number().int().nullable(),
+  /** Extra days on top of the plan (an offer, or extended). */
+  bonusDays: z.number().int().default(0),
   frozen: z.object({ from: dateOnly, to: dateOnly }).nullable(),
   cancelledAt: isoDateTime.nullable(),
 });
