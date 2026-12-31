@@ -12,6 +12,7 @@ import { assertCan, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import type { ExtendMembershipInput } from "@/lib/validation/payments";
 import { nextInvoiceNumber, payAtSale } from "../billing/shared";
+import { cancelQueued, reminderKeys } from "../whatsapp/queue";
 import { openOffers, recordExtension, resolveExtra, resolvedLabel } from "./extra-time";
 import { todayFor, visibilityWhere } from "./shared";
 
@@ -41,6 +42,9 @@ async function loadMembership(tx: Tx, ctx: TenantContext, membershipId: string, 
   if (row.plan.type === "TRIAL") blocked = "A free trial can't be extended. Sell a plan instead.";
   else if (row.cancelledAt) blocked = "This membership is being cancelled, so it can't be extended.";
   else if (!(EXTENDABLE as readonly string[]).includes(state)) blocked = "Only a current, frozen or upcoming membership can be extended. Sell a new one instead.";
+  else if (await laterHasFreeze(tx, row.memberId, row.id, record.endDate)) {
+    blocked = "A renewal booked after this one has a freeze (or a freeze request). Extending would move it, so finish or remove that freeze first.";
+  }
   return { row, record, state, blocked };
 }
 
@@ -86,6 +90,8 @@ export async function extendMembership(ctx: TenantContext, input: ExtendMembersh
       select: { id: true },
     });
     const moved = await pushLaterMemberships(tx, row.memberId, row.id, record.endDate, newEnd);
+    // Expiry reminders queued for the old dates are wrong now; the reminder job queues new ones.
+    await cancelQueued(tx, ctx.gym.id, { dedupePrefix: [row.id, ...moved.map((m) => m.id)].flatMap(reminderKeys) }, "extended");
 
     let invoice: { id: string; number: number; totalMinor: number } | null = null;
     let paidMinor = 0;
@@ -131,10 +137,75 @@ export async function extendMembership(ctx: TenantContext, input: ExtendMembersh
   });
 }
 
+const LATER = (memberId: string, membershipId: string, after: DateString) => ({
+  memberId,
+  id: { not: membershipId },
+  status: { in: ["ACTIVE" as const, "FROZEN" as const] },
+  cancelledAt: null,
+  startDate: { gt: fromDateString(after) },
+});
+
+/** Moving a renewal would leave its freeze on the old dates, so a renewal with one isn't moved. */
+async function laterHasFreeze(tx: Tx, memberId: string, membershipId: string, end: DateString) {
+  const n = await tx.membership.count({
+    where: { ...LATER(memberId, membershipId, end), OR: [{ freezes: { some: {} } }, { freezeRequests: { some: { status: "PENDING" } } }] },
+  });
+  return n > 0;
+}
+
+/**
+ * Take an extension back when its bill is voided or refunded with "cancel what it paid for": the
+ * membership keeps going, its last day moves back, and renewals pushed by it move back too.
+ * Returns null when the invoice isn't an extension's.
+ */
+export async function undoExtensionOfInvoice(tx: Tx, ctx: TenantContext, invoiceId: string, why: string, meta: RequestMeta) {
+  const ext = await tx.membershipExtension.findFirst({ where: { invoiceId, kind: "EXTEND" }, select: { membershipId: true, days: true, priceMinor: true } });
+  if (!ext) return null;
+  await tx.$queryRaw`SELECT id FROM "Membership" WHERE id = ${ext.membershipId} FOR UPDATE`;
+  const m = await tx.membership.findUniqueOrThrow({ where: { id: ext.membershipId }, select: { id: true, memberId: true, status: true, startDate: true, endDate: true, bonusDays: true, priceMinor: true } });
+  if (m.status === "CANCELLED") return { membershipId: m.id, days: 0 };
+  const end = toDateString(m.endDate);
+  const start = toDateString(m.startDate);
+  const back = addDays(end, -ext.days);
+  const newEnd = back < start ? start : back;
+  const days = diffDays(newEnd, end);
+  await tx.membership.update({
+    where: { id: m.id },
+    data: { endDate: fromDateString(newEnd), bonusDays: Math.max(0, m.bonusDays - days), priceMinor: Math.max(0, m.priceMinor - ext.priceMinor) },
+    select: { id: true },
+  });
+  const moved = await pullLaterMembershipsBack(tx, m.memberId, m.id, end, days);
+  await cancelQueued(tx, ctx.gym.id, { dedupePrefix: [m.id, ...moved.map((x) => x.id)].flatMap(reminderKeys) }, "extension undone");
+  await recordAudit(tx, ctx, { action: "membership.extend_undo", entityType: "Membership", entityId: m.id, changes: { why, invoiceId, days, endDate: { from: end, to: newEnd }, ...(moved.length ? { movedRenewals: moved } : {}) } }, meta);
+  return { membershipId: m.id, days };
+}
+
+/** The renewals that ran on straight after the extended end move back by the same days (not one with a freeze). */
+async function pullLaterMembershipsBack(tx: Tx, memberId: string, membershipId: string, oldEnd: DateString, days: number) {
+  if (days <= 0) return [];
+  const later = await tx.membership.findMany({
+    where: LATER(memberId, membershipId, oldEnd),
+    orderBy: { startDate: "asc" },
+    select: { id: true, startDate: true, endDate: true, _count: { select: { freezes: true } } },
+  });
+  const moved: { id: string; startDate: DateString }[] = [];
+  let expected = addDays(oldEnd, 1);
+  for (const m of later) {
+    const start = toDateString(m.startDate);
+    const end = toDateString(m.endDate);
+    if (start !== expected || m._count.freezes > 0) break;
+    const newStart = addDays(start, -days);
+    await tx.membership.update({ where: { id: m.id }, data: { startDate: fromDateString(newStart), endDate: fromDateString(addDays(end, -days)) }, select: { id: true } });
+    moved.push({ id: m.id, startDate: newStart });
+    expected = addDays(end, 1);
+  }
+  return moved;
+}
+
 /** Renewals booked after the old end would now overlap: start each one after the one before it. */
 async function pushLaterMemberships(tx: Tx, memberId: string, membershipId: string, oldEnd: DateString, newEnd: DateString) {
   const later = await tx.membership.findMany({
-    where: { memberId, id: { not: membershipId }, status: { in: ["ACTIVE", "FROZEN"] }, cancelledAt: null, startDate: { gt: fromDateString(oldEnd) } },
+    where: LATER(memberId, membershipId, oldEnd),
     orderBy: { startDate: "asc" },
     select: { id: true, startDate: true, endDate: true },
   });

@@ -60,7 +60,10 @@ describe("prices", () => {
     expect(customExtraProblem({ ...base, canGoBelow: true, reason: null })).toBe("reason_needed");
     expect(customExtraProblem({ ...base, canGoBelow: true, reason: "Long-time member" })).toBeNull();
     expect(customExtraProblem({ ...base, priceMinor: 80000, canGoBelow: false, reason: null })).toBeNull();
-    expect(customExtraProblem({ days: 30, priceMinor: 0, minMonthMinor: 0, canGoBelow: false, reason: null })).toBeNull();
+    // No lowest price set: front desk can't give custom time at all (else it's free months, no reason); owners can.
+    expect(customExtraProblem({ days: 30, priceMinor: 0, minMonthMinor: 0, canGoBelow: false, reason: null })).toBe("no_minimum");
+    expect(customExtraProblem({ days: 30, priceMinor: 50000, minMonthMinor: 0, canGoBelow: false, reason: null })).toBe("no_minimum");
+    expect(customExtraProblem({ days: 30, priceMinor: 0, minMonthMinor: 0, canGoBelow: true, reason: null })).toBeNull();
   });
 });
 

@@ -155,8 +155,10 @@ export async function getInvoice(ctx: TenantContext, invoiceId: string) {
     if (!invoice) throw new NotFoundError("Invoice not found.");
     const gym = await tx.gym.findUniqueOrThrow({ where: { id: ctx.gym.id }, select: { name: true, address: true, email: true, phone: true, taxRateBps: true } });
     const dueDate = toDateString(invoice.dueDate);
+    // An Extend bill: voiding or refunding it takes the extra time back, not the membership.
+    const isExtension = !!invoice.membershipId && (await tx.membershipExtension.count({ where: { invoiceId: invoice.id, kind: "EXTEND" } })) > 0;
     return {
-      invoice: { ...invoice, dueDate, outstandingMinor: outstanding(invoice), overdue: isOverdue({ ...invoice, dueDate }, today) },
+      invoice: { ...invoice, dueDate, isExtension, outstandingMinor: outstanding(invoice), overdue: isOverdue({ ...invoice, dueDate }, today) },
       gym,
       payments: invoice.payments.map((p) => {
         const refundedMinor = p.refunds.reduce((s, r) => s + r.amountMinor, 0);

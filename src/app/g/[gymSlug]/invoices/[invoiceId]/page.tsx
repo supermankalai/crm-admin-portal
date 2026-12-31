@@ -76,7 +76,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
         <div className="flex flex-wrap gap-2">
           <PrintButton />
           {writable && canVoid(invoice) && hasPermission(ctx, "payments.refund") && (
-            <VoidInvoiceButton gymSlug={gymSlug} invoiceId={invoice.id} isMembershipSale={!!invoice.membershipId && !invoice.description?.startsWith("Cancellation fee")} isPtPackage={!!invoice.ptPurchase} />
+            <VoidInvoiceButton gymSlug={gymSlug} invoiceId={invoice.id} isMembershipSale={!!invoice.membershipId && !invoice.isExtension && !invoice.description?.startsWith("Cancellation fee")} isExtension={invoice.isExtension} isPtPackage={!!invoice.ptPurchase} />
           )}
           {writable && invoice.status === "OPEN" && hasPermission(ctx, "payments.record") && (
             <RecordPaymentButton gymSlug={gymSlug} invoiceId={invoice.id} outstandingMinor={invoice.outstandingMinor} currency={invoice.currency} />
@@ -186,7 +186,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ gymSlu
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
                       {formatDateTime(p.receivedAt, tz)}, {p.recordedBy}
                       {writable && p.refundableMinor > 0 && hasPermission(ctx, "payments.refund") && (
-                        <RefundButton gymSlug={gymSlug} invoiceId={invoice.id} paymentId={p.id} refundableMinor={p.refundableMinor} currency={p.currency} hasMembership={!!invoice.membershipId} hasPtPackage={!!invoice.ptPurchase && !invoice.ptPurchase.cancelledAt} />
+                        <RefundButton gymSlug={gymSlug} invoiceId={invoice.id} paymentId={p.id} refundableMinor={p.refundableMinor} currency={p.currency} hasMembership={!!invoice.membershipId} isExtension={invoice.isExtension} hasPtPackage={!!invoice.ptPurchase && !invoice.ptPurchase.cancelledAt} />
                       )}
                     </span>
                   </div>

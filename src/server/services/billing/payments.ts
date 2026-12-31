@@ -13,6 +13,7 @@ import { billingRule, mapRefundGuard } from "./shared";
 import { cancelPurchaseOfInvoice } from "../pt/packages";
 import { onInvoiceVoided } from "../marketing/tracking";
 import { cancelQueued, queuePayment, reminderKeys } from "../whatsapp/queue";
+import { undoExtensionOfInvoice } from "../members/extend";
 
 /** Record a payment against an open invoice. The invoice row is locked, so concurrent payments can't overpay. */
 export async function recordPayment(
@@ -87,7 +88,9 @@ export async function refundPayment(
 
       let cancelledMembershipId: string | null = null;
       const membershipId = payment.invoice?.membershipId;
-      if (input.cancelMembership && membershipId) {
+      // Refunding an Extend bill takes the extra time back instead of cancelling the membership.
+      const undone = input.cancelMembership && membershipId && payment.invoice ? await undoExtensionOfInvoice(tx, ctx, payment.invoice.id, `Refunded: ${input.reason}`, meta) : null;
+      if (input.cancelMembership && membershipId && !undone) {
         const m = await tx.membership.findUnique({ where: { id: membershipId }, select: { id: true, status: true, startDate: true, endDate: true } });
         if (m && m.status !== "CANCELLED") {
           const start = toDateString(m.startDate);
@@ -126,7 +129,9 @@ export async function voidInvoice(ctx: TenantContext, invoiceId: string, reason:
     await tx.invoice.update({ where: { id: invoiceId }, data: { status: "VOID" }, select: { id: true } });
     // Fee invoices hang off a membership too; voiding one only drops the fee.
     const isFee = ["Cancellation fee", "Transfer fee"].some((p) => invoice.description?.startsWith(p));
-    const isMembershipSale = invoice.membershipId && !isFee;
+    // An Extend bill: voiding it takes the extra time back; the membership stays.
+    const undone = invoice.membershipId && !isFee ? await undoExtensionOfInvoice(tx, ctx, invoiceId, `Invoice voided: ${reason}`, meta) : null;
+    const isMembershipSale = invoice.membershipId && !isFee && !undone;
     if (isMembershipSale) {
       await tx.membership.update({
         where: { id: invoice.membershipId! },
@@ -139,7 +144,7 @@ export async function voidInvoice(ctx: TenantContext, invoiceId: string, reason:
       await cancelQueued(tx, ctx.gym.id, { dedupePrefix: reminderKeys(invoice.membershipId!) }, "voided");
     }
     const cancelledPackage = await cancelPurchaseOfInvoice(tx, ctx, invoiceId, `Invoice voided: ${reason}`, meta);
-    await recordAudit(tx, ctx, { action: "invoice.void", entityType: "Invoice", entityId: invoiceId, changes: { reason, cancelledMembership: isMembershipSale ? invoice.membershipId : null, cancelledPtPackage: cancelledPackage?.purchaseId ?? null } }, meta);
+    await recordAudit(tx, ctx, { action: "invoice.void", entityType: "Invoice", entityId: invoiceId, changes: { reason, cancelledMembership: isMembershipSale ? invoice.membershipId : null, ...(undone ? { undoneExtension: undone.membershipId } : {}), cancelledPtPackage: cancelledPackage?.purchaseId ?? null } }, meta);
   });
 }
 

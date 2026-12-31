@@ -73,6 +73,10 @@ export async function sellMembership(ctx: TenantContext, input: SellMembershipIn
     }
     const discount = discountMinor > 0 ? { minor: discountMinor, reason: input.discountReason ?? null, aboveLimit: discountMinor > discountLimitMinor(plan.priceMinor, plan.maxDiscountPct) } : undefined;
     const choice = input.extra ?? { kind: "none" as const };
+    if (choice.kind !== "none" && plan.type === "TRIAL") {
+      const text = "A free trial can't get extra time. Sell a plan instead.";
+      throw new ValidationError(text, { offer: [text] });
+    }
     const extra =
       choice.kind === "none" ? undefined : ((await resolveExtra(tx, ctx, plan, choice, await audienceFor(tx, member.id), today, addDays(input.startDate, plan.durationDays - 1))) ?? undefined);
     return recordMembershipSale(tx, ctx, { memberId: member.id, plan, startDate: input.startDate, today, discount, extra, pay: { ...input, recordedById: staffId } }, meta);

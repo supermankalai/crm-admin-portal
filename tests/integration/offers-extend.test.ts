@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, localDate, toDateString } from "@/domain/dates";
 import { extendEndDate } from "@/domain/offers";
 import { ValidationError } from "@/server/errors";
+import { refundPayment, voidInvoice } from "@/server/services/billing/payments";
 import { sellMembership } from "@/server/services/billing/sell";
 import { createMembershipPlan } from "@/server/services/membership-plans";
 import { extendMembership, extendOptions } from "@/server/services/members/extend";
@@ -214,5 +215,76 @@ describe("extending a membership", () => {
     const saleOnly = await offer("Sale only", { extraCount: 7, extraUnit: "DAYS", extraPrice: 0 }, ["NEW_MEMBERS", "RENEWALS"]);
     const current = await sell(deskA, { kind: "none" });
     await rejects(extendMembership(deskA, { membershipId: current.membershipId, extra: { kind: "offer", offerId: saleOnly }, ...NO_PAY }, meta), "offer");
+  });
+});
+
+describe("limits on custom extra time", () => {
+  it("front desk can't give custom time until a lowest price is set; an owner can", async () => {
+    const noMin = (await createMembershipPlan(ownerA, { ...planInput, name: "No lowest price", extendMinMonth: 0 }, meta))!.id;
+    const year = { kind: "custom" as const, count: 12, unit: "MONTHS" as const, priceMinor: 0, reason: null };
+    const desk = sellMembership(deskA, { memberId: await newMember(), planId: noMin, startDate: today(), ...NO_PAY, extra: year }, meta);
+    expect(await rejects(desk, "offer")).toContain("lowest price");
+    const current = await sell(deskA, { kind: "none" });
+    await db().membership.update({ where: { id: current.membershipId }, data: { planId: noMin } });
+    await rejects(extendMembership(deskA, { membershipId: current.membershipId, extra: year, ...NO_PAY }, meta), "offer");
+    const r = await sellMembership(ownerA, { memberId: await newMember(), planId: noMin, startDate: today(), ...NO_PAY, extra: { ...year, count: 1 } }, meta);
+    expect(r.bonusDays).toBeGreaterThan(27);
+  });
+
+  it("a free trial can't get extra time", async () => {
+    const trial = await db().membershipPlan.create({ data: { gymId: w.gymA.id, name: "Free trial", type: "TRIAL", priceMinor: 0, durationDays: 3 } });
+    const error = sellMembership(ownerA, { memberId: await newMember(), planId: trial.id, startDate: today(), ...NO_PAY, extra: { kind: "custom", count: 6, unit: "MONTHS", priceMinor: 0, reason: "Friend of the owner" } }, meta);
+    expect(await rejects(error, "offer")).toContain("trial");
+  });
+});
+
+describe("undoing an extension", () => {
+  const ext = (membershipId: string, pay: "none" | "full" = "none") =>
+    extendMembership(deskA, { membershipId, extra: { kind: "custom", count: 1, unit: "MONTHS", priceMinor: 100_000, reason: null }, ...NO_PAY, payNow: pay }, meta);
+
+  it("voiding an unpaid Extend bill takes the extra time back and keeps the membership", async () => {
+    const member = await newMember();
+    const current = await sell(deskA, { kind: "none" }, member);
+    const renewal = await sell(deskA, { kind: "none" }, member, addDays(current.endDate, 1));
+    const r = await ext(current.membershipId);
+    await voidInvoice(ownerA, r.invoiceId!, "Member said no", meta);
+    const m = await db().membership.findUniqueOrThrow({ where: { id: current.membershipId } });
+    expect(m).toMatchObject({ status: "ACTIVE", cancelledAt: null, bonusDays: 0, priceMinor: 250_000 });
+    expect(toDateString(m.endDate)).toBe(current.endDate);
+    const back = await db().membership.findUniqueOrThrow({ where: { id: renewal.membershipId } });
+    expect(toDateString(back.startDate)).toBe(addDays(current.endDate, 1));
+    expect((await db().invoice.findUniqueOrThrow({ where: { id: r.invoiceId! } })).status).toBe("VOID");
+  });
+
+  it("refunding an Extend payment with 'cancel what it paid for' takes the extra time back, not the membership", async () => {
+    const current = await sell(deskA, { kind: "none" });
+    const r = await ext(current.membershipId, "full");
+    const payment = await db().payment.findFirstOrThrow({ where: { invoiceId: r.invoiceId! } });
+    const out = await refundPayment(ownerA, { paymentId: payment.id, amount: payment.amountMinor, reason: "Changed mind", cancelMembership: true }, meta);
+    expect(out!.cancelledMembershipId).toBeNull();
+    const m = await db().membership.findUniqueOrThrow({ where: { id: current.membershipId } });
+    expect(m).toMatchObject({ status: "ACTIVE", cancelledAt: null, bonusDays: 0 });
+    expect(toDateString(m.endDate)).toBe(current.endDate);
+  });
+});
+
+describe("extending around a booked renewal", () => {
+  it("won't move a renewal that has a freeze or a freeze request", async () => {
+    const member = await newMember();
+    const current = await sell(deskA, { kind: "none" }, member);
+    const renewal = await sell(deskA, { kind: "none" }, member, addDays(current.endDate, 1));
+    const freezeStart = new Date(`${addDays(current.endDate, 5)}T00:00:00Z`);
+    await db().membershipFreeze.create({ data: { gymId: w.gymA.id, membershipId: renewal.membershipId, startDate: freezeStart, endDate: new Date(`${addDays(current.endDate, 9)}T00:00:00Z`) } });
+    const text = await extendMembership(deskA, { membershipId: current.membershipId, extra: { kind: "custom", count: 1, unit: "MONTHS", priceMinor: 100_000, reason: null }, ...NO_PAY }, meta).then(() => "", (e: Error) => e.message);
+    expect(text).toContain("freeze");
+    expect((await extendOptions(deskA, current.membershipId)).blocked).toContain("freeze");
+  });
+
+  it("cancels expiry reminders queued for the old last day", async () => {
+    const member = await newMember();
+    const current = await sell(deskA, { kind: "none" }, member);
+    const msg = await db().whatsAppMessage.create({ data: { gymId: w.gymA.id, memberId: member, kind: "EXPIRING", dedupeKey: `expiring:${current.membershipId}:3`, paramsEnc: "x", notAfter: new Date(Date.now() + 86_400_000) } });
+    await extendMembership(deskA, { membershipId: current.membershipId, extra: { kind: "custom", count: 1, unit: "MONTHS", priceMinor: 100_000, reason: null }, ...NO_PAY }, meta);
+    expect((await db().whatsAppMessage.findUniqueOrThrow({ where: { id: msg.id } })).status).toBe("CANCELLED");
   });
 });

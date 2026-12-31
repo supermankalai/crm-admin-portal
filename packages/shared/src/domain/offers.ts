@@ -55,13 +55,18 @@ export function planRateMinor(plan: { priceMinor: number; durationDays: number }
   return Math.round((plan.priceMinor * days) / Math.max(plan.durationDays, 1));
 }
 
-export type CustomExtraProblem = "below_minimum" | "reason_needed";
+export type CustomExtraProblem = "no_minimum" | "below_minimum" | "reason_needed";
+
+/** Shown to front desk when the plan has no lowest price for extra time. */
+export const NO_MINIMUM_TEXT = "Custom extra time needs a lowest price on this plan first. Pick an offer, or ask an owner or manager (Setup → Membership plans).";
 
 /**
  * Custom extra time below the plan's lowest price: front desk and trainers can't, owners and
- * managers can with a reason.
+ * managers can with a reason. With no lowest price set, front desk can't give custom time at all
+ * (it would mean free months with no reason); owners and managers still can.
  */
 export function customExtraProblem(a: { days: number; priceMinor: number; minMonthMinor: number; canGoBelow: boolean; reason: string | null }): CustomExtraProblem | null {
+  if (!a.canGoBelow && a.minMonthMinor <= 0) return "no_minimum";
   if (a.priceMinor >= customMinimumMinor(a.minMonthMinor, a.days)) return null;
   if (!a.canGoBelow) return "below_minimum";
   return a.reason && a.reason.trim().length >= 3 ? null : "reason_needed";

@@ -361,14 +361,14 @@ export default async function MemberProfilePage({
                           {renewal.planName} booked from {formatDate(renewal.startDate)}
                         </StatusDot>
                       )}
-                      {canSell && !renewal && (
+                      {canSell && (!renewal || current.canExtend) && (
                         <div className="mt-1 flex flex-wrap gap-2">
                           {!renewal && (
                             <Button asChild size="sm" variant="outline">
                               <Link href={renewHref}>{renewLabel}</Link>
                             </Button>
                           )}
-                          {changeable(current) && current.canUpgrade && (
+                          {!renewal && changeable(current) && current.canUpgrade && (
                             <Button asChild size="sm" variant="ghost">
                               <Link href={changeHref("upgrade", current.id)}>
                                 <ArrowUpCircle aria-hidden /> Upgrade

@@ -1,5 +1,5 @@
 import { parseMajorToMinor } from "@fitcrm/shared/domain/money";
-import { customMinimumMinor, EXTRA_MAX, extendEndDate, extraDays, extraLabel, type ExtraUnit } from "@fitcrm/shared/domain/offers";
+import { customExtraProblem, customMinimumMinor, EXTRA_MAX, NO_MINIMUM_TEXT, extendEndDate, extraDays, extraLabel, type ExtraUnit } from "@fitcrm/shared/domain/offers";
 
 /** Extra time on a sale or an extension, worked out the way the server does. Pure, no I/O. */
 
@@ -41,8 +41,10 @@ export function extraSummary(value: ExtraValue, offers: ExtraOffer[], plan: Extr
   const days = endDate ? extraDays(endDate, count, value.extraUnit) : count * (value.extraUnit === "DAYS" ? 1 : value.extraUnit === "WEEKS" ? 7 : 30);
   const minimumMinor = customMinimumMinor(plan.extendMinMonthMinor, days);
   const belowMinimum = price < minimumMinor;
+  const code = customExtraProblem({ days, priceMinor: price, minMonthMinor: plan.extendMinMonthMinor, canGoBelow, reason: value.extraReason });
   let problem: string | null = null;
-  if (belowMinimum && !canGoBelow) problem = `The lowest price for this is ${money(minimumMinor)}. Raise it, or ask an owner or manager.`;
-  else if (belowMinimum && value.extraReason.trim().length < 3) problem = "Give a reason for going below the lowest price.";
+  if (code === "no_minimum") problem = NO_MINIMUM_TEXT;
+  else if (code === "below_minimum") problem = `The lowest price for this is ${money(minimumMinor)}. Raise it, or ask an owner or manager.`;
+  else if (code === "reason_needed") problem = "Give a reason for going below the lowest price.";
   return { days, priceMinor: price, newEnd: endDate ? extendEndDate(endDate, count, value.extraUnit) : null, label: extraLabel(count, value.extraUnit, null), belowMinimum, minimumMinor, problem };
 }

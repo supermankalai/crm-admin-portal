@@ -2,7 +2,7 @@ import "server-only";
 import { toDateString, type DateString } from "@/domain/dates";
 import { canExceedDiscountLimit } from "@/domain/billing";
 import { formatMoneyFigure } from "@/domain/money";
-import { customExtraProblem, customMinimumMinor, extraDays, extraLabel, offerOpen, type ExtraUnit, type OfferAudience, type OfferRecord } from "@/domain/offers";
+import { customExtraProblem, customMinimumMinor, NO_MINIMUM_TEXT, extraDays, extraLabel, offerOpen, type ExtraUnit, type OfferAudience, type OfferRecord } from "@/domain/offers";
 import type { Tx } from "@/server/db/context";
 import { ValidationError } from "@/server/errors";
 import type { TenantContext } from "@/server/tenant/types";
@@ -74,6 +74,7 @@ export async function resolveExtra(tx: Tx, ctx: TenantContext, plan: ExtraPlan, 
   const canGoBelow = canExceedDiscountLimit(ctx.role);
   const problem = customExtraProblem({ days, priceMinor: choice.priceMinor, minMonthMinor: plan.extendMinMonthMinor, canGoBelow, reason: choice.reason });
   const minimum = formatMoneyFigure(customMinimumMinor(plan.extendMinMonthMinor, days), ctx.gym.currency);
+  if (problem === "no_minimum") throw new ValidationError(NO_MINIMUM_TEXT, { offer: [NO_MINIMUM_TEXT] });
   if (problem === "below_minimum") {
     const text = `The lowest price for this extra time is ${minimum} (${formatMoneyFigure(plan.extendMinMonthMinor, ctx.gym.currency)} a month). Raise the price, or ask an owner or manager.`;
     throw new ValidationError(text, { extraPrice: [text] });

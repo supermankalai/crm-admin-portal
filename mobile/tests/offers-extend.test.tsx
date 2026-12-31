@@ -138,6 +138,17 @@ describe("sell with extra time", () => {
     expect(await screen.findByText("The lowest price for this is ₹746.67. Raise it, or ask an owner or manager.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Sell for/ })).toBeDisabled();
   });
+
+  it("front desk: no custom time at all until the plan has a lowest price", async () => {
+    __setSessionForTests({ phase: "signedIn", user: { id: "u", name: "Desk" }, gym: gym("FRONT_DESK") });
+    mockParams = { memberId: "m1" };
+    routes["GET /staff/plans"] = { body: PLANS(false, "NEW_MEMBERS", 0) };
+    routes["GET /staff/members/m1"] = { body: PROFILE(false) };
+    await show(<SellMembership />);
+    await fireEvent.press(await screen.findByRole("radio", { name: /Custom extra time/ }));
+    expect(await screen.findByText(/needs a lowest price on this plan first/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sell for/ })).toBeDisabled();
+  });
 });
 
 describe("extend", () => {
