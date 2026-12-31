@@ -5,12 +5,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { diffDays } from "@fitcrm/shared/domain/dates";
 import { BandPill, BandTail, BandText } from "@/components/band-header";
 import { InitialsAvatar, Section, Stat, StatStrip } from "@/components/blocks";
-import { MEMBERSHIP_STATE, StatusChip } from "@/components/status-chip";
+import { StatusChip } from "@/components/status-chip";
 import { Button, EmptyState, FormError, ListRow, Skeleton } from "@/components/ui";
 import { useOnline } from "@/hooks/use-online";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { date, dateTime, localDay, money } from "@/lib/format";
+import { membershipLabel } from "@/lib/plan-change";
 import { MEMBER_STATUS } from "@/lib/staff";
 import { useInviteToApp, useStaffMember } from "@/lib/staff-queries";
 
@@ -95,6 +96,20 @@ export default function MemberProfile() {
 
         <View className="gap-2">
           {p.can.sellMembership ? <Button label={p.status === "none" ? "Sell a membership" : "Renew / sell membership"} icon="card-outline" onPress={() => router.push({ pathname: "/members/sell", params: { memberId } })} disabled={!online} /> : null}
+          {current && (current.canUpgrade || current.canTransfer) ? (
+            <View className="flex-row gap-2">
+              {current.canUpgrade ? (
+                <View className="flex-1">
+                  <Button label="Upgrade" variant="secondary" icon="trending-up-outline" onPress={() => router.push({ pathname: "/members/upgrade", params: { membershipId: current.id, memberId } })} disabled={!online} />
+                </View>
+              ) : null}
+              {current.canTransfer ? (
+                <View className="flex-1">
+                  <Button label="Transfer" variant="secondary" icon="swap-horizontal-outline" onPress={() => router.push({ pathname: "/members/transfer", params: { membershipId: current.id, memberId } })} disabled={!online} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {p.can.inviteToApp ? <Button label="Invite to the member app" variant="secondary" icon="phone-portrait-outline" onPress={chooseInvite} loading={invite.isPending} disabled={!online} /> : null}
           <FormError message={invite.error ? errorMessage(invite.error) : null} />
           {inviteResult ? (
@@ -126,7 +141,7 @@ export default function MemberProfile() {
             <Text className="p-4 text-base text-muted">No memberships yet.</Text>
           ) : (
             p.memberships.map((m) => {
-              const st = MEMBERSHIP_STATE[m.state] ?? { label: m.state, tone: "zinc" as const };
+              const st = membershipLabel(m);
               return (
                 <ListRow
                   key={m.id}

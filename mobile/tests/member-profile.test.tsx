@@ -19,7 +19,7 @@ const gym = { followUps: false, shop: false, slug: "gym-a", name: "Gym A", brand
 const PROFILE = {
   member: { id: "m1", memberNumber: "M-0042", name: "Kavya Raman", email: null, phone: null, address: null, emergencyContact: null, joinedAt: "2026-06-01T05:30:00.000Z" },
   status: "active",
-  memberships: [{ id: "ms1", planName: "Quarterly", state: "active", startDate: "2026-12-01", endDate: "2027-02-28", classCreditsRemaining: null }],
+  memberships: [{ id: "ms1", planName: "Quarterly", state: "active", startDate: "2026-12-01", endDate: "2027-02-28", classCreditsRemaining: null, endReason: null, canUpgrade: false, canTransfer: false }],
   visits: { last30Days: 12, total: 80 },
   recentCheckIns: [],
   payments: null,

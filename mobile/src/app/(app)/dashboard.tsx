@@ -67,7 +67,7 @@ export default function DashboardTab() {
             </Entrance>
           ) : null}
           <Entrance index={2} playKey="dash">
-            <Tiles d={d} toAlerts={toAlerts} />
+            <Tiles d={d} toAlerts={toAlerts} toDues={() => router.push("/members/dues")} />
           </Entrance>
           <Entrance index={3} playKey="dash">
             <TodaysClasses d={d} tz={tz} onOpen={(id) => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: id } })} onSeeAll={() => router.push("/classes")} />
@@ -150,12 +150,12 @@ function Hero({ d }: { d: Dashboard }) {
   );
 }
 
-function Tiles({ d, toAlerts }: { d: Dashboard; toAlerts?: () => void }) {
+function Tiles({ d, toAlerts, toDues }: { d: Dashboard; toAlerts?: () => void; toDues: () => void }) {
   const soonest = d.expiring[0] ? endsIn(diffDays(d.today, d.expiring[0].endDate)).toLowerCase() : null;
   const expiring: StatCell = { icon: "hourglass-outline", value: String(d.expiring.length), label: "Expiring in 7 days", sub: soonest ? `Soonest ${soonest}` : undefined, subTone: "warn", onPress: toAlerts };
   // Dues come to anyone allowed to see payments, with or without the money totals.
   const dues: StatCell | null = d.overdue
-    ? { icon: "wallet-outline", value: String(d.overdue.count), label: "Dues pending", sub: d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined, subTone: "bad", onPress: toAlerts }
+    ? { icon: "wallet-outline", value: String(d.overdue.count), label: "Dues pending", sub: d.overdue.count ? `${wholeMoney(d.overdue.totalMinor, d.currency)} due` : undefined, subTone: "bad", onPress: toDues }
     : null;
   if (!d.revenue) {
     // Check-ins and active members are in the hero already.

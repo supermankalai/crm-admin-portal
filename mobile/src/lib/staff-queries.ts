@@ -89,6 +89,43 @@ export function useRecordPayment() {
   return useMutation({ mutationFn: (body: RequestOf<"staffRecordPayment">["body"]) => api.call("staffRecordPayment", { body }), onSuccess: done });
 }
 
+export type DuesView = "all" | "overdue" | "soon";
+export type StaffDues = ResponseOf<"staffDues">;
+
+/** Pending payments: who owes money, overdue first. */
+export function useStaffDues(view: DuesView) {
+  const slug = useGymSlug();
+  return useQuery({
+    queryKey: gymKey(slug, "staff", "dues", view),
+    queryFn: () => api.call("staffDues", { query: { view } }),
+    placeholderData: keepPreviousData,
+    meta: { sensitive: true },
+  });
+}
+
+export type UpgradeOptions = ResponseOf<"staffUpgradeOptions">;
+export type TransferOptions = ResponseOf<"staffTransferOptions">;
+
+export function useUpgradeOptions(membershipId: string) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "staff", "upgrade", membershipId), queryFn: () => api.call("staffUpgradeOptions", { params: { membershipId } }), meta: { sensitive: true } });
+}
+
+export function useUpgrade() {
+  const done = useAfterMoneyChange();
+  return useMutation({ mutationFn: (body: RequestOf<"staffUpgrade">["body"]) => api.call("staffUpgrade", { body }), onSuccess: done });
+}
+
+export function useTransferOptions(membershipId: string) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "staff", "transfer", membershipId), queryFn: () => api.call("staffTransferOptions", { params: { membershipId } }), meta: { sensitive: true } });
+}
+
+export function useTransfer() {
+  const done = useAfterMoneyChange();
+  return useMutation({ mutationFn: (body: RequestOf<"staffTransfer">["body"]) => api.call("staffTransfer", { body }), onSuccess: done });
+}
+
 export function useInviteToApp(memberId: string) {
   const done = useAfterMoneyChange();
   return useMutation({
