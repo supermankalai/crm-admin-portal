@@ -74,9 +74,10 @@ export function useCreateMember() {
   return useMutation({ mutationFn: (body: RequestOf<"staffCreateMember">["body"]) => api.call("staffCreateMember", { body }), onSuccess: done });
 }
 
-export function useStaffPlans() {
+/** With a member: also whether they're a new member or renewing (which offers they can get). */
+export function useStaffPlans(memberId?: string) {
   const slug = useGymSlug();
-  return useQuery({ queryKey: gymKey(slug, "staff", "plans"), queryFn: () => api.call("staffPlans") });
+  return useQuery({ queryKey: gymKey(slug, "staff", "plans", memberId ?? ""), queryFn: () => api.call("staffPlans", { query: memberId ? { memberId } : {} }) });
 }
 
 export function useSellMembership() {
@@ -109,6 +110,18 @@ export type TransferOptions = ResponseOf<"staffTransferOptions">;
 export function useUpgradeOptions(membershipId: string) {
   const slug = useGymSlug();
   return useQuery({ queryKey: gymKey(slug, "staff", "upgrade", membershipId), queryFn: () => api.call("staffUpgradeOptions", { params: { membershipId } }), meta: { sensitive: true } });
+}
+
+export type ExtendOptions = ResponseOf<"staffExtendOptions">;
+
+export function useExtendOptions(membershipId: string) {
+  const slug = useGymSlug();
+  return useQuery({ queryKey: gymKey(slug, "staff", "extend", membershipId), queryFn: () => api.call("staffExtendOptions", { params: { membershipId } }), meta: { sensitive: true } });
+}
+
+export function useExtend() {
+  const done = useAfterMoneyChange();
+  return useMutation({ mutationFn: (body: RequestOf<"staffExtend">["body"]) => api.call("staffExtend", { body }), onSuccess: done });
 }
 
 export function useUpgrade() {

@@ -43,6 +43,8 @@ export default function MemberProfile() {
   const p = q.data;
   const s = MEMBER_STATUS[p.status];
   const current = p.memberships.find((m) => m.state === "active");
+  // Extend the current membership, or else a frozen or upcoming one.
+  const extendable = current?.canExtend ? current : p.memberships.find((m) => m.canExtend);
   const frozen = !current && p.memberships.some((m) => m.state === "frozen");
   const daysLeft = current ? Math.max(0, diffDays(localDay(new Date().toISOString(), tz), current.endDate)) : null;
   const planStat = frozen
@@ -96,14 +98,19 @@ export default function MemberProfile() {
 
         <View className="gap-2">
           {p.can.sellMembership ? <Button label={p.status === "none" ? "Sell a membership" : "Renew / sell membership"} icon="card-outline" onPress={() => router.push({ pathname: "/members/sell", params: { memberId } })} disabled={!online} /> : null}
-          {current && (current.canUpgrade || current.canTransfer) ? (
+          {(current && (current.canUpgrade || current.canTransfer)) || extendable ? (
             <View className="flex-row gap-2">
-              {current.canUpgrade ? (
+              {extendable ? (
+                <View className="flex-1">
+                  <Button label="Extend" variant="secondary" icon="calendar-outline" onPress={() => router.push({ pathname: "/members/extend", params: { membershipId: extendable.id, memberId } })} disabled={!online} />
+                </View>
+              ) : null}
+              {current?.canUpgrade ? (
                 <View className="flex-1">
                   <Button label="Upgrade" variant="secondary" icon="trending-up-outline" onPress={() => router.push({ pathname: "/members/upgrade", params: { membershipId: current.id, memberId } })} disabled={!online} />
                 </View>
               ) : null}
-              {current.canTransfer ? (
+              {current?.canTransfer ? (
                 <View className="flex-1">
                   <Button label="Transfer" variant="secondary" icon="swap-horizontal-outline" onPress={() => router.push({ pathname: "/members/transfer", params: { membershipId: current.id, memberId } })} disabled={!online} />
                 </View>

@@ -13,6 +13,7 @@ export default function MembersLayout() {
       <Stack.Screen name="sell" options={{ title: "Sell membership", presentation: "modal" }} />
       <Stack.Screen name="dues" options={{ title: "Pending payments" }} />
       <Stack.Screen name="upgrade" options={{ title: "Upgrade membership", presentation: "modal" }} />
+      <Stack.Screen name="extend" options={{ title: "Extend membership", presentation: "modal" }} />
       <Stack.Screen name="transfer" options={{ title: "Transfer membership", presentation: "modal" }} />
     </Stack>
   );
