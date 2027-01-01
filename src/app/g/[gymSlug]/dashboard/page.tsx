@@ -112,6 +112,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
             timeZone={tz}
             currency={currency}
             canSell={hasPermission(ctx, "payments.record") && ctx.access.writable && !ctx.supportSessionId}
+            seeAll={hasPermission(ctx, "checkin.perform") ? { href: `${base}/check-ins`, count: d.checkInsToday } : null}
             index={2}
             className="flex flex-col"
           />

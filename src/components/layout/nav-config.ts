@@ -50,6 +50,7 @@ export type NavItem = { label: string; path: string; icon: NavIcon; permission: 
 export const GYM_NAV: NavItem[] = [
   { label: "Dashboard", path: "dashboard", icon: "dashboard", permission: "dashboard.view", hub: "desk", keywords: ["desk", "home", "today"] },
   { label: "Members", path: "members", icon: "members", permission: "members.view", hub: "members", keywords: ["clients", "people", "trial"] },
+  { label: "Check-ins", path: "check-ins", icon: "visits", permission: "checkin.perform", hub: "members", keywords: ["attendance", "door", "at the door", "fingerprint", "turned away", "visits log"] },
   { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "receipts"] },
   { label: "Pending payments", path: "payments/pending", icon: "dues", permission: "payments.view", hub: "money", keywords: ["dues", "owed", "overdue", "part payment", "balance", "collect"] },
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { MemberAvatar } from "@/components/members/member-avatar";
 import { Button } from "@/components/ui/button";
 import { formatMoneyWhole } from "@/domain/money";
@@ -28,6 +29,7 @@ export function DoorCard({
   timeZone,
   currency,
   canSell,
+  seeAll = null,
   index,
   className,
 }: {
@@ -37,6 +39,8 @@ export function DoorCard({
   timeZone: string;
   currency: string;
   canSell: boolean;
+  /** Opens the full Check-ins log; null for staff who can't see it. */
+  seeAll?: { href: string; count: number } | null;
   index: number;
   className?: string;
 }) {
@@ -51,9 +55,19 @@ export function DoorCard({
       index={index}
       className={className}
       aside={
-        <span className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
-          <Dot className="bg-good" />
-          Newest first
+        <span className="inline-flex items-center gap-3">
+          <span className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
+            <Dot className="bg-good" />
+            Newest first
+          </span>
+          {seeAll && (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={seeAll.href}>
+                See all{seeAll.count ? ` ${seeAll.count}` : ""}
+                <ChevronRight aria-hidden />
+              </Link>
+            </Button>
+          )}
         </span>
       }
     >
