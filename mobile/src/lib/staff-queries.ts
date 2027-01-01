@@ -94,6 +94,22 @@ export type DuesView = "all" | "overdue" | "soon";
 export type StaffDues = ResponseOf<"staffDues">;
 
 /** Pending payments: who owes money, overdue first. */
+export type StaffCheckIns = ResponseOf<"staffCheckIns">;
+export type DoorResult = "all" | "in" | "out";
+
+/** One day of the door log, 30 check-ins a page (more load as the list scrolls). */
+export function useStaffCheckIns(date: string | undefined, result: DoorResult) {
+  const slug = useGymSlug();
+  return useInfiniteQuery({
+    queryKey: gymKey(slug, "staff", "check-ins", date ?? "today", result),
+    queryFn: ({ pageParam }) => api.call("staffCheckIns", { query: { date, result: result === "all" ? undefined : result, cursor: pageParam } }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+    meta: { sensitive: true },
+  });
+}
+
 export function useStaffDues(view: DuesView) {
   const slug = useGymSlug();
   return useQuery({
