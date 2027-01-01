@@ -26,6 +26,7 @@ export type NavIcon =
   | "billing"
   | "announcements"
   | "workouts"
+  | "diet"
   | "pt"
   | "ptClients"
   | "leads"
@@ -59,6 +60,7 @@ export const GYM_NAV: NavItem[] = [
   { label: "PT clients", path: "pt/clients", icon: "ptClients", permission: "workouts.manage", hub: "classes", keywords: ["pt", "personal training", "clients", "trainer", "sessions left"] },
   { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "trainer", "packages", "sessions"] },
   { label: "Workout plans", path: "workouts", icon: "workouts", permission: "workouts.manage", hub: "classes", keywords: ["exercise", "routine"] },
+  { label: "Diet plans", path: "diet", icon: "diet", permission: "workouts.manage", hub: "classes", keywords: ["diet", "meal plan", "nutrition", "food", "calories", "protein"] },
   { label: "Leads", path: "marketing", icon: "leads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["marketing", "enquiries", "lead board", "follow up", "trial"] },
   { label: "Lead forms", path: "marketing/forms", icon: "forms", permission: "marketing.manage", hub: "grow", feature: "marketing", group: "Find members", keywords: ["join page", "qr", "poster", "marketing"] },
   { label: "Meta ads", path: "marketing/meta", icon: "ads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["facebook", "instagram", "ads", "marketing"] },

@@ -353,7 +353,21 @@ export async function memberDietForStaff(ctx: TenantContext, memberId: string) {
       take: 20,
       select: { id: true, title: true, goal: true, foodType: true, kcalTarget: true, proteinTargetG: true, status: true, trainerId: true, createdAt: true, updatedAt: true, trainer: { select: { user: { select: { name: true } } } }, member: { select: { id: true, firstName: true, lastName: true } } },
     });
-    return { active: active ? planView(active, ctx.gym.id, c) : null, week, earlier: earlier.map(planRow) };
+    // Meal photos from the last two weeks (RLS: managers and the member's trainers).
+    const photos = active
+      ? await tx.dietMealLog.findMany({
+          where: { memberId, photoKey: { not: null }, onDate: { gte: fromDateString(addDays(today, -13)) } },
+          orderBy: [{ onDate: "desc" }, { updatedAt: "desc" }],
+          take: 12,
+          select: { mealId: true, onDate: true, status: true, meal: { select: { name: true } }, swapFood: { select: { name: true } } },
+        })
+      : [];
+    return {
+      active: active ? planView(active, ctx.gym.id, c) : null,
+      week,
+      photos: photos.map((p) => ({ mealId: p.mealId, onDate: toDateString(p.onDate), meal: p.meal.name, status: p.status, swapFood: p.swapFood?.name ?? null })),
+      earlier: earlier.map(planRow),
+    };
   });
 }
 
@@ -389,5 +403,15 @@ export async function dietCheck(ctx: TenantContext) {
     // Not yet due (null) at the end; otherwise lowest first.
     rows.sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || a.name.localeCompare(b.name));
     return { weekStart: weekDates(today)[0], weekEnd: addDays(weekDates(today)[0], 6), rows, needHelp: rows.filter((r) => r.pct !== null && r.pct < 50).length };
+  });
+}
+
+/** The member a new plan is being written for (checks the trainer may coach them). */
+export async function dietMemberName(ctx: TenantContext, memberId: string) {
+  const c = coach(ctx);
+  return inTenant(ctx, async (tx) => {
+    await assertCanCoach(tx, c, memberId);
+    const m = await tx.member.findFirstOrThrow({ where: { id: memberId }, select: { firstName: true, lastName: true } });
+    return fullName(m);
   });
 }

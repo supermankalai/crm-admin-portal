@@ -36,6 +36,7 @@ import { memberWhatsApp } from "@/server/services/whatsapp/history";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { SellPackageDialog } from "../../pt/package-forms";
 import { PtClientView } from "../../pt/pt-client-view";
+import { DietTab } from "./diet-tab";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
@@ -49,9 +50,9 @@ import { WhatsAppCard } from "./whatsapp-card";
 
 export const metadata: Metadata = { title: "Member" };
 
-const TABS = ["overview", "memberships", "payments", "attendance", "pt", "notes", "details"] as const;
+const TABS = ["overview", "memberships", "payments", "attendance", "pt", "diet", "notes", "details"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABELS: Record<Tab, string> = { overview: "Overview", memberships: "Memberships", payments: "Payments", attendance: "Attendance", pt: "Personal training", notes: "Notes", details: "Details" };
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", memberships: "Memberships", payments: "Payments", attendance: "Attendance", pt: "Personal training", diet: "Diet", notes: "Notes", details: "Details" };
 
 const CHECK_IN_METHOD: Record<string, string> = { QR: "QR code", MEMBER_ID: "Member ID", NAME_SEARCH: "Name search", BIOMETRIC: "Device" };
 const CHECK_IN_RESULT: Record<string, { text: string; tone: RowTone }> = {
@@ -152,7 +153,7 @@ export default async function MemberProfilePage({
   const hasPt = profile.trainers.length > 0 || (ptPackages?.length ?? 0) > 0;
 
   const requested = (await searchParams).tab as Tab | undefined;
-  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : t === "pt" ? canCoach && hasPt : true));
+  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : t === "pt" ? canCoach && hasPt : t === "diet" ? canCoach : true));
   const tab: Tab = requested && available.includes(requested) ? requested : "overview";
   const base = `${gymBase(gymSlug)}/members/${memberId}`;
   const tabHref = (t: Tab) => (t === "overview" ? base : `${base}?tab=${t}`);
@@ -326,7 +327,7 @@ export default async function MemberProfilePage({
           />
         </div>
 
-        {tab === "pt" ? (
+        {tab === "pt" || tab === "diet" ? (
           <div className="h-5" />
         ) : (
         <div key={tab} className="animate-page-in p-5 sm:p-7">
@@ -771,6 +772,12 @@ export default async function MemberProfilePage({
       {tab === "pt" && (
         <div key="pt" className="animate-page-in">
           <PtClientView ctx={ctx} gymSlug={gymSlug} memberId={member.id} variant="tab" />
+        </div>
+      )}
+
+      {tab === "diet" && (
+        <div key="diet" className="animate-page-in">
+          <DietTab ctx={ctx} gymSlug={gymSlug} memberId={member.id} memberName={`${member.firstName} ${member.lastName}`} />
         </div>
       )}
 
