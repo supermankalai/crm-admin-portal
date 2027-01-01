@@ -232,6 +232,8 @@ export type CellState = MealLogStatus | "OPEN" | "LATER" | "NONE";
 export function weekGrid(input: {
   dates: DateString[];
   today: DateString;
+  /** The plan's first day: earlier dates show nothing and don't count. */
+  from?: DateString;
   workoutMeals: GridMeal[];
   restMeals: GridMeal[];
   hasRestDay: boolean;
@@ -247,7 +249,7 @@ export function weekGrid(input: {
     name,
     cells: input.dates.map((date) => {
       const meal = mealsOn(date).find((m) => m.name === name);
-      if (!meal) return { date, state: "NONE" as CellState };
+      if (!meal || (input.from && date < input.from)) return { date, state: "NONE" as CellState };
       const logged = input.logs[`${meal.id}|${date}`];
       if (date > input.today) return { date, state: "LATER" as CellState };
       if (date === input.today && !logged) return { date, state: "OPEN" as CellState };

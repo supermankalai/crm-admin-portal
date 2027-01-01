@@ -108,6 +108,14 @@ describe("week grid", () => {
     const g = weekGrid({ dates: weekDates("2026-12-28"), today: "2026-12-28", workoutMeals: W, restMeals: [], hasRestDay: false, dayTypes: {}, logs: {} });
     expect(g.pct).toBeNull();
   });
+
+  it("doesn't count days before the plan started", () => {
+    // Given on Thursday; today is Friday and Friday's breakfast is done.
+    const logs = { "b|2027-01-01": "AS_PLANNED" as const };
+    const g = weekGrid({ dates: weekDates("2027-01-01"), today: "2027-01-01", from: "2026-12-31", workoutMeals: [{ id: "b", name: "Breakfast" }], restMeals: [], hasRestDay: false, dayTypes: {}, logs });
+    expect(g.rows[0].cells.map((c) => c.state)).toEqual(["NONE", "NONE", "NONE", "OPEN", "AS_PLANNED", "LATER", "LATER"]);
+    expect(g).toMatchObject({ counted: 2, followed: 1, pct: 50 });
+  });
 });
 
 describe("shopping list", () => {
