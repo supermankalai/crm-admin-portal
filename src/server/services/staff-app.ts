@@ -26,6 +26,9 @@ import { listMembers } from "./members/list";
 import { getMemberProfile } from "./members/profile";
 import { todayFor } from "./members/shared";
 import { pendingFreezeRequests } from "./members/freeze-requests";
+import { doorRange } from "@/domain/door-log";
+import { formatMoneyWhole } from "@/domain/money";
+import { doorSummary, listDoorLog } from "./door-log";
 
 /**
  * The staff side of the mobile app: thin adapters over the same services the web portal uses
@@ -84,6 +87,17 @@ async function overdueSummary(ctx: TenantContext) {
   });
 }
 
+type DoorArrival = Awaited<ReturnType<typeof getDashboard>>["atTheDoor"][number];
+
+/** The one thing to say at the counter, as on the web's At the door card. */
+function arrivalNote(a: DoorArrival, currency: string): { text: string; tone: "warn" | "muted" } {
+  if (a.flag === "trial") return { text: "Trial visit", tone: "muted" };
+  if (a.flag === "overdue" && a.amountDue !== null) return { text: `Owes ${formatMoneyWhole(a.amountDue, currency)}`, tone: "warn" };
+  if (a.flag === "ending" && a.daysLeft !== null) return { text: a.daysLeft <= 0 ? "Ends today" : a.daysLeft === 1 ? "Ends tomorrow" : `Ends in ${a.daysLeft} days`, tone: "warn" };
+  if (a.plan !== null && a.daysLeft !== null) return { text: a.renewed ? "Renewed" : `${a.daysLeft} ${a.daysLeft === 1 ? "day" : "days"} left`, tone: "muted" };
+  return { text: "No paid plan today", tone: "warn" };
+}
+
 export async function staffDashboard(ctx: TenantContext) {
   const d = await getDashboard(ctx);
   const day = dayBounds(d.today, ctx.gym.timezone);
@@ -98,6 +112,7 @@ export async function staffDashboard(ctx: TenantContext) {
     expiring: d.expiring.map((e) => ({ memberId: e.memberId, name: e.name, plan: e.plan, endDate: e.endDate })),
     overdue: await overdueSummary(ctx),
     followUps: await followUpSummary(ctx),
+    atTheDoor: hasPermission(ctx, "checkin.perform") ? d.atTheDoor.map((a) => ({ memberId: a.memberId, name: a.name, at: iso(a.at), note: arrivalNote(a, ctx.gym.currency) })) : null,
     todaysClasses: classes.map((c) => ({ id: c.id, startsAt: c.startsAt, className: c.className, classColor: c.classColor, trainer: c.trainer, room: c.room, capacity: c.capacity, booked: c.booked, waitlisted: c.waitlisted, status: c.status })),
   };
 }
@@ -364,6 +379,35 @@ export async function staffTransfer(ctx: TenantContext, input: TransferMembershi
 }
 
 // ─────────────────────────────── Classes ───────────────────────────────
+
+// ─────────────────────────────── Check-ins log ───────────────────────────────
+
+const DOOR_PAGE = 30;
+
+/** One gym-local day of the door log, newest first, 30 at a time. */
+export async function staffCheckIns(ctx: TenantContext, query: { date?: string; result?: "all" | "in" | "out"; cursor?: string }) {
+  const today = todayFor(ctx);
+  const day = doorRange(query.date, query.date, today).to;
+  const range = { from: day, to: day };
+  const page = await listDoorLog(ctx, { ...range, result: query.result ?? "all" }, { take: DOOR_PAGE, cursor: query.cursor });
+  const s = await doorSummary(ctx, range);
+  return {
+    date: day,
+    today,
+    summary: { visits: s.visits, allowed: s.allowed, denied: s.denied },
+    items: page.rows.map((r) => ({
+      id: r.id,
+      at: iso(r.at),
+      allowed: r.result === "ALLOWED",
+      result: r.resultText,
+      how: r.how,
+      location: r.location,
+      member: { id: r.member.id, name: r.member.name },
+      note: { text: r.note.text, tone: r.note.tone },
+    })),
+    nextCursor: page.nextCursor,
+  };
+}
 
 export async function staffClasses(ctx: TenantContext, query: { from?: string; to?: string }) {
   assertCan(ctx, "classes.view");

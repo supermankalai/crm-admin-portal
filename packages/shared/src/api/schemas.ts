@@ -3,6 +3,7 @@ import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { DUES_VIEWS } from "../domain/dues";
+import { DOOR_RESULTS } from "../domain/door-log";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
 import { EXTRA_UNITS, OFFER_AUDIENCES } from "../domain/offers";
 import { GENDERS } from "../domain/gender";
@@ -436,6 +437,11 @@ export const staffDashboardResponseSchema = z.object({
   overdue: z.object({ count: z.number().int(), totalMinor: z.number().int() }).nullable(),
   /** Lead follow-ups for the Dashboard card: null when not available, absent from older servers. */
   followUps: followUpSummarySchema.nullable().optional(),
+  /** Today's latest arrivals (one per member, newest first) for staff who check members in; null otherwise, absent from older servers. */
+  atTheDoor: z
+    .array(z.object({ memberId: z.string(), name: z.string(), at: isoDateTime, note: z.object({ text: z.string(), tone: z.enum(["warn", "muted"]) }) }))
+    .nullable()
+    .optional(),
   todaysClasses: z.array(
     z.object({
       id: z.string(),
@@ -1102,6 +1108,36 @@ export const purchaseStatusSchema = z.object({
   totalMinor: z.number().int(),
   /** "Paid. Your … plan starts …", "Payment not finished", or null while waiting. */
   message: z.string().nullable(),
+});
+
+// ─────────────────────────────── Check-ins log (staff) ───────────────────────────────
+
+export const staffCheckInsQuerySchema = z.object({
+  /** The gym-local day to show; today when left out. */
+  date: dateOnly.optional(),
+  result: z.enum(DOOR_RESULTS).optional(),
+  cursor: z.string().regex(/^[a-z0-9]{10,40}$/).optional(),
+});
+
+export const staffCheckInsResponseSchema = z.object({
+  date: dateOnly,
+  today: dateOnly,
+  summary: z.object({ visits: z.number().int(), allowed: z.number().int(), denied: z.number().int() }),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      at: isoDateTime,
+      allowed: z.boolean(),
+      /** "Let in", or why the door stayed shut: "Expired", "Frozen", "No membership". */
+      result: z.string(),
+      /** "Fingerprint", "QR code", "Desk · by Divya". */
+      how: z.string(),
+      location: z.string(),
+      member: z.object({ id: z.string(), name: z.string() }),
+      note: z.object({ text: z.string(), tone: z.enum(["warn", "muted"]) }),
+    })
+  ),
+  nextCursor: z.string().nullable(),
 });
 
 // ─────────────────────────────── Pending payments, upgrade, transfer (staff) ───────────────────────────────
