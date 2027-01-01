@@ -116,6 +116,14 @@ describe("week grid", () => {
     expect(g.rows[0].cells.map((c) => c.state)).toEqual(["NONE", "NONE", "NONE", "OPEN", "AS_PLANNED", "LATER", "LATER"]);
     expect(g).toMatchObject({ counted: 2, followed: 1, pct: 50 });
   });
+
+  it("counts two meals with the same name separately", () => {
+    const snacks = [{ id: "s1", name: "Snack" }, { id: "s2", name: "Snack" }];
+    const logs = { "s1|2026-12-28": "AS_PLANNED" as const, "s2|2026-12-28": "SKIPPED" as const };
+    const g = weekGrid({ dates: ["2026-12-28"], today: "2026-12-29", workoutMeals: snacks, restMeals: [], hasRestDay: false, dayTypes: {}, logs });
+    expect(g.rows.map((r) => [r.name, r.cells[0].state])).toEqual([["Snack", "AS_PLANNED"], ["Snack (2)", "SKIPPED"]]);
+    expect(g).toMatchObject({ counted: 2, followed: 1, pct: 50 });
+  });
 });
 
 describe("shopping list", () => {

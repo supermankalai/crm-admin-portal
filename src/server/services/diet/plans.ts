@@ -8,6 +8,7 @@ import { encryptOptional, tryDecrypt } from "@/server/crypto";
 import type { Tx } from "@/server/db/context";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
+import { getStorage } from "@/server/storage";
 import { assertWritable, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { assertCanCoach, coach, fullName, type Coach } from "../fitness/common";
@@ -171,14 +172,33 @@ async function assertFoods(tx: Tx, input: DietPlanInput, alreadyUsed: Set<string
   if (ids.some((id) => !ok.has(id))) throw new ValidationError("One of the foods isn't in your food library any more. Pick another.");
 }
 
-async function writeMeals(tx: Tx, gymId: string, planId: string, input: DietPlanInput, existing: { id: string; dayType: DayType; position: number }[] = []) {
-  const byKey = new Map(existing.map((m) => [`${m.dayType}|${m.position}`, m.id]));
+/**
+ * Writes a plan's meals. Meals are matched by id (the builder sends each kept meal's id), so a
+ * member's ticks and photos stay with the meal they belong to. Removed meals are deleted with
+ * their logs; their photo keys are returned so the caller removes the files after commit.
+ */
+async function writeMeals(tx: Tx, gymId: string, planId: string, input: DietPlanInput, existing: { id: string; dayType: DayType; position: number }[] = []): Promise<string[]> {
+  const removedPhotos: string[] = [];
   for (const dayType of ["WORKOUT", "REST"] as const) {
     const meals = dayType === "WORKOUT" ? input.workoutMeals : input.restMeals;
-    // Meals are matched by day and position so members keep what they logged.
-    await tx.dietMeal.deleteMany({ where: { planId, dayType, position: { gte: meals.length } } });
+    const old = new Map(existing.filter((m) => m.dayType === dayType).map((m) => [m.id, m.position]));
+    const seen = new Set<string>();
+    const kept = meals.flatMap((m, position) => (m.id && old.has(m.id) && !seen.has(m.id) && seen.add(m.id) ? [{ id: m.id, from: old.get(m.id)!, to: position }] : []));
+    // The builder adds and removes meals but never reorders them.
+    if (kept.some((k, i) => i > 0 && k.from < kept[i - 1].from)) throw new ValidationError("Meals can't be reordered. Remove a meal and add it again instead.");
+    const keptIds = new Set(kept.map((k) => k.id));
+    const removed = [...old.keys()].filter((id) => !keptIds.has(id));
+    if (removed.length) {
+      const photos = await tx.dietMealLog.findMany({ where: { mealId: { in: removed }, photoKey: { not: null } }, select: { photoKey: true } });
+      removedPhotos.push(...photos.map((p) => p.photoKey!));
+      await tx.dietMeal.deleteMany({ where: { id: { in: removed } } });
+    }
+    // Positions are unique per day. With the order kept, meals moving down can go first to last
+    // and meals moving up last to first without ever landing on a taken position.
+    for (const k of kept.filter((k) => k.to < k.from)) await tx.dietMeal.update({ where: { id: k.id }, data: { position: k.to }, select: { id: true } });
+    for (const k of kept.filter((k) => k.to > k.from).reverse()) await tx.dietMeal.update({ where: { id: k.id }, data: { position: k.to }, select: { id: true } });
     for (const [position, m] of meals.entries()) {
-      let mealId = byKey.get(`${dayType}|${position}`);
+      let mealId = m.id && kept.some((k) => k.id === m.id && k.to === position) ? m.id : null;
       if (mealId) {
         await tx.dietMeal.update({ where: { id: mealId }, data: { name: m.name, atMinute: m.atMinute }, select: { id: true } });
         await tx.dietMealItem.deleteMany({ where: { mealId } });
@@ -189,6 +209,7 @@ async function writeMeals(tx: Tx, gymId: string, planId: string, input: DietPlan
       await tx.dietMealItem.createMany({ data: m.items.map((it, i) => ({ gymId, mealId, position: i, foodId: it.foodId, qtyTenths: it.qtyTenths, isSwap: it.isSwap })) });
     }
   }
+  return removedPhotos;
 }
 
 const planFields = (input: DietPlanInput, gymId: string, planId: string) => ({
@@ -243,7 +264,7 @@ function assertAuthor(c: Coach, plan: { trainerId: string }) {
 export async function updateDietPlan(ctx: TenantContext, planId: string, input: DietPlanInput, meta: RequestMeta) {
   const c = coach(ctx);
   assertWritable(ctx);
-  return inTenant(ctx, async (tx) => {
+  const { result, removedPhotos } = await inTenant(ctx, async (tx) => {
     const plan = await tx.dietPlan.findFirst({
       where: { id: planId },
       select: { id: true, trainerId: true, memberId: true, status: true, meals: { select: { id: true, dayType: true, position: true, items: { select: { foodId: true } } } } },
@@ -253,10 +274,14 @@ export async function updateDietPlan(ctx: TenantContext, planId: string, input: 
     await assertFoods(tx, input, new Set(plan.meals.flatMap((m) => m.items.map((i) => i.foodId))));
     const replaced = plan.memberId && input.status === "ACTIVE" && plan.status !== "ACTIVE" ? await archiveActive(tx, plan.memberId, planId) : null;
     await tx.dietPlan.update({ where: { id: planId }, data: planFields(input, ctx.gym.id, planId), select: { id: true } });
-    await writeMeals(tx, ctx.gym.id, planId, input, plan.meals);
+    const removedPhotos = await writeMeals(tx, ctx.gym.id, planId, input, plan.meals);
     await recordAudit(tx, ctx, { action: "diet_plan.update", entityType: "DietPlan", entityId: planId, changes: { status: input.status, meals: input.workoutMeals.length + input.restMeals.length } }, meta);
-    return { planId, replaced };
+    return { result: { planId, replaced }, removedPhotos };
   });
+  // Meal photos of removed meals: their log rows are gone, so nothing else would ever delete them.
+  const storage = getStorage();
+  for (const key of removedPhotos) await storage.remove(key).catch(() => undefined);
+  return result;
 }
 
 /** Copy a plan (usually a template) to a client as their active plan, written by me. */

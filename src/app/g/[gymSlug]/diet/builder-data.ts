@@ -16,7 +16,7 @@ export function foodsForPlan(gymSlug: string, library: FoodView[], plan: DietPla
 }
 
 export function builderPlan(p: DietPlanView): BuilderPlan {
-  const meals = (ms: DietPlanView["workoutMeals"]) => ms.map((m) => ({ name: m.name, atMinute: m.atMinute, items: m.items.map((i) => ({ foodId: i.food.id, qtyTenths: i.qtyTenths, isSwap: i.isSwap })) }));
+  const meals = (ms: DietPlanView["workoutMeals"]) => ms.map((m) => ({ id: m.id, name: m.name, atMinute: m.atMinute, items: m.items.map((i) => ({ foodId: i.food.id, qtyTenths: i.qtyTenths, isSwap: i.isSwap })) }));
   return {
     title: p.title,
     goal: p.goal,

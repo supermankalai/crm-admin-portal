@@ -5,6 +5,7 @@ import { BUILTIN_FOODS } from "@/domain/diet";
 import { dietPlanSchema, type DietPlanFormValues } from "@/lib/validation/diet";
 import { appDb } from "@/server/db/client";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { getStorage } from "@/server/storage";
 import { createFood, listFoods, setFoodArchived, updateFood } from "@/server/services/diet/foods";
 import { logMeal, memberDiet, memberShopping, readMealPhotoAsMember, readMealPhotoAsStaff, setDayType, setWater, undoMealLog, uploadMealPhoto } from "@/server/services/diet/member";
 import { createDietPlan, dietCheck, getDietPlan, giveDietPlan, listDietPlans, memberDietForStaff, setDietPlanStatus, updateDietPlan } from "@/server/services/diet/plans";
@@ -164,12 +165,45 @@ describe("plans", () => {
     const { planId } = await createDietPlan(tara, { memberId: w.memberA.id, plan: planInput() }, meta);
     const breakfast = (await getDietPlan(tara, planId)).workoutMeals[0].id;
     await logMeal(alice, { mealId: breakfast, onDate: today(), status: "AS_PLANNED", swapFoodId: null });
-    await updateDietPlan(tara, planId, planInput({ title: "Fat loss veg v2", workoutMeals: [{ name: "Breakfast", atMinute: 450, items: [{ foodId: food.upma, qtyTenths: 10, isSwap: false }] }] }), meta);
+    await updateDietPlan(tara, planId, planInput({ title: "Fat loss veg v2", workoutMeals: [{ id: breakfast, name: "Breakfast", atMinute: 450, items: [{ foodId: food.upma, qtyTenths: 10, isSwap: false }] }] }), meta);
     const p = await getDietPlan(tara, planId);
     expect(p.workoutMeals.map((m) => [m.id, m.atMinute])).toEqual([[breakfast, 450]]);
     expect(await db().dietMealLog.count({ where: { mealId: breakfast } })).toBe(1);
     await expect(updateDietPlan(tom, planId, planInput(), meta)).rejects.toThrow();
     await expect(setDietPlanStatus(tom, planId, "ARCHIVED", meta)).rejects.toThrow();
+  });
+
+  it("removing a meal keeps the others' ticks and photos in place and deletes the removed meal's photo", async () => {
+    const three = planInput({
+      workoutMeals: [
+        { name: "Breakfast", atMinute: 480, items: [{ foodId: food.idli, qtyTenths: 10, isSwap: false }] },
+        { name: "Lunch", atMinute: 780, items: [{ foodId: food.dal, qtyTenths: 10, isSwap: false }] },
+        { name: "Dinner", atMinute: 1230, items: [{ foodId: food.chapati, qtyTenths: 20, isSwap: false }] },
+      ],
+    });
+    const { planId } = await createDietPlan(tara, { memberId: w.memberA.id, plan: three }, meta);
+    const [b, l, d] = (await getDietPlan(tara, planId)).workoutMeals.map((m) => m.id);
+    for (const mealId of [b, l, d]) await logMeal(alice, { mealId, onDate: today(), status: mealId === l ? "SKIPPED" : "AS_PLANNED", swapFoodId: null });
+    await uploadMealPhoto(alice, { mealId: b, onDate: today() }, await jpeg());
+    await uploadMealPhoto(alice, { mealId: d, onDate: today() }, await jpeg());
+    const breakfastPhoto = (await db().dietMealLog.findFirstOrThrow({ where: { mealId: b } })).photoKey!;
+
+    // The builder sends each kept meal's id; Breakfast is removed.
+    const current = await getDietPlan(tara, planId);
+    const kept = current.workoutMeals.slice(1).map((m) => ({ id: m.id, name: m.name, atMinute: m.atMinute, items: m.items.map((i) => ({ foodId: i.food.id, qtyTenths: i.qtyTenths, isSwap: i.isSwap })) }));
+    await updateDietPlan(tara, planId, planInput({ workoutMeals: kept }), meta);
+
+    const after = await getDietPlan(tara, planId);
+    expect(after.workoutMeals.map((m) => [m.id, m.name])).toEqual([[l, "Lunch"], [d, "Dinner"]]);
+    const day = await memberDiet(alice);
+    if (!day.plan) throw new Error("no plan");
+    expect(day.meals.map((m) => [m.name, m.log?.status, m.log?.hasPhoto])).toEqual([["Lunch", "SKIPPED", false], ["Dinner", "AS_PLANNED", true]]);
+    await expect(getStorage().get(breakfastPhoto)).rejects.toThrow();
+
+    // Turning the rest day off removes the rest-day meals the same way.
+    await updateDietPlan(tara, planId, planInput({ workoutMeals: kept, hasRestDay: false }), meta);
+    expect((await getDietPlan(tara, planId)).restMeals).toEqual([]);
+    await undoMealLog(alice, { mealId: d, onDate: today() });
   });
 
   it("lists plans by kind for managers and trainers", async () => {

@@ -53,6 +53,8 @@ const mealItemSchema = z.object({
 
 const mealSchema = z
   .object({
+    /** The meal being edited (kept so a member's ticks and photos stay with it); new meals have none. */
+    id: id.optional(),
     name: z.string().trim().min(1, "Name the meal").max(L.mealName),
     atMinute: z.number().int().min(0).max(1439).nullable(),
     items: z.array(mealItemSchema).max(L.itemsPerMeal, `At most ${L.itemsPerMeal} foods in a meal`),

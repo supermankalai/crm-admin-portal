@@ -146,6 +146,26 @@ describe("Today's diet", () => {
     await waitFor(() => expect(sent.find((s) => s.key === "PUT /member/diet/water")?.body).toEqual({ onDate: "2027-01-02", glasses: 6 }));
   });
 
+  it("keeps the water buttons off until the day has reloaded, so a quick second tap can't send an old count", async () => {
+    routes["GET /member/diet"] = { body: DAY };
+    routes["PUT /member/diet/water"] = { body: { ok: true } };
+    await show(<DietToday />);
+    const add = await screen.findByRole("button", { name: "Add a glass of water" });
+    // The reload after saving is held until the end of the test.
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const fetch0 = global.fetch as jest.Mock;
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") await held;
+      return fetch0(url, init);
+    }) as unknown as typeof fetch;
+    await fireEvent.press(add);
+    await waitFor(() => expect(sent.filter((s) => s.key === "PUT /member/diet/water")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Add a glass of water" }).props.accessibilityState.disabled).toBe(true);
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a glass of water" }).props.accessibilityState.disabled).toBe(false));
+  });
+
   it("says when there is no plan", async () => {
     routes["GET /member/diet"] = { body: { plan: null } };
     await show(<DietToday />);
@@ -170,6 +190,7 @@ describe("Meal", () => {
     await show(<MealScreen />);
     expect(await screen.findByRole("button", { name: "Untick" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add photo" })).toBeTruthy();
+    expect(screen.getByText("Show your trainer what you ate. Only you, your trainers and the gym's managers can see it.")).toBeTruthy();
   });
 });
 

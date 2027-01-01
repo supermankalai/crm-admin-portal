@@ -133,8 +133,8 @@ describe("gym host rewrites (next.config.ts)", () => {
     expect(home).toMatchObject({ source: "/", destination: "/g/:slug" });
     expect(join).toMatchObject({ source: "/join", destination: "/join/:slug" });
     const pattern = new RegExp(`^${/\(\(\?!.*\)\.\+\)/.exec(rest.source)![0].slice(1, -1)}$`);
-    for (const p of ["marketing", "members/abc", "marketing/meta/confirm", "joinx"]) expect(pattern.test(p), p).toBe(true);
-    for (const p of ["api/meta/webhook", "_next/static/x.js", "iclock/cdata", "brand/gympilot-icon-256.png", "favicon.ico", "icon.png", "apple-icon.png", "join", "join/kalai", "g/kalai", "g/kalai/marketing"]) expect(pattern.test(p), p).toBe(false);
+    for (const p of ["marketing", "members/abc", "marketing/meta/confirm", "joinx", "diet/foods"]) expect(pattern.test(p), p).toBe(true);
+    for (const p of ["api/meta/webhook", "_next/static/x.js", "iclock/cdata", "brand/gympilot-icon-256.png", "foods/idli.jpg", "favicon.ico", "icon.png", "apple-icon.png", "join", "join/kalai", "g/kalai", "g/kalai/marketing"]) expect(pattern.test(p), p).toBe(false);
   });
 });
 

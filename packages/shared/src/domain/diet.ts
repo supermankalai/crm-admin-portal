@@ -240,15 +240,21 @@ export function weekGrid(input: {
   dayTypes: Record<DateString, DayType>;
   logs: Record<string, MealLogStatus>; // key `${mealId}|${date}`
 }) {
+  // A day with two meals of the same name ("Snack" twice) labels the second one "Snack (2)".
+  const labelled = (meals: GridMeal[]) => meals.map((m, i) => {
+    const n = meals.slice(0, i + 1).filter((x) => x.name === m.name).length;
+    return { ...m, label: n > 1 ? `${m.name} (${n})` : m.name };
+  });
+  const workout = labelled(input.workoutMeals), rest = labelled(input.restMeals);
   const names: string[] = [];
-  for (const m of [...input.workoutMeals, ...(input.hasRestDay ? input.restMeals : [])]) if (!names.includes(m.name)) names.push(m.name);
-  const mealsOn = (d: DateString) => (input.hasRestDay && input.dayTypes[d] === "REST" ? input.restMeals : input.workoutMeals);
+  for (const m of [...workout, ...(input.hasRestDay ? rest : [])]) if (!names.includes(m.label)) names.push(m.label);
+  const mealsOn = (d: DateString) => (input.hasRestDay && input.dayTypes[d] === "REST" ? rest : workout);
   let counted = 0, followed = 0;
   const missed = new Map<string, number>();
   const rows = names.map((name) => ({
     name,
     cells: input.dates.map((date) => {
-      const meal = mealsOn(date).find((m) => m.name === name);
+      const meal = mealsOn(date).find((m) => m.label === name);
       if (!meal || (input.from && date < input.from)) return { date, state: "NONE" as CellState };
       const logged = input.logs[`${meal.id}|${date}`];
       if (date > input.today) return { date, state: "LATER" as CellState };

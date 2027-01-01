@@ -80,7 +80,7 @@ function MealBody({ meal, onDate }: { meal: DietMeal; onDate: string }) {
     photo.mutate({ mealId: meal.id, onDate, uri: result.assets[0].uri });
   };
   const choosePhoto = () =>
-    Alert.alert("Add a meal photo", "Only you and your trainer can see it. Location data is removed.", [
+    Alert.alert("Add a meal photo", "Only you, your trainers and the gym's managers can see it. Location data is removed.", [
       { text: "Take photo", onPress: () => addPhoto("camera") },
       { text: "Choose from library", onPress: () => addPhoto("library") },
       { text: "Cancel", style: "cancel" },
@@ -163,7 +163,7 @@ function MealBody({ meal, onDate }: { meal: DietMeal; onDate: string }) {
           {meal.log?.photoUrl ? (
             <Image source={{ uri: absoluteUrl(meal.log.photoUrl) ?? undefined }} style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: 16 }} contentFit="cover" cachePolicy="none" accessibilityLabel={`Your photo of ${meal.name}`} accessibilityIgnoresInvertColors />
           ) : (
-            <Text className="text-sm text-muted">Show your trainer what you ate. Only you and your trainer can see it.</Text>
+            <Text className="text-sm text-muted">Show your trainer what you ate. Only you, your trainers and the gym&apos;s managers can see it.</Text>
           )}
           <Button label={photo.isPending ? "Uploading…" : meal.log?.photoUrl ? "Change photo" : "Add photo"} icon="camera-outline" variant="soft" onPress={choosePhoto} disabled={!canWrite || busy} />
         </Card>
