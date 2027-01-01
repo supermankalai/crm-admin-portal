@@ -13,9 +13,9 @@ const gym = (role: QuickGym["role"], over: Partial<QuickGym> = {}): QuickGym => 
 const labels = (g: QuickGym, d = {}) => quickActionsFor(g, d).map((a) => a.label);
 
 describe("quick actions: members", () => {
-  it("lists the nine member shortcuts, Book a class first in the gym colour", () => {
+  it("lists the ten member shortcuts, Book a class first in the gym colour", () => {
     const a = quickActionsFor(gym("MEMBER"), { daysLeft: 40 });
-    expect(a.map((x) => x.label)).toEqual(["Book a class", "Today's workout", "Log weight", "Renew plan", "Studio videos", "Gym shop", "Bring a friend", "Freeze my plan", "My visits"]);
+    expect(a.map((x) => x.label)).toEqual(["Book a class", "Today's workout", "Today's diet", "Log weight", "Renew plan", "Studio videos", "Gym shop", "Bring a friend", "Freeze my plan", "My visits"]);
     expect(a.filter((x) => x.primary).map((x) => x.label)).toEqual(["Book a class"]);
     expect(a.find((x) => x.label === "Log weight")?.to).toEqual({ kind: "route", href: "/progress/log" });
     expect(a.find((x) => x.label === "Bring a friend")?.to).toEqual({ kind: "more", href: "/more/friends" });
@@ -80,7 +80,7 @@ describe("quick actions: front desk", () => {
 describe("quick actions: trainers", () => {
   it("opens the next class for attendance, and online PT only when one is today", () => {
     const a = quickActionsFor(gym("TRAINER"), { nextClassId: "s1", nextOnlinePt: { kind: "pt", sessionId: "p9" } });
-    expect(a.map((x) => x.label)).toEqual(["Take attendance", "Log PT session", "Join online PT", "Assign a plan", "New template", "Classes"]);
+    expect(a.map((x) => x.label)).toEqual(["Take attendance", "Log PT session", "Join online PT", "Assign a plan", "New template", "Classes", "Diet check"]);
     expect(a[0]).toMatchObject({ primary: true, to: { kind: "route", href: "/classes/s1" } });
     expect(a.find((x) => x.label === "Join online PT")?.to).toEqual({ kind: "live", link: { kind: "pt", sessionId: "p9" } });
     expect(a.find((x) => x.label === "Log PT session")?.to).toEqual({ kind: "route", href: "/clients?pick=session" });

@@ -8,7 +8,7 @@ import { BandPill, BandSearch } from "@/components/band-header";
 import { InitialsAvatar } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { StatusChip } from "@/components/status-chip";
-import { EmptyState, FormError, Skeleton, useCardStyle } from "@/components/ui";
+import { EmptyState, FormError, ListRow, Skeleton, useCardStyle } from "@/components/ui";
 import { useSession } from "@/hooks/use-session";
 import { errorMessage } from "@/lib/errors";
 import { useTrainerClients } from "@/lib/fitness-queries";
@@ -37,7 +37,11 @@ export default function ClientsTab() {
       right={q.data ? <BandPill>{`${q.data.clients.length} ${q.data.clients.length === 1 ? "client" : "clients"}`}</BandPill> : undefined}
       hero={(q.data?.clients.length ?? 0) > 6 ? <BandSearch label="Search clients" placeholder="Name or member number" value={text} onChangeText={setText} /> : undefined}
     >
-      {picking ? <PickBanner text="Pick the client for the PT session" /> : null}
+      {picking ? <PickBanner text="Pick the client for the PT session" /> : (
+        <View style={card} className="overflow-hidden rounded-[22px] bg-card">
+          <ListRow title="Diet check" subtitle="How your clients follow their diet plans this week" icon="nutrition-outline" onPress={() => router.push("/clients/diet-check")} />
+        </View>
+      )}
       {q.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)
       ) : q.error && !q.data ? (
