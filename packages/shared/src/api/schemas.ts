@@ -4,6 +4,7 @@ import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { DUES_VIEWS } from "../domain/dues";
 import { DOOR_RESULTS } from "../domain/door-log";
+import { DAY_TYPES, DIET_CATEGORIES, DIET_GOALS, FOOD_TYPES, MEAL_LOG_STATUSES } from "../domain/diet";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
 import { EXTRA_UNITS, OFFER_AUDIENCES } from "../domain/offers";
 import { GENDERS } from "../domain/gender";
@@ -1235,4 +1236,84 @@ export const staffTransferResponseSchema = z.object({
   daysLeft: z.number().int(),
   endDate: dateOnly,
   fee: z.object({ invoiceNumber: z.string(), totalMinor: z.number().int(), paidMinor: z.number().int() }).nullable(),
+});
+
+// ─────────────────────────────── Diet plans ───────────────────────────────
+
+const dietTotalsSchema = z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() });
+
+export const dietFoodItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: z.enum(DIET_CATEGORIES),
+  foodType: z.enum(FOOD_TYPES),
+  portion: z.string(),
+  kcal: z.number().int(),
+  /** Tenths of a gram. */
+  proteinDg: z.number().int(),
+  carbsDg: z.number().int(),
+  fatDg: z.number().int(),
+  /** A signed link (the gym's own photo) or a path to a built-in photo, relative to the API host. */
+  photoUrl: z.string().nullable(),
+});
+
+export const memberDietMealSchema = z.object({
+  id: z.string(),
+  dayType: z.enum(DAY_TYPES),
+  name: z.string(),
+  /** Minutes after midnight, gym time. */
+  atMinute: z.number().int().nullable(),
+  /** qtyTenths: portions in tenths (15 = 1.5 portions). Swap items are what the member may eat instead. */
+  items: z.array(z.object({ qtyTenths: z.number().int(), isSwap: z.boolean(), food: dietFoodItemSchema })),
+  log: z.object({ status: z.enum(MEAL_LOG_STATUSES), swapFoodId: z.string().nullable(), photoUrl: z.string().nullable() }).nullable(),
+});
+
+export const memberDietQuerySchema = z.object({ date: dateOnly.optional() });
+
+export const memberDietResponseSchema = z.union([
+  z.object({ plan: z.null() }),
+  z.object({
+    plan: z.object({ id: z.string(), title: z.string(), goal: z.enum(DIET_GOALS), foodType: z.enum(FOOD_TYPES), trainer: z.string(), notes: z.string().nullable(), hasRestDay: z.boolean(), reviewOn: dateOnly.nullable() }),
+    date: dateOnly,
+    today: dateOnly,
+    dayType: z.enum(DAY_TYPES),
+    targets: dietTotalsSchema,
+    planned: dietTotalsSchema,
+    eaten: dietTotalsSchema,
+    water: z.object({ glasses: z.number().int(), goal: z.number().int() }),
+    meals: z.array(memberDietMealSchema),
+    week: z.object({ pct: z.number().int().nullable(), followed: z.number().int(), counted: z.number().int() }),
+  }),
+]);
+
+export const mealIdParamsSchema = z.object({ mealId: z.string().min(1).max(64) });
+export const mealPhotoBodySchema = z.object({ onDate: dateOnly });
+
+export const shoppingQuerySchema = z.object({ days: z.enum(["3", "7"]).default("7") });
+export const memberShoppingResponseSchema = z.object({
+  plan: z.object({ id: z.string(), title: z.string() }).nullable(),
+  days: z.number().int(),
+  from: dateOnly,
+  to: dateOnly.optional(),
+  groups: z.array(z.object({ category: z.enum(DIET_CATEGORIES), label: z.string(), rows: z.array(z.object({ food: dietFoodItemSchema, tenths: z.number().int(), label: z.string() })) })),
+});
+
+export const trainerDietCheckResponseSchema = z.object({
+  weekStart: dateOnly,
+  weekEnd: dateOnly,
+  needHelp: z.number().int(),
+  rows: z.array(
+    z.object({
+      memberId: z.string(),
+      name: z.string(),
+      planId: z.string(),
+      planTitle: z.string(),
+      /** Null until a meal is due this week. */
+      pct: z.number().int().nullable(),
+      followed: z.number().int(),
+      counted: z.number().int(),
+      mostMissed: z.object({ name: z.string(), times: z.number().int() }).nullable(),
+      lastLoggedAt: isoDateTime.nullable(),
+    })
+  ),
 });

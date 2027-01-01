@@ -3,6 +3,7 @@ import { memberContactSelfSchema, memberSchema } from "../validation/members";
 import { assignPlanSchema, attendanceSchema, completeWorkoutSchema, createWorkoutPlanSchema, progressEntrySchema, progressPhotoSchema, trainerNoteSchema, trainingSessionSchema, trainingSessionUpdateSchema, workoutPlanSchema } from "../validation/fitness";
 import { extendMembershipSchema, recordPaymentSchema, sellMembershipSchema, transferMembershipSchema, upgradeMembershipSchema } from "../validation/payments";
 import { callOutcomeSchema, phoneEnquirySchema } from "../validation/marketing";
+import { dayTypeSchema, mealLogSchema, undoMealLogSchema, waterSchema } from "../validation/diet";
 import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
 import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
@@ -90,6 +91,13 @@ export const api = {
   memberInvoice: { method: "GET", path: "/member/invoices/{invoiceId}", auth: "member", tag: "Member", summary: "One of your invoices", params: s.invoiceIdParamsSchema, response: s.invoiceDetailSchema },
   memberWorkouts: { method: "GET", path: "/member/workouts", auth: "member", tag: "Member", summary: "Your active workout plans, with when you last did each day", response: s.memberWorkoutsResponseSchema },
   memberCompleteWorkout: { method: "POST", path: "/member/workouts/{dayId}/complete", auth: "member", tag: "Member", summary: "Mark a workout day as done (optional note for your trainers)", params: s.dayIdParamsSchema, body: completeWorkoutSchema, response: s.completeWorkoutResponseSchema, status: 201 },
+  memberDiet: { method: "GET", path: "/member/diet", auth: "member", tag: "Member", summary: "Your diet plan for a day (today by default, or one of the last 7 days): meals, what you logged, water and totals", query: s.memberDietQuerySchema, response: s.memberDietResponseSchema },
+  memberLogMeal: { method: "POST", path: "/member/diet/meals", auth: "member", tag: "Member", summary: "Tick a meal: as planned, swapped (to one of its swap foods) or skipped. Logging again changes it", body: mealLogSchema, response: s.okSchema },
+  memberUndoMeal: { method: "POST", path: "/member/diet/meals/undo", auth: "member", tag: "Member", summary: "Untick a meal (its photo is deleted too)", body: undoMealLogSchema, response: s.okSchema },
+  memberMealPhoto: { method: "POST", path: "/member/diet/meals/{mealId}/photo", auth: "member", tag: "Member", summary: "Add a photo to a ticked meal (private to you, your trainers and managers)", params: s.mealIdParamsSchema, body: s.mealPhotoBodySchema, upload: { field: "photo", maxBytes: 8 * 1024 * 1024 }, response: s.okSchema, status: 201 },
+  memberDietWater: { method: "PUT", path: "/member/diet/water", auth: "member", tag: "Member", summary: "Set how many glasses of water you drank on a day", body: waterSchema, response: s.okSchema },
+  memberDietDayType: { method: "PUT", path: "/member/diet/day-type", auth: "member", tag: "Member", summary: "Mark a day as a workout or rest day (rest days use the plan's rest-day meals)", body: dayTypeSchema, response: s.okSchema },
+  memberDietShopping: { method: "GET", path: "/member/diet/shopping", auth: "member", tag: "Member", summary: "What to buy for the next 3 or 7 days of your plan", query: s.shoppingQuerySchema, response: s.memberShoppingResponseSchema },
   memberProgress: { method: "GET", path: "/member/progress", auth: "member", tag: "Member", summary: "Your measurements and progress photos (signed, 5-minute photo links)", response: s.memberProgressResponseSchema },
   memberSaveProgress: { method: "POST", path: "/member/progress", auth: "member", tag: "Member", summary: "Log weight and measurements for a day (replaces that day's entry)", body: progressEntrySchema, response: s.progressSavedResponseSchema, status: 201 },
   memberDeleteProgress: { method: "DELETE", path: "/member/progress/{entryId}", auth: "member", tag: "Member", summary: "Delete one of your measurement entries", params: s.entryIdParamsSchema, response: s.okSchema },
@@ -168,6 +176,7 @@ export const api = {
   trainerClients: { method: "GET", path: "/trainer/clients", auth: "staff", tag: "Trainer", summary: "Your assigned clients", response: s.trainerClientsResponseSchema },
   trainerClient: { method: "GET", path: "/trainer/clients/{memberId}", auth: "staff", tag: "Trainer", summary: "A client: attendance, plans, workouts done, progress, photos (assigned trainers only) and notes", params: s.memberIdParamsSchema, response: s.trainerClientDetailSchema },
   trainerAddNote: { method: "POST", path: "/trainer/clients/{memberId}/notes", auth: "staff", tag: "Trainer", summary: "Add a private note about a client (you and managers can read it)", params: s.memberIdParamsSchema, body: trainerNoteSchema, response: s.trainerNoteItemSchema, status: 201 },
+  trainerDietCheck: { method: "GET", path: "/trainer/diet/check", auth: "staff", tag: "Trainer", summary: "Members on a diet plan and how well they followed it this week (trainers: their clients; managers: everyone)", response: s.trainerDietCheckResponseSchema },
   trainerPlans: { method: "GET", path: "/trainer/workout-plans", auth: "staff", tag: "Trainer", summary: "Workout plans you wrote, and your clients' plans", response: s.workoutPlansResponseSchema },
   trainerPlan: { method: "GET", path: "/trainer/workout-plans/{planId}", auth: "staff", tag: "Trainer", summary: "A workout plan with its days and exercises", params: s.planIdParamsSchema, response: s.workoutPlanDetailSchema },
   trainerCreatePlan: { method: "POST", path: "/trainer/workout-plans", auth: "staff", tag: "Trainer", summary: "Create a plan for a client, or a template (no client)", body: createWorkoutPlanSchema, response: s.planSavedResponseSchema, status: 201 },

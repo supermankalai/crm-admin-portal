@@ -57,7 +57,7 @@ function assertLogDate(onDate: DateString, today: DateString) {
 
 const today = (ctx: MemberContext) => localDate(new Date(), ctx.gym.timezone);
 
-export type MemberMeal = MealView & { log: { status: MealLogStatus; swapFoodId: string | null; hasPhoto: boolean } | null };
+export type MemberMeal = MealView & { log: { id: string; status: MealLogStatus; swapFoodId: string | null; hasPhoto: boolean } | null };
 
 /** Today's diet (or another day in the last week): the day's meals with what was logged, water and totals. */
 export async function memberDiet(ctx: MemberContext, date?: DateString) {
@@ -72,12 +72,12 @@ export async function memberDiet(ctx: MemberContext, date?: DateString) {
     const meals = plan.meals.map(mealView).filter((m) => m.dayType === dayType);
     const logs = await tx.dietMealLog.findMany({
       where: { memberId: ctx.memberId, onDate: fromDateString(onDate), mealId: { in: meals.map((m) => m.id) } },
-      select: { mealId: true, status: true, swapFoodId: true, photoKey: true },
+      select: { id: true, mealId: true, status: true, swapFoodId: true, photoKey: true },
     });
     const byMeal = new Map(logs.map((l) => [l.mealId, l]));
     const withLogs: MemberMeal[] = meals.map((m) => {
       const l = byMeal.get(m.id);
-      return { ...m, log: l ? { status: l.status, swapFoodId: l.swapFoodId, hasPhoto: l.photoKey !== null } : null };
+      return { ...m, log: l ? { id: l.id, status: l.status, swapFoodId: l.swapFoodId, hasPhoto: l.photoKey !== null } : null };
     });
     // What was eaten: the plan's foods for "as planned", the swap food (one portion of the swapped
     // food's planned quantity) for "swapped", nothing for skipped.
@@ -201,7 +201,10 @@ export async function memberShopping(ctx: MemberContext, days: 3 | 7) {
 export async function uploadMealPhoto(ctx: MemberContext, input: { mealId: string; onDate: DateString }, raw: Buffer) {
   assertMemberWritable(ctx);
   assertLogDate(input.onDate, today(ctx));
-  const exists = await inMember(ctx, (tx) => tx.dietMealLog.count({ where: { memberId: ctx.memberId, mealId: input.mealId, onDate: fromDateString(input.onDate) } }));
+  const exists = await inMember(ctx, async (tx) => {
+    await mealOfActivePlan(tx, ctx.memberId, input.mealId);
+    return tx.dietMealLog.count({ where: { memberId: ctx.memberId, mealId: input.mealId, onDate: fromDateString(input.onDate) } });
+  });
   if (!exists) throw new ValidationError("Tick the meal first, then add a photo.");
   const photo = await processPhoto(raw);
   const key = `${ctx.gym.id}/meal-photo/${randomUUID()}.jpg`;
@@ -234,4 +237,13 @@ export function readMealPhotoAsMember(ctx: MemberContext, input: { mealId: strin
 /** Staff: RLS returns the log only to managers and the member's trainers. */
 export function readMealPhotoAsStaff(ctx: TenantContext, memberId: string, input: { mealId: string; onDate: DateString }) {
   return inTenant(ctx, (tx) => readPhoto(tx, { memberId, mealId: input.mealId, onDate: fromDateString(input.onDate) }));
+}
+
+/** By meal log id (the phone's signed links). */
+export function readMealPhotoByLogAsMember(ctx: MemberContext, logId: string) {
+  return inMember(ctx, (tx) => readPhoto(tx, { id: logId, memberId: ctx.memberId }));
+}
+
+export function readMealPhotoByLogAsStaff(ctx: TenantContext, logId: string) {
+  return inTenant(ctx, (tx) => readPhoto(tx, { id: logId }));
 }
