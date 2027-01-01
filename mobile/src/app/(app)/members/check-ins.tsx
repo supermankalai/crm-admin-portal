@@ -29,19 +29,25 @@ export default function CheckInsScreen() {
   const q = useStaffCheckIns(date, result);
   const first = q.data?.pages[0];
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const day = first?.date;
-  const today = first?.today;
+  // The gym's today, as the server last said it; the day shown is the one asked for, so a
+  // second tap steps again even before the first day has loaded.
+  const [today, setToday] = useState<string | undefined>(undefined);
+  if (first?.today && first.today !== today) setToday(first.today);
+  const day = date ?? today;
   const isToday = !!day && day === today;
-  const s = first?.summary;
+  const stale = q.isPlaceholderData;
+  const s = stale ? undefined : first?.summary;
   const options: { value: DoorResult; label: string }[] = [
     { value: "all", label: s ? `All ${s.visits}` : "All" },
     { value: "in", label: s ? `Let in ${s.allowed}` : "Let in" },
     { value: "out", label: s ? `Turned away ${s.denied}` : "Turned away" },
   ];
   const step = (dir: -1 | 1) => {
-    if (!day || !today) return;
-    const next = addDays(day, dir);
-    setDate(next >= today ? undefined : next);
+    if (!today) return;
+    setDate((prev) => {
+      const next = addDays(prev ?? today, dir);
+      return next >= today ? undefined : next;
+    });
   };
 
   return (
@@ -49,6 +55,7 @@ export default function CheckInsScreen() {
       className="flex-1 bg-page"
       contentContainerClassName="pb-10"
       data={q.isPending ? [] : items}
+      style={stale ? { opacity: 0.5 } : undefined}
       keyExtractor={(i) => i.id}
       refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} />}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}

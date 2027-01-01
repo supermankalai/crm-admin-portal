@@ -8,6 +8,7 @@ import { formatMoneyWhole } from "@/domain/money";
 import { toCsv } from "@/domain/reports";
 import type { Tx } from "@/server/db/context";
 import { recordAudit } from "@/server/audit/tenant-audit";
+import { ValidationError } from "@/server/errors";
 import { assertFeature } from "@/server/plan/limits";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, inTenant } from "@/server/tenant/guards";
@@ -59,7 +60,8 @@ function listWhere(ctx: TenantContext, f: DoorLogFilter): Prisma.CheckInWhereInp
 /** The range at a glance (branch filter only, so the figures stay the day's whole picture). */
 export async function doorSummary(ctx: TenantContext, f: Pick<DoorLogFilter, "from" | "to" | "locationId">) {
   assertCan(ctx, "checkin.perform");
-  const where = rangeWhere(ctx, f);
+  // Same members as the list (deleted members' check-ins are left out of both).
+  const where: Prisma.CheckInWhereInput = { ...rangeWhere(ctx, f), member: visibilityWhere(ctx) };
   return inTenant(ctx, async (tx) => {
     const byResult = await tx.checkIn.groupBy({ by: ["result"], where, _count: { _all: true } });
     const byMethod = await tx.checkIn.groupBy({ by: ["method"], where: { ...where, result: "ALLOWED" }, _count: { _all: true } });
@@ -67,7 +69,8 @@ export async function doorSummary(ctx: TenantContext, f: Pick<DoorLogFilter, "fr
     const range = where.checkedInAt as { gte: Date; lt: Date };
     const busiest = await tx.$queryRawUnsafe<{ h: number; n: number }[]>(
       `SELECT extract(hour FROM "checkedInAt" AT TIME ZONE $1)::int AS h, count(*)::int AS n
-         FROM "CheckIn" WHERE result = 'ALLOWED' AND "checkedInAt" >= $2 AND "checkedInAt" < $3 ${f.locationId ? `AND "locationId" = $4` : ""}
+         FROM "CheckIn" c JOIN "Member" m ON m."gymId" = c."gymId" AND m.id = c."memberId" AND m."deletedAt" IS NULL
+        WHERE c.result = 'ALLOWED' AND c."checkedInAt" >= $2 AND c."checkedInAt" < $3 ${f.locationId ? `AND c."locationId" = $4` : ""}
         GROUP BY 1 ORDER BY 2 DESC, 1 ASC LIMIT 1`,
       ...[ctx.gym.timezone, range.gte, range.lt, ...(f.locationId ? [f.locationId] : [])]
     );
@@ -95,7 +98,8 @@ async function memberNotes(ctx: TenantContext, tx: Tx, members: { id: string; pr
   const memberships = ids.length
     ? await tx.membership.findMany({
         where: { memberId: { in: ids }, status: { not: "CANCELLED" }, plan: { type: { not: "TRIAL" } } },
-        select: { memberId: true, startDate: true, endDate: true, status: true, plan: { select: { name: true } }, freezes: { where: { startDate: { lte: todayDate }, endDate: { gte: todayDate } }, select: { endDate: true } } },
+        orderBy: { startDate: "asc" },
+        select: { memberId: true, startDate: true, endDate: true, status: true, endReason: true, plan: { select: { name: true } }, freezes: { where: { startDate: { lte: todayDate }, endDate: { gte: todayDate } }, select: { endDate: true } } },
       })
     : [];
   const overdue = ids.length && ctx.permissions.has("payments.view")
@@ -111,6 +115,7 @@ async function memberNotes(ctx: TenantContext, tx: Tx, members: { id: string; pr
     const live = mine.filter((x) => x.status === "ACTIVE" || x.status === "FROZEN");
     const current = live.find((x) => x.startDate <= todayDate && x.endDate >= todayDate) ?? null;
     const ended = mine.filter((x) => x.endDate < todayDate).sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ?? null;
+    const upcoming = current ? null : (live.find((x) => x.startDate > todayDate) ?? null);
     const note = doorNote(
       {
         today,
@@ -122,12 +127,14 @@ async function memberNotes(ctx: TenantContext, tx: Tx, members: { id: string; pr
               frozenUntil: current.freezes[0] ? toDateString(current.freezes[0].endDate) : null,
             }
           : null,
+        upcomingStart: upcoming ? toDateString(upcoming.startDate) : null,
         lastEnd: ended ? toDateString(ended.endDate) : null,
+        lastEndTransferred: ended?.endReason === "TRANSFERRED",
         overdueMinor: owed.get(m.id) ?? null,
       },
       fmt
     );
-    out.set(m.id, { plan: current?.plan.name ?? ended?.plan.name ?? null, note });
+    out.set(m.id, { plan: current?.plan.name ?? upcoming?.plan.name ?? ended?.plan.name ?? null, note });
   }
   return out;
 }
@@ -187,7 +194,9 @@ export async function exportDoorLog(ctx: TenantContext, f: DoorLogFilter, meta: 
   const tz = ctx.gym.timezone;
   const day = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: tz });
   const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz });
-  const found = await inTenant(ctx, (tx) => tx.checkIn.findMany({ where: listWhere(ctx, f), orderBy: [{ checkedInAt: "desc" }, { id: "desc" }], take: EXPORT_MAX, select: rowSelect }));
+  const found = await inTenant(ctx, (tx) => tx.checkIn.findMany({ where: listWhere(ctx, f), orderBy: [{ checkedInAt: "desc" }, { id: "desc" }], take: EXPORT_MAX + 1, select: rowSelect }));
+  // Never a file that quietly leaves out the oldest days.
+  if (found.length > EXPORT_MAX) throw new ValidationError(`More than ${EXPORT_MAX.toLocaleString("en-IN")} check-ins in these dates. Pick fewer days and export again.`);
   const cells = found.map((r) => [
     day.format(r.checkedInAt),
     time.format(r.checkedInAt),

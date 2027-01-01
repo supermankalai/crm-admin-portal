@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { doorNote, doorRange, hourRangeLabel, howLabel, methodsFor, resultLabel, shiftDoorRange, type DoorNoteInput } from "@/domain/door-log";
 
 const fmt = { money: (m: number) => `₹${m / 100}`, date: (d: string) => d };
-const base: DoorNoteInput = { today: "2027-01-01", prospect: false, current: null, lastEnd: null, overdueMinor: null };
+const base: DoorNoteInput = { today: "2027-01-01", prospect: false, current: null, upcomingStart: null, lastEnd: null, lastEndTransferred: false, overdueMinor: null };
 
 describe("door log labels", () => {
   it("names how a member came in", () => {
@@ -68,7 +68,16 @@ describe("what to say about the member", () => {
     expect(doorNote({ ...base, current: { endDate: "2027-02-10", renewed: false, frozenUntil: null } }, fmt)).toEqual({ text: "40 days left", tone: "muted", action: null });
   });
 
-  it("asks for a renewal after a plan ended, and a sale when there never was one", () => {
+  it("doesn't ask to renew when the next plan is already sold", () => {
+    expect(doorNote({ ...base, lastEnd: "2026-12-28", upcomingStart: "2027-01-03" }, fmt)).toEqual({ text: "Starts 2027-01-03", tone: "muted", action: null });
+    expect(doorNote({ ...base, upcomingStart: "2027-01-02" }, fmt)).toEqual({ text: "Starts 2027-01-02", tone: "muted", action: null });
+  });
+
+  it("says a plan was given away rather than that it ran out", () => {
+    expect(doorNote({ ...base, lastEnd: "2026-12-20", lastEndTransferred: true }, fmt)).toEqual({ text: "Plan transferred 2026-12-20", tone: "warn", action: "sell" });
+  });
+
+  it("asks for a renewal after a plan ended, and a sale when there never was one", async () => {
     expect(doorNote({ ...base, lastEnd: "2026-12-28" }, fmt)).toEqual({ text: "Ended 2026-12-28", tone: "warn", action: "renew" });
     expect(doorNote(base, fmt)).toEqual({ text: "No membership", tone: "warn", action: "sell" });
   });

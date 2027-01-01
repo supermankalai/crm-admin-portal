@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DOOR_HOWS, DOOR_RESULTS, doorRange, type DoorHow, type DoorResult } from "@/domain/door-log";
-import { FeatureNotInPlanError, ForbiddenError } from "@/server/errors";
+import { FeatureNotInPlanError, ForbiddenError, ValidationError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { metaFromHeaders } from "@/server/security/request-meta";
 import { exportDoorLog } from "@/server/services/door-log";
@@ -40,6 +40,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error) {
     if (error instanceof FeatureNotInPlanError) return new NextResponse(error.message, { status: 402 });
     if (error instanceof ForbiddenError) return new NextResponse("You don't have permission to export check-ins.", { status: 403 });
+    if (error instanceof ValidationError) return new NextResponse(error.message, { status: 400 });
     logger.error("check-ins export failed", { error });
     return new NextResponse("The export failed. Please try again.", { status: 500 });
   }

@@ -128,7 +128,7 @@ export default async function CheckInsPage({ params, searchParams }: { params: P
           active={activeQuick}
         />
         {picking && (
-          <form action={page} className="flex flex-wrap items-center gap-2">
+          <form key={`${range.from}-${range.to}`} action={page} className="flex flex-wrap items-center gap-2">
             {Object.entries({ result: keep.result, how: keep.how, loc, q: keep.q }).map(([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />)}
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               From <Input type="date" name="from" defaultValue={range.from} max={today} className="w-40" />
@@ -157,7 +157,7 @@ export default async function CheckInsPage({ params, searchParams }: { params: P
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3.5 sm:px-5">
           <Segmented label="Result" items={DOOR_RESULTS.map((r) => ({ key: r, label: DOOR_RESULT_LABELS[r], href: href({ result: r === "all" ? undefined : r }) }))} active={result} className="min-w-0 shrink" />
           <Segmented label="How they came in" items={DOOR_HOWS.map((h) => ({ key: h, label: DOOR_HOW_LABELS[h], href: href({ how: h === "all" ? undefined : h }) }))} active={how} className="min-w-0 shrink" />
-          <form action={page} className="ml-auto flex flex-wrap items-center gap-2">
+          <form key={`${loc ?? ""}-${q}`} action={page} className="ml-auto flex flex-wrap items-center gap-2">
             {Object.entries({ from: keep.from, to: keep.to, result: keep.result, how: keep.how }).map(([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />)}
             {locations.length > 1 && <BranchSelect value={loc ?? ""} locations={locations} />}
             <label className="relative">
@@ -201,6 +201,7 @@ export default async function CheckInsPage({ params, searchParams }: { params: P
             <span className="text-xs text-muted-foreground tabular-nums">
               Showing {list.rows.length} of {total}
             </span>
+            {list.nextCursor && show >= 500 && <span className="text-xs text-muted-foreground">Showing the newest 500. Pick fewer days, or export for the rest.</span>}
             {list.nextCursor && show < 500 && (
               <Button asChild variant="outline" size="sm">
                 <Link href={href({ show: String(show + STEP) })} scroll={false}>

@@ -129,6 +129,22 @@ describe("Check-ins screen", () => {
     await waitFor(() => expect(sent.some((u) => u.includes("date=2026-12-31"))).toBe(true));
   });
 
+  it("steps a day per tap, even before the server answers, and titles the day asked for", async () => {
+    routes["GET /staff/check-ins"] = { body: LOG("2027-01-01", [item("c1", "2027-01-01T14:12:00.000Z", "Karthik S", true, "Let in", "Ends in 2 days")]) };
+    await show(<CheckInsScreen />);
+    await screen.findByText("Karthik S");
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Earlier day"));
+      fireEvent.press(screen.getByLabelText("Earlier day"));
+    });
+    expect(screen.getByText("Wed 30 Dec")).toBeTruthy();
+    await waitFor(() => expect(sent.some((u) => u.includes("date=2026-12-30"))).toBe(true));
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Later day"));
+    });
+    expect(screen.getByText("Yesterday, Thu 31 Dec")).toBeTruthy();
+  });
+
   it("says so when nobody was turned away", async () => {
     routes["GET /staff/check-ins"] = { body: LOG("2027-01-01", []) };
     await show(<CheckInsScreen />);

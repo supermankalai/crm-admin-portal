@@ -366,6 +366,15 @@ export async function seedGym(
   await db.membershipExtension.createMany({
     data: bonusGiven.map((ms) => ({ gymId, membershipId: ms.id, offerId: joinBonus.id, kind: "SALE" as const, days: 15, label: "+15 days (Join bonus)", priceMinor: 0, createdAt: at(ms.start, 10) })),
   });
+  // One free week given to a current member (the Extend button), so every gym has extra time on
+  // record whatever the dice gave above: the member's latest plan, running, not frozen.
+  const extended = memberships.find(
+    (ms) => ms.status === "ACTIVE" && !ms.freeze && ms.start <= -3 && ms.end >= 5 && memberships.every((x) => x.memberId !== ms.memberId || x.id === ms.id || x.end < ms.start)
+  );
+  if (extended) {
+    await db.membership.update({ where: { id: extended.id }, data: { bonusDays: { increment: 7 }, endDate: new Date(new Date(extended.endDate as Date).getTime() + 7 * 86_400_000) } });
+    await db.membershipExtension.create({ data: { gymId, membershipId: extended.id, kind: "EXTEND", days: 7, label: "+7 days", priceMinor: 0, reason: "Missed a week, travelling", createdAt: at(-2, 11) } });
+  }
 
   type InvoiceSeed = Prisma.InvoiceCreateManyInput & { id: string; issuedAt: Date };
   const invoices: InvoiceSeed[] = [];

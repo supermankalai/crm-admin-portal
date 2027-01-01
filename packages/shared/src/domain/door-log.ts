@@ -82,8 +82,12 @@ export type DoorNoteInput = {
   prospect: boolean;
   /** The paid membership covering today, if any. */
   current: { endDate: DateString; renewed: boolean; frozenUntil: DateString | null } | null;
+  /** When the next paid membership starts, if none covers today but one is already sold. */
+  upcomingStart: DateString | null;
   /** When the latest earlier membership ended, if there is no current one. */
   lastEnd: DateString | null;
+  /** That latest membership was given to someone else (a transfer), not run out. */
+  lastEndTransferred: boolean;
   /** Money overdue on unpaid invoices; null when none (or the viewer can't see money). */
   overdueMinor: number | null;
 };
@@ -102,6 +106,8 @@ export function doorNote(i: DoorNoteInput, fmt: { money: (minor: number) => stri
     if (left <= 3) return { text: left <= 0 ? "Ends today" : left === 1 ? "Ends tomorrow" : `Ends in ${left} days`, tone: "warn", action: "renew" };
     return { text: `${left} days left`, tone: "muted", action: null };
   }
+  if (i.upcomingStart) return { text: `Starts ${fmt.date(i.upcomingStart)}`, tone: "muted", action: null };
+  if (i.lastEnd && i.lastEndTransferred) return { text: `Plan transferred ${fmt.date(i.lastEnd)}`, tone: "warn", action: "sell" };
   if (i.lastEnd) return { text: `Ended ${fmt.date(i.lastEnd)}`, tone: "warn", action: "renew" };
   return { text: "No membership", tone: "warn", action: "sell" };
 }

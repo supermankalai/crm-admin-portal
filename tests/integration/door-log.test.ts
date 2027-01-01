@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, dayBounds, fromDateString, localDate } from "@/domain/dates";
-import { ForbiddenError } from "@/server/errors";
+import { ForbiddenError, ValidationError } from "@/server/errors";
 import { doorSummary, exportDoorLog, listDoorLog } from "@/server/services/door-log";
 import { resolveTenant } from "@/server/tenant/resolve";
 import type { TenantContext } from "@/server/tenant/types";
@@ -183,4 +183,64 @@ describe("the door log", () => {
     expect(out.filename).toBe(`gym-a-check-ins-${today()}.csv`);
     await expect(exportDoorLog(deskA, { from: today(), to: today() }, meta)).rejects.toBeInstanceOf(ForbiddenError);
   });
+});
+
+describe("the door log, for members between plans or gone", () => {
+  // A day of its own, five days back, so the counts above stay as they are.
+  const day = () => addDays(today(), -5);
+  const at = (h: number) => new Date(dayBounds(day(), TZ).start.getTime() + h * 3_600_000);
+  const p: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const owner = getOwnerDb();
+    const t = today();
+    const sana = await addMember("sana", "Sana", "Iqbal");
+    await giveMembership(sana, addDays(t, -40), addDays(t, -6), "EXPIRED");
+    await giveMembership(sana, addDays(t, 2), addDays(t, 31)); // the renewal, already sold
+    p.sana = await punch({ memberId: sana, at: at(8), result: "DENIED_EXPIRED" });
+
+    const vel = await addMember("vel", "Vel", "Murugan");
+    const given = await giveMembership(vel, addDays(t, -40), addDays(t, -7), "EXPIRED");
+    await owner.membership.update({ where: { id: given }, data: { endReason: "TRANSFERRED" } });
+    p.vel = await punch({ memberId: vel, at: at(9), result: "DENIED_EXPIRED" });
+
+    const gopi = await addMember("gopi", "Gopi", "Nath");
+    await giveMembership(gopi, addDays(t, -20), addDays(t, 20));
+    p.gopi = await punch({ memberId: gopi, at: at(10) });
+    await owner.member.update({ where: { id: gopi }, data: { deletedAt: new Date() } });
+  });
+
+  it("doesn't ask to renew a member whose next plan is already sold", async () => {
+    const { rows } = await listDoorLog(ownerA, { from: day(), to: day() }, { take: 50 });
+    const sana = rows.find((r) => r.id === p.sana)!;
+    expect(sana.note).toMatchObject({ text: expect.stringMatching(/^Starts /), action: null });
+    expect(sana.plan).toBe("Monthly");
+  });
+
+  it("says a plan was given away rather than ended", async () => {
+    const { rows } = await listDoorLog(ownerA, { from: day(), to: day() }, { take: 50 });
+    expect(rows.find((r) => r.id === p.vel)!.note).toMatchObject({ text: expect.stringMatching(/^Plan transferred /), action: "sell" });
+  });
+
+  it("leaves deleted members out of the totals as well as the list", async () => {
+    const f = { from: day(), to: day() };
+    const { rows } = await listDoorLog(ownerA, f, { take: 50 });
+    expect(rows.map((r) => r.id)).toEqual([p.vel, p.sana]);
+    const s = await doorSummary(ownerA, f);
+    expect(s).toMatchObject({ visits: 2, allowed: 0, denied: 2, members: 0, busiest: null });
+  });
+
+  it("refuses an export too big to hold, rather than cutting it short", async () => {
+    const owner = getOwnerDb();
+    const far = addDays(today(), -60);
+    const start = dayBounds(far, TZ).start.getTime();
+    await owner.checkIn.createMany({
+      data: Array.from({ length: 20_001 }, (_, i) => ({ gymId: w.gymA.id, memberId: ids.priya, locationId: mainA, method: "BIOMETRIC" as const, result: "ALLOWED" as const, checkedInAt: new Date(start + i * 1000) })),
+    });
+    try {
+      await expect(exportDoorLog(ownerA, { from: far, to: far }, meta)).rejects.toBeInstanceOf(ValidationError);
+    } finally {
+      await owner.checkIn.deleteMany({ where: { gymId: w.gymA.id, checkedInAt: { gte: new Date(start), lt: new Date(start + 86_400_000) } } });
+    }
+  }, 60_000);
 });
