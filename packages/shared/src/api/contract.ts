@@ -5,6 +5,7 @@ import { extendMembershipSchema, recordPaymentSchema, sellMembershipSchema, tran
 import { callOutcomeSchema, phoneEnquirySchema } from "../validation/marketing";
 import { dayTypeSchema, mealLogSchema, undoMealLogSchema, waterSchema } from "../validation/diet";
 import { declineFreezeSchema, freezeRequestSchema, guestPassSchema } from "../validation/guest-freeze";
+import { addExpenseFromPhoneSchema, declineExpenseSchema } from "../validation/expenses";
 import { startPurchaseSchema } from "../validation/online-pay";
 import { cancelShopOrderSchema, collectShopOrderSchema, placeShopOrderSchema, shopCartSchema, shopProductFlagsSchema, shopProductSchema } from "../validation/shop";
 import * as s from "./schemas";
@@ -170,6 +171,13 @@ export const api = {
   staffLeadCreate: { method: "POST", path: "/staff/leads", auth: "staff", tag: "Staff", summary: "Add an enquiry (the same number again goes on its open enquiry)", body: phoneEnquirySchema, response: s.staffLeadCreatedSchema, status: 201 },
   staffLeadOutcome: { method: "POST", path: "/staff/leads/{leadId}/outcome", auth: "staff", tag: "Staff", summary: "Save what happened on a call and when to call next", params: s.leadIdParamsSchema, body: callOutcomeSchema, response: s.callOutcomeResponseSchema },
   staffLeadWhatsapp: { method: "POST", path: "/staff/leads/{leadId}/whatsapp", auth: "staff", tag: "Staff", summary: "Log a WhatsApp chat with a lead and get its link", params: s.leadIdParamsSchema, response: s.leadWhatsappResponseSchema },
+  staffExpenseForm: { method: "GET", path: "/staff/expenses/form", auth: "staff", tag: "Expenses", summary: "What the Add expense form needs: categories, vendors, locations, the front desk limit", response: s.staffExpenseFormSchema },
+  staffExpenses: { method: "GET", path: "/staff/expenses", auth: "staff", tag: "Expenses", summary: "A month's expenses (front desk: their own), waiting approvals and, for owners and managers, the month's summary", query: s.staffExpensesQuerySchema, response: s.staffExpensesResponseSchema },
+  staffAddExpense: { method: "POST", path: "/staff/expenses", auth: "staff", tag: "Expenses", summary: "Add an expense (front desk: over the limit it waits for the owner). Send receiptComing when the bill photo follows", body: addExpenseFromPhoneSchema, response: s.staffExpenseSavedSchema, status: 201 },
+  staffExpenseReceipt: { method: "POST", path: "/staff/expenses/{expenseId}/receipt", auth: "staff", tag: "Expenses", summary: "Add or replace an expense's bill photo (JPEG, PNG, WebP or PDF, max 5 MB)", params: s.expenseIdParamsSchema, upload: { field: "photo", maxBytes: 5 * 1024 * 1024 }, response: s.staffExpenseReceiptSavedSchema, status: 201 },
+  staffExpenseApprove: { method: "POST", path: "/staff/expenses/{expenseId}/approve", auth: "staff", tag: "Expenses", summary: "Approve an expense front desk added over the limit (owners)", params: s.expenseIdParamsSchema, response: s.okResponseSchema },
+  staffExpenseDecline: { method: "POST", path: "/staff/expenses/{expenseId}/decline", auth: "staff", tag: "Expenses", summary: "Decline an expense with a reason the person who added it sees (owners)", params: s.expenseIdParamsSchema, body: declineExpenseSchema, response: s.okResponseSchema },
+  staffProfit: { method: "GET", path: "/staff/profit", auth: "staff", tag: "Expenses", summary: "This month's profit so far and last month's, bills due this week, latest expenses (owners and managers)", response: s.staffProfitResponseSchema },
   // ── Trainer ── (own clients and classes; managers and owners: everyone in the gym)
   trainerSchedule: { method: "GET", path: "/trainer/schedule", auth: "staff", tag: "Trainer", summary: "Your classes, personal training sessions and shifts", query: s.classesQuerySchema, response: s.trainerScheduleResponseSchema },
   trainerAttendance: { method: "POST", path: "/trainer/bookings/{bookingId}/attendance", auth: "staff", tag: "Trainer", summary: "Mark a booking attended or no-show (from 30 minutes before the class until a day after)", params: s.bookingIdParamsSchema, body: attendanceSchema, response: s.attendanceResponseSchema },

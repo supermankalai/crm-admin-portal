@@ -4,6 +4,7 @@ import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { DUES_VIEWS } from "../domain/dues";
 import { DOOR_RESULTS } from "../domain/door-log";
+import { COUNTS_AS, EXPENSE_METHODS, EXPENSE_STATUSES, isMonthString } from "../domain/expenses";
 import { DAY_TYPES, DIET_CATEGORIES, DIET_GOALS, FOOD_TYPES, MEAL_LOG_STATUSES } from "../domain/diet";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
 import { EXTRA_UNITS, OFFER_AUDIENCES } from "../domain/offers";
@@ -1316,4 +1317,80 @@ export const trainerDietCheckResponseSchema = z.object({
       lastLoggedAt: isoDateTime.nullable(),
     })
   ),
+});
+
+// ── Expenses (staff: add, list, approve; owners and managers: profit) ──
+
+export const expenseIdParamsSchema = z.object({ expenseId: z.string().min(1).max(64) });
+export const staffExpensesQuerySchema = z.object({ month: z.string().refine(isMonthString, "Month like 2027-01").optional() });
+
+const idName = z.object({ id: z.string(), name: z.string() });
+
+export const staffExpenseFormSchema = z.object({
+  today: z.string(),
+  currency: z.string(),
+  /** Owners and managers: nothing waits for approval. */
+  canManage: z.boolean(),
+  categories: z.array(z.object({ id: z.string(), name: z.string(), countsAs: z.enum(COUNTS_AS) })),
+  vendors: z.array(idName),
+  /** Empty when the gym has one location. */
+  locations: z.array(idName),
+  /** Front desk: more than this waits for the owner. */
+  deskLimitMinor: z.number().int(),
+  /** A bill photo is needed over ₹500. */
+  receiptRequired: z.boolean(),
+});
+
+export const staffExpenseRowSchema = z.object({
+  id: z.string(),
+  spentOn: z.string(),
+  title: z.string().nullable(),
+  amountMinor: z.number().int(),
+  method: z.enum(EXPENSE_METHODS),
+  status: z.enum(EXPENSE_STATUSES),
+  declineReason: z.string().nullable(),
+  category: idName,
+  vendor: idName.nullable(),
+  addedBy: z.string(),
+  /** A bill photo: open it with GET /files/{id}. */
+  receipt: z.object({ id: z.string(), pdf: z.boolean() }).nullable(),
+  fromBill: z.boolean(),
+});
+
+export const staffExpensesResponseSchema = z.object({
+  month: z.string(),
+  today: z.string(),
+  currency: z.string(),
+  canManage: z.boolean(),
+  /** Owners: approve or decline what front desk added over the limit. */
+  canApprove: z.boolean(),
+  rows: z.array(staffExpenseRowSchema),
+  approvedTotalMinor: z.number().int(),
+  approvedCount: z.number().int(),
+  pending: z.array(staffExpenseRowSchema),
+  /** Owners and managers: the month against the one before, budgets and bills due this week. */
+  summary: z
+    .object({
+      spentMinor: z.number().int(),
+      previousMinor: z.number().int(),
+      budgetMinor: z.number().int(),
+      budgetSpentMinor: z.number().int(),
+      billsDue: z.object({ count: z.number().int(), totalMinor: z.number().int(), next: z.object({ name: z.string(), dueOn: z.string() }).nullable() }),
+    })
+    .nullable(),
+});
+
+export const staffExpenseSavedSchema = z.object({ expenseId: z.string(), status: z.enum(EXPENSE_STATUSES) });
+export const staffExpenseReceiptSavedSchema = z.object({ receiptId: z.string() });
+
+const profitFigures = z.object({ month: z.string(), collectedMinor: z.number().int(), runningMinor: z.number().int(), bigMinor: z.number().int(), spentMinor: z.number().int(), profitMinor: z.number().int() });
+
+export const staffProfitResponseSchema = z.object({
+  today: z.string(),
+  currency: z.string(),
+  previous: profitFigures,
+  current: profitFigures,
+  billsDue: z.array(z.object({ id: z.string(), name: z.string(), dueOn: z.string(), leftMinor: z.number().int().nullable() })),
+  latest: z.array(z.object({ id: z.string(), title: z.string(), category: z.string(), spentOn: z.string(), amountMinor: z.number().int(), method: z.enum(EXPENSE_METHODS), by: z.string().nullable() })),
+  pendingApprovals: z.number().int(),
 });

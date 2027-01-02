@@ -72,6 +72,9 @@ export const expenseSchema = z
   .refine((v) => v.gst === null || v.gst <= v.amount, { path: ["gst"], message: "GST can't be more than the amount" });
 export type ExpenseInput = z.output<typeof expenseSchema>;
 export type ExpenseFormValues = z.input<typeof expenseSchema>;
+/** The phone app saves first and sends the bill photo right after: receiptComing says one is on its way. */
+export const addExpenseFromPhoneSchema = expenseSchema.and(z.object({ receiptComing: z.boolean().optional() }));
+
 
 export const declineExpenseSchema = z.object({
   reason: z.string().trim().min(1, "Say why, so they know").max(L.declineReason, `At most ${L.declineReason} characters`),

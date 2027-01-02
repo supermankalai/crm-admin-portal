@@ -127,6 +127,10 @@ function sampleBody(name: keyof typeof api): unknown {
       return { membershipId: A.membershipId, offer: "custom", extraCount: "7", extraUnit: "DAYS", extraPrice: "0", extraReason: "Matrix", payNow: "none", amount: "", method: "CASH", reference: "" };
     case "staffTransfer":
       return { membershipId: A.membershipId, to: { kind: "new", firstName: "Ravi", lastName: "Kumar", phone: "+91 98888 22222" }, feePaidBy: "giver", payNow: "none", amount: "", method: "CASH", reference: "", agreed: true };
+    case "staffAddExpense":
+      return { amount: "150", spentOn: today(), categoryId: A.expenseCategoryId, method: "CASH" };
+    case "staffExpenseDecline":
+      return { reason: "Not ours" };
     case "changePassword":
       return { currentPassword: "x", newPassword: "Another-Pass-2027", confirmPassword: "Another-Pass-2027" };
     default:
@@ -252,6 +256,9 @@ beforeAll(async () => {
   A.requestId = (
     await db.freezeRequest.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, membershipId: membershipIds[0], startDate: fromDateString(addDays(today(), 3)), days: 7, reason: "TRAVEL" } })
   ).id;
+  // An expense front desk added in gym A, waiting for the owner.
+  A.expenseCategoryId = (await db.expenseCategory.create({ data: { gymId: w.gymA.id, name: "Matrix repairs" } })).id;
+  A.expenseId = (await db.expense.create({ data: { gymId: w.gymA.id, categoryId: A.expenseCategoryId, title: "Matrix expense", amountMinor: 5000_00, spentOn: fromDateString(today()), method: "CASH", status: "PENDING" } })).id;
   A.notificationId = (await db.notification.create({ data: { gymId: w.gymA.id, recipientUserId: userA, type: "SYSTEM", title: "for A", body: "x", dedupeKey: createId(), pushedAt: new Date() } })).id;
 
   t.ownerA = await token(w.users.ownerA.email, "gym-a");
@@ -343,7 +350,7 @@ describe("cross-gym and cross-member access", () => {
   });
 
   it("nothing gym A owns shows up in anything gym B can list", async () => {
-    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, A.leadId, A.requestId, "Leela", "Alice", "Anand", "Gym A"];
+    const secrets = [w.gymA.id, w.memberA.id, A.sessionId, A.bookingId, A.invoiceId, A.planId, A.entryId, A.photoId, A.trainingSessionId, A.notificationId, A.productId, A.orderId, A.leadId, A.requestId, A.expenseId, "Matrix expense", "Matrix repairs", "Leela", "Alice", "Anand", "Gym A"];
     const leaks: string[] = [];
     for (const [name, d] of ENDPOINTS) {
       if (d.method !== "GET" || d.params || d.auth === "none") continue;
