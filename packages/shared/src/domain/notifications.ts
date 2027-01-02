@@ -317,6 +317,24 @@ function truncate(text: string, max: number) {
 
 // ── Freeze requests and referrals ──
 
+/** Front desk added an expense over the gym's limit (owners approve it). */
+export function expenseApprovalText(addedBy: string, amount: string, what: string) {
+  return { title: "Expense to approve", body: `${addedBy} added ${amount} for ${what}. Approve or decline it in Expenses.` };
+}
+
+/** A repeating bill is due: 3 days before ("soon") and on the day. amount is null when it changes each time. */
+export function billDueText(billName: string, amount: string | null, dueDay: string, stage: "soon" | "today") {
+  const what = amount ? `${billName} (${amount})` : billName;
+  return stage === "today" ? { title: "Bill due today", body: `${what} is due today.` } : { title: "Bill due soon", body: `${what} is due on ${dueDay}.` };
+}
+
+/** A category used 80% ("near") or all ("reached") of its monthly budget. */
+export function budgetNearText(category: string, budget: string, percent: number, level: "near" | "reached") {
+  return level === "reached"
+    ? { title: "Budget used up", body: `${category} has used ${percent}% of its ${budget} budget this month.` }
+    : { title: "Budget nearly used", body: `${category} has used ${percent}% of its ${budget} budget this month.` };
+}
+
 export function freezeRequestText(memberName: string, days: number, fromDay: string) {
   return { title: "Freeze request", body: `${memberName} asked to freeze for ${plural(days, "day")} from ${fromDay}.` };
 }

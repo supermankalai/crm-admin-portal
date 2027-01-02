@@ -70,6 +70,18 @@ export function inspectImage(bytes: Buffer): { mimeType: ImageType; ext: string;
   return { mimeType: match[0], ext: match[1].ext, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-export function storageKey(gymId: string, kind: "member-photo" | "gym-logo" | "product-photo" | "home-banner" | "food-photo" | "meal-photo", ext: string) {
+/** A bill photo or PDF for an expense (JPEG, PNG, WebP or PDF, up to 5 MB). */
+export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
+export function inspectReceipt(bytes: Buffer): { mimeType: ImageType | "application/pdf"; ext: string; sha256: string } {
+  if (bytes.length === 0) throw new ValidationError("The file is empty.", { receipt: ["The file is empty."] });
+  if (bytes.length > MAX_RECEIPT_BYTES) throw new ValidationError("Bill photos must be 5 MB or smaller.", { receipt: ["Bill photos must be 5 MB or smaller."] });
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") return { mimeType: "application/pdf", ext: "pdf", sha256 };
+  const match = (Object.entries(IMAGE_TYPES) as [ImageType, (typeof IMAGE_TYPES)[ImageType]][]).find(([, t]) => t.magic(bytes));
+  if (!match) throw new ValidationError("Upload a photo (JPEG, PNG or WebP) or a PDF.", { receipt: ["Upload a photo (JPEG, PNG or WebP) or a PDF."] });
+  return { mimeType: match[0], ext: match[1].ext, sha256 };
+}
+
+export function storageKey(gymId: string, kind: "member-photo" | "gym-logo" | "product-photo" | "home-banner" | "food-photo" | "meal-photo" | "expense-receipt", ext: string) {
   return `${gymId}/${kind}/${randomUUID()}.${ext}`;
 }

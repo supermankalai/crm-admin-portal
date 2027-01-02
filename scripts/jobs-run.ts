@@ -12,6 +12,7 @@
  * - Sends push alerts for new notifications and checks Expo's delivery receipts (invalid device
  *   tokens are dropped). PUSH_PROVIDER=dev-outbox writes them to .dev-outbox/*.push.json.
  * - Closes LiveKit rooms of live sessions that have ended or were cancelled (when LIVEKIT_* is set).
+ * - Expenses: puts repeating bills' next dues on the list and records bills set to record themselves.
  *
  *   npm run jobs:watch   runs it every minute (handy while testing reminders and push locally).
  *
@@ -43,6 +44,8 @@ async function runOnce() {
   const { whatsappGraph } = await import("@/server/whatsapp/graph");
   const { runWhatsAppJobs } = await import("@/server/services/whatsapp/jobs");
   const { runOnlinePayJobs } = await import("@/server/services/online-pay/jobs");
+  const { runExpenseJobs } = await import("@/server/services/expenses/bills");
+  const { localDate } = await import("@/domain/dates");
   const env = getEnv();
   if (!env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required");
   const db = createPrismaClient(env.MIGRATION_DATABASE_URL, env.DATABASE_SCHEMA, 1);
@@ -51,8 +54,17 @@ async function runOnce() {
     const [expired] = await db.$queryRawUnsafe<{ n: number }[]>(`SELECT "${env.DATABASE_SCHEMA}".expire_due_subscriptions() AS n`);
     const buckets = await db.rateLimitBucket.deleteMany({ where: { windowStart: { lt: new Date(Date.now() - 86_400_000) } } });
     let notifications = 0;
-    const gyms = await db.gym.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true } });
+    const gyms = await db.gym.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } }, select: { id: true, timezone: true } });
+    const expenses = { dues: 0, autoRecorded: 0 };
     for (const gym of gyms) {
+      // Repeating bills: next dues on the list, and bills that record themselves on the due day.
+      try {
+        const r = await db.$transaction((tx) => runExpenseJobs(tx, gym.id, localDate(new Date(), gym.timezone)));
+        expenses.dues += r.dues;
+        expenses.autoRecorded += r.autoRecorded;
+      } catch (error) {
+        console.error(JSON.stringify({ job: "expenses", gymId: gym.id, error: error instanceof Error ? error.message : "unknown" }));
+      }
       // One transaction per gym, so one gym's failure doesn't block the others.
       try {
         notifications += (await db.$transaction((tx) => generateGymNotifications(tx, gym.id))).created;
@@ -103,7 +115,7 @@ async function runOnce() {
     } catch (error) {
       console.error(JSON.stringify({ job: "online-pay", error: error instanceof Error ? error.message : "unknown" }));
     }
-    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, push, liveRooms, trialReminders, meta, whatsapp, onlinePay, at: new Date().toISOString() }));
+    console.log(JSON.stringify({ job: "jobs:run", expiredSubscriptions: Number(expired.n), staleRateLimitBuckets: buckets.count, gyms: gyms.length, notificationsCreated: notifications, expenses, push, liveRooms, trialReminders, meta, whatsapp, onlinePay, at: new Date().toISOString() }));
   } finally {
     await db.$disconnect();
   }
