@@ -347,6 +347,35 @@ export async function seedGym(
   );
   await insertMany("membership freezes", freezes, (chunk) => db.membershipFreeze.createMany({ data: chunk }));
 
+  // ── Offers (extra time) ──────────────────────────────────────────────────
+  // Two offers on the monthly plan. Two members joined with the join bonus: their first membership
+  // (ended, with room before the next one) runs 15 days longer than the plan alone.
+  const monthly = plans[0];
+  const joinBonus = { id: id(), gymId, planId: monthly.id, name: "Join bonus", extraCount: 15, extraUnit: "DAYS" as const, extraPriceMinor: 0, audiences: ["NEW_MEMBERS" as const], createdAt: at(-60, 10) };
+  await db.planOffer.createMany({
+    data: [joinBonus, { id: id(), gymId, planId: monthly.id, name: "Pay a little more", extraCount: 1, extraUnit: "MONTHS" as const, extraPriceMinor: Math.round(monthly.priceMinor / 3 / 10000) * 10000, audiences: ["NEW_MEMBERS" as const, "RENEWALS" as const], createdAt: at(-60, 10) }],
+  });
+  const firstWithRoom = (ms: MembershipSeed) => {
+    const others = memberships.filter((x) => x.memberId === ms.memberId && x.id !== ms.id);
+    return others.every((x) => x.start > ms.end + 15);
+  };
+  const bonusGiven = memberships.filter((ms) => ms.planId === monthly.id && ms.status === "EXPIRED" && ms.end < -20 && firstWithRoom(ms)).slice(0, 2);
+  for (const ms of bonusGiven) {
+    await db.membership.update({ where: { id: ms.id }, data: { bonusDays: 15, endDate: new Date(new Date(ms.endDate as Date).getTime() + 15 * 86_400_000) } });
+  }
+  await db.membershipExtension.createMany({
+    data: bonusGiven.map((ms) => ({ gymId, membershipId: ms.id, offerId: joinBonus.id, kind: "SALE" as const, days: 15, label: "+15 days (Join bonus)", priceMinor: 0, createdAt: at(ms.start, 10) })),
+  });
+  // One free week given to a current member (the Extend button), so every gym has extra time on
+  // record whatever the dice gave above: the member's latest plan, running, not frozen.
+  const extended = memberships.find(
+    (ms) => ms.status === "ACTIVE" && !ms.freeze && ms.start <= -3 && ms.end >= 5 && memberships.every((x) => x.memberId !== ms.memberId || x.id === ms.id || x.end < ms.start)
+  );
+  if (extended) {
+    await db.membership.update({ where: { id: extended.id }, data: { bonusDays: { increment: 7 }, endDate: new Date(new Date(extended.endDate as Date).getTime() + 7 * 86_400_000) } });
+    await db.membershipExtension.create({ data: { gymId, membershipId: extended.id, kind: "EXTEND", days: 7, label: "+7 days", priceMinor: 0, reason: "Missed a week, travelling", createdAt: at(-2, 11) } });
+  }
+
   type InvoiceSeed = Prisma.InvoiceCreateManyInput & { id: string; issuedAt: Date };
   const invoices: InvoiceSeed[] = [];
   const payments: Prisma.PaymentCreateManyInput[] = [];

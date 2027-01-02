@@ -136,6 +136,7 @@ export function RefundButton({
   refundableMinor,
   currency,
   hasMembership,
+  isExtension = false,
   hasPtPackage = false,
 }: {
   gymSlug: string;
@@ -144,6 +145,7 @@ export function RefundButton({
   refundableMinor: number;
   currency: string;
   hasMembership: boolean;
+  isExtension?: boolean;
   hasPtPackage?: boolean;
 }) {
   const router = useRouter();
@@ -192,7 +194,9 @@ export function RefundButton({
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 size-4" {...form.register("cancelMembership")} />
                 <span>
-                  {hasMembership
+                  {hasMembership && isExtension
+                    ? "Also take back the extra time this payment was for (the membership carries on)"
+                    : hasMembership
                     ? "Also cancel the membership this payment was for (access ends today)"
                     : "Also cancel the PT package this payment was for (its unused sessions can't be booked any more)"}
                 </span>
@@ -213,7 +217,7 @@ export function RefundButton({
   );
 }
 
-export function VoidInvoiceButton({ gymSlug, invoiceId, isMembershipSale, isPtPackage = false }: { gymSlug: string; invoiceId: string; isMembershipSale: boolean; isPtPackage?: boolean }) {
+export function VoidInvoiceButton({ gymSlug, invoiceId, isMembershipSale, isExtension = false, isPtPackage = false }: { gymSlug: string; invoiceId: string; isMembershipSale: boolean; isExtension?: boolean; isPtPackage?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -241,7 +245,7 @@ export function VoidInvoiceButton({ gymSlug, invoiceId, isMembershipSale, isPtPa
             <DialogHeader>
               <DialogTitle>Void this invoice?</DialogTitle>
               <DialogDescription>
-                Use this for invoices raised by mistake. {isMembershipSale ? "The unpaid membership it created is cancelled too. " : isPtPackage ? "The unpaid PT package it created is cancelled too. " : ""}The invoice is kept for your records, marked void.
+                Use this for invoices raised by mistake. {isMembershipSale ? "The unpaid membership it created is cancelled too. " : isExtension ? "The extra time it added is taken back; the membership itself carries on. " : isPtPackage ? "The unpaid PT package it created is cancelled too. " : ""}The invoice is kept for your records, marked void.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-2">

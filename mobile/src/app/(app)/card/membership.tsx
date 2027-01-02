@@ -51,6 +51,7 @@ function MembershipCard({ m, emphasise }: { m: MembershipView; emphasise?: boole
       {running ? <StatusChip label={`${m.daysRemaining} days left`} tone={soon ? "amber" : "zinc"} /> : null}
       <Fact icon="calendar-outline" text={`${date(m.startDate)} – ${date(m.endDate)}`} />
       {m.classCreditsRemaining !== null ? <Fact icon="people-outline" text={`Classes left: ${m.classCreditsRemaining}`} strong /> : null}
+      {m.bonusDays > 0 ? <Fact icon="gift-outline" text={`Includes ${m.bonusDays} extra ${m.bonusDays === 1 ? "day" : "days"}`} /> : null}
       {m.frozen ? (
         <View className="rounded-2xl bg-subtle p-3">
           <Fact icon="snow-outline" strong text={`${m.state === "frozen" ? "Frozen" : "Freeze planned"}: ${date(m.frozen.from)} – ${date(m.frozen.to)}`} />

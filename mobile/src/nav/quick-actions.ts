@@ -94,6 +94,7 @@ export function quickActionsFor(gym: QuickGym, data: QuickData): QuickAction[] {
       const renew: Tile = { key: "renew", label: "Renew plan", icon: "card-outline", to: { kind: "renew" }, show: true };
       const rest: Tile[] = [
         { key: "workout", label: "Today's workout", icon: "barbell-outline", to: route("/workouts"), show: true },
+        { key: "diet", label: "Today's diet", icon: "nutrition-outline", to: route("/diet"), show: true },
         { key: "weight", label: "Log weight", icon: "trending-up-outline", to: route("/progress/log"), show: true },
         renew,
         { key: "studio", label: "Studio videos", icon: "play-circle-outline", to: more("/more/studio"), show: !!gym.studio },
@@ -125,6 +126,7 @@ export function quickActionsFor(gym: QuickGym, data: QuickData): QuickAction[] {
         { key: "assign", label: "Assign a plan", icon: "send-outline", to: route("/plans?pick=assign"), show: true },
         { key: "newPlan", label: "New template", icon: "add-circle-outline", to: route("/plans/edit"), show: true },
         { key: "classes", label: "Classes", icon: "calendar-outline", to: route("/classes"), show: true },
+        { key: "dietCheck", label: "Diet check", icon: "nutrition-outline", to: route("/clients/diet-check"), show: true },
       ];
       break;
   }

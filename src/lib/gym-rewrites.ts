@@ -20,11 +20,11 @@ export function gymHostPattern(domain: string): string {
 }
 
 /**
- * Paths the catch-all leaves alone: API, build files, devices and icons (shared with the main
+ * Paths the catch-all leaves alone: API, build files, devices and icons, built-in food photos (shared with the main
  * site as they are), and paths already rewritten — rewrites chain, so without g/ and join/ here
  * /join → /join/<gym> would be rewritten again to /g/<gym>/join/<gym>.
  */
-const PASS_THROUGH = "api/|_next/|iclock/|brand/|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|g/|g$|join/|join$";
+const PASS_THROUGH = "api/|_next/|iclock/|brand/|foods/|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|g/|g$|join/|join$";
 
 export function gymHostRewrites(domain: string | null | undefined): HostRewrite[] {
   if (!domain) return [];

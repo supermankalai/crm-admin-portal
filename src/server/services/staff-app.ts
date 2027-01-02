@@ -4,14 +4,16 @@ import { duesReminder, type DuesView } from "@/domain/dues";
 import { addDays, dayBounds, fromDateString, isDateString, toDateString } from "@/domain/dates";
 import { formatMemberNumber } from "@/domain/member-search";
 import type { MemberInput } from "@/lib/validation/members";
-import type { SellMembershipInput, TransferMembershipInput, UpgradeMembershipInput } from "@/lib/validation/payments";
+import type { ExtendMembershipInput, SellMembershipInput, TransferMembershipInput, UpgradeMembershipInput } from "@/lib/validation/payments";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import type { RequestMeta } from "@/server/security/request-meta";
 import { assertCan, assertWritable, hasPermission, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { recordPayment } from "./billing/payments";
 import { listInvoices } from "./billing/queries";
-import { sellMembership } from "./billing/sell";
+import { saleAudience, sellMembership } from "./billing/sell";
+import { extendMembership, extendOptions } from "./members/extend";
+import { listPlanOffers } from "./plan-offers";
 import { listDues } from "./billing/dues";
 import { transferMembership, transferOptions, upgradeMembership, upgradeOptions } from "./members/plan-change";
 import { canMarkAttendance } from "@/domain/classes";
@@ -24,6 +26,9 @@ import { listMembers } from "./members/list";
 import { getMemberProfile } from "./members/profile";
 import { todayFor } from "./members/shared";
 import { pendingFreezeRequests } from "./members/freeze-requests";
+import { doorRange } from "@/domain/door-log";
+import { formatMoneyWhole } from "@/domain/money";
+import { doorSummary, listDoorLog } from "./door-log";
 
 /**
  * The staff side of the mobile app: thin adapters over the same services the web portal uses
@@ -82,6 +87,17 @@ async function overdueSummary(ctx: TenantContext) {
   });
 }
 
+type DoorArrival = Awaited<ReturnType<typeof getDashboard>>["atTheDoor"][number];
+
+/** The one thing to say at the counter, as on the web's At the door card. */
+function arrivalNote(a: DoorArrival, currency: string): { text: string; tone: "warn" | "muted" } {
+  if (a.flag === "trial") return { text: "Trial visit", tone: "muted" };
+  if (a.flag === "overdue" && a.amountDue !== null) return { text: `Owes ${formatMoneyWhole(a.amountDue, currency)}`, tone: "warn" };
+  if (a.flag === "ending" && a.daysLeft !== null) return { text: a.daysLeft <= 0 ? "Ends today" : a.daysLeft === 1 ? "Ends tomorrow" : `Ends in ${a.daysLeft} days`, tone: "warn" };
+  if (a.plan !== null && a.daysLeft !== null) return { text: a.renewed ? "Renewed" : `${a.daysLeft} ${a.daysLeft === 1 ? "day" : "days"} left`, tone: "muted" };
+  return { text: "No paid plan today", tone: "warn" };
+}
+
 export async function staffDashboard(ctx: TenantContext) {
   const d = await getDashboard(ctx);
   const day = dayBounds(d.today, ctx.gym.timezone);
@@ -96,6 +112,7 @@ export async function staffDashboard(ctx: TenantContext) {
     expiring: d.expiring.map((e) => ({ memberId: e.memberId, name: e.name, plan: e.plan, endDate: e.endDate })),
     overdue: await overdueSummary(ctx),
     followUps: await followUpSummary(ctx),
+    atTheDoor: hasPermission(ctx, "checkin.perform") ? d.atTheDoor.map((a) => ({ memberId: a.memberId, name: a.name, at: iso(a.at), note: arrivalNote(a, ctx.gym.currency) })) : null,
     todaysClasses: classes.map((c) => ({ id: c.id, startsAt: c.startsAt, className: c.className, classColor: c.classColor, trainer: c.trainer, room: c.room, capacity: c.capacity, booked: c.booked, waitlisted: c.waitlisted, status: c.status })),
   };
 }
@@ -180,6 +197,8 @@ export async function staffMemberProfile(ctx: TenantContext, memberId: string) {
         endReason: m.endReason,
         canUpgrade: changeable && m.canUpgrade,
         canTransfer: changeable && m.canTransfer && hasPermission(ctx, "members.edit"),
+        bonusDays: m.bonusDays,
+        canExtend: writable && m.canExtend && hasPermission(ctx, "payments.record"),
       };
     }),
     visits: p.visits,
@@ -211,22 +230,60 @@ export async function staffCreateMember(ctx: TenantContext, input: MemberInput, 
 
 // ─────────────────────────────── Payments ───────────────────────────────
 
-export async function staffPlans(ctx: TenantContext) {
-  const plans = await listMembershipPlans(ctx);
+export async function staffPlans(ctx: TenantContext, query: { memberId?: string } = {}) {
+  const [plans, offers, audience] = await Promise.all([
+    listMembershipPlans(ctx),
+    listPlanOffers(ctx),
+    query.memberId && hasPermission(ctx, "payments.record") ? saleAudience(ctx, query.memberId).catch(() => null) : Promise.resolve(null),
+  ]);
+  const active = plans.filter((p) => p.isActive);
   return {
     currency: ctx.gym.currency,
     taxRateBps: ctx.gym.taxRateBps,
-    plans: plans
-      .filter((p) => p.isActive)
-      .map((p) => ({ id: p.id, name: p.name, type: p.type, priceMinor: p.priceMinor, durationDays: p.durationDays, classCredits: p.classCredits, maxDiscountPct: p.maxDiscountPct })),
+    plans: active.map((p) => ({
+      id: p.id,
+      name: p.name,
+      type: p.type,
+      priceMinor: p.priceMinor,
+      durationDays: p.durationDays,
+      classCredits: p.classCredits,
+      maxDiscountPct: p.maxDiscountPct,
+      allowCustomExtend: p.allowCustomExtend,
+      extendMinMonthMinor: p.extendMinMonthMinor,
+    })),
     canExceedDiscount: canExceedDiscountLimit(ctx.role),
+    offers: offers
+      .filter((o) => o.status === "on" && active.some((p) => p.id === o.planId) && o.audiences.some((a) => a !== "EXTENDING"))
+      .map((o) => ({ id: o.id, planId: o.planId, name: o.name, extraCount: o.extraCount, extraUnit: o.extraUnit, extraPriceMinor: o.extraPriceMinor, audiences: o.audiences, endsOn: o.endsOn })),
+    audience,
   };
+}
+
+export async function staffExtendOptions(ctx: TenantContext, membershipId: string) {
+  const o = await extendOptions(ctx, membershipId);
+  return {
+    currency: ctx.gym.currency,
+    taxRateBps: o.taxRateBps,
+    today: o.today,
+    member: { id: o.member.id, name: o.member.name },
+    membership: o.membership,
+    plan: o.plan,
+    offers: o.offers,
+    canGoBelowMinimum: o.canGoBelowMinimum,
+    blocked: o.blocked,
+  };
+}
+
+export async function staffExtend(ctx: TenantContext, input: ExtendMembershipInput, meta: RequestMeta) {
+  assertWritable(ctx);
+  const r = await extendMembership(ctx, input, meta);
+  return { membershipId: r.membershipId, days: r.days, endDate: r.endDate, invoiceId: r.invoiceId, totalMinor: r.totalMinor, paidMinor: r.paidMinor };
 }
 
 export async function staffSell(ctx: TenantContext, input: SellMembershipInput, meta: RequestMeta) {
   assertWritable(ctx);
   const r = await sellMembership(ctx, input, meta);
-  return { membershipId: r.membershipId, invoiceId: r.invoiceId, invoiceNumber: formatInvoiceNumber(r.invoiceNumber), totalMinor: r.totalMinor, paidMinor: r.paidMinor, startDate: r.startDate, endDate: r.endDate };
+  return { membershipId: r.membershipId, invoiceId: r.invoiceId, invoiceNumber: formatInvoiceNumber(r.invoiceNumber), totalMinor: r.totalMinor, paidMinor: r.paidMinor, startDate: r.startDate, endDate: r.endDate, bonusDays: r.bonusDays };
 }
 
 export async function staffRecordPayment(ctx: TenantContext, input: { invoiceId: string; amount: number; method: "CASH" | "CARD" | "TRANSFER"; reference: string | null }, meta: RequestMeta) {
@@ -322,6 +379,35 @@ export async function staffTransfer(ctx: TenantContext, input: TransferMembershi
 }
 
 // ─────────────────────────────── Classes ───────────────────────────────
+
+// ─────────────────────────────── Check-ins log ───────────────────────────────
+
+const DOOR_PAGE = 30;
+
+/** One gym-local day of the door log, newest first, 30 at a time. */
+export async function staffCheckIns(ctx: TenantContext, query: { date?: string; result?: "all" | "in" | "out"; cursor?: string }) {
+  const today = todayFor(ctx);
+  const day = doorRange(query.date, query.date, today).to;
+  const range = { from: day, to: day };
+  const page = await listDoorLog(ctx, { ...range, result: query.result ?? "all" }, { take: DOOR_PAGE, cursor: query.cursor });
+  const s = await doorSummary(ctx, range);
+  return {
+    date: day,
+    today,
+    summary: { visits: s.visits, allowed: s.allowed, denied: s.denied },
+    items: page.rows.map((r) => ({
+      id: r.id,
+      at: iso(r.at),
+      allowed: r.result === "ALLOWED",
+      result: r.resultText,
+      how: r.how,
+      location: r.location,
+      member: { id: r.member.id, name: r.member.name },
+      note: { text: r.note.text, tone: r.note.tone },
+    })),
+    nextCursor: page.nextCursor,
+  };
+}
 
 export async function staffClasses(ctx: TenantContext, query: { from?: string; to?: string }) {
   assertCan(ctx, "classes.view");

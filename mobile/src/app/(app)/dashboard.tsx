@@ -66,14 +66,19 @@ export default function DashboardTab() {
               <FollowUpsCard data={d.followUps} />
             </Entrance>
           ) : null}
-          <Entrance index={2} playKey="dash">
+          {d.atTheDoor ? (
+            <Entrance index={2} playKey="dash">
+              <AtTheDoor d={d} tz={tz} onOpen={(id) => router.push({ pathname: "/members/[memberId]", params: { memberId: id } })} onSeeAll={() => router.push("/members/check-ins")} />
+            </Entrance>
+          ) : null}
+          <Entrance index={3} playKey="dash">
             <Tiles d={d} toAlerts={toAlerts} toDues={() => router.push("/members/dues")} />
           </Entrance>
-          <Entrance index={3} playKey="dash">
+          <Entrance index={4} playKey="dash">
             <TodaysClasses d={d} tz={tz} onOpen={(id) => router.push({ pathname: "/classes/[sessionId]", params: { sessionId: id } })} onSeeAll={() => router.push("/classes")} />
           </Entrance>
           {d.expiring.length ? (
-            <Entrance index={4} playKey="dash">
+            <Entrance index={5} playKey="dash">
               <Section title="Expiring soon" action={toAlerts ? { label: "See all", onPress: toAlerts } : undefined}>
                 {d.expiring.slice(0, 5).map((e) => {
                   const when = endsIn(diffDays(d.today, e.endDate));
@@ -170,6 +175,41 @@ function Tiles({ d, toAlerts, toDues }: { d: Dashboard; toAlerts?: () => void; t
         ...(dues ? [dues] : []),
       ]}
     />
+  );
+}
+
+/** Today's latest arrivals (one per member), each with the one thing worth saying at the counter. */
+function AtTheDoor({ d, tz, onOpen, onSeeAll }: { d: Dashboard; tz: string; onOpen: (memberId: string) => void; onSeeAll: () => void }) {
+  const rows = d.atTheDoor ?? [];
+  return (
+    <Section title="At the door" action={{ label: "See all", onPress: onSeeAll }}>
+      {rows.length === 0 ? (
+        <View className="p-4">
+          <Text className="text-base text-muted">Nobody has checked in yet today.</Text>
+        </View>
+      ) : (
+        rows.map((r) => (
+          <Pressable
+            key={r.memberId}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.name}, checked in at ${time(r.at, tz)}, ${r.note.text}`}
+            onPress={() => onOpen(r.memberId)}
+            className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-subtle"
+          >
+            <InitialsAvatar name={r.name} size={40} />
+            <View className="min-w-0 flex-1">
+              <Text numberOfLines={1} className="text-[15px] font-semibold text-ink">
+                {r.name}
+              </Text>
+              <Text numberOfLines={1} className={`text-[13px] ${r.note.tone === "warn" ? "font-semibold text-warn" : "text-muted"}`}>
+                {r.note.text}
+              </Text>
+            </View>
+            <Text className="text-[13px] tabular-nums text-muted">{time(r.at, tz)}</Text>
+          </Pressable>
+        ))
+      )}
+    </Section>
   );
 }
 

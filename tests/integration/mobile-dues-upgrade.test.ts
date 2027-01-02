@@ -3,6 +3,8 @@ import {
   createMemberResponseSchema,
   sellResponseSchema,
   staffDuesResponseSchema,
+  staffExtendOptionsSchema,
+  staffExtendResponseSchema,
   staffMemberProfileSchema,
   staffPlansResponseSchema,
   staffTransferOptionsSchema,
@@ -17,6 +19,8 @@ import * as memberRoute from "@/app/api/mobile/v1/staff/members/[memberId]/route
 import * as membersRoute from "@/app/api/mobile/v1/staff/members/route";
 import * as sellRoute from "@/app/api/mobile/v1/staff/memberships/sell/route";
 import * as transferRoute from "@/app/api/mobile/v1/staff/memberships/transfer/route";
+import * as extendRoute from "@/app/api/mobile/v1/staff/memberships/extend/route";
+import * as extendOptionsRoute from "@/app/api/mobile/v1/staff/memberships/[membershipId]/extend/route";
 import * as transferOptionsRoute from "@/app/api/mobile/v1/staff/memberships/[membershipId]/transfer/route";
 import * as upgradeRoute from "@/app/api/mobile/v1/staff/memberships/upgrade/route";
 import * as upgradeOptionsRoute from "@/app/api/mobile/v1/staff/memberships/[membershipId]/upgrade/route";
@@ -183,5 +187,38 @@ describe("transfer on the phone", () => {
     expect(r.fee?.totalMinor).toBeGreaterThanOrEqual(50000);
 
     expect((await profile(tokens.owner, ids.neha)).memberships.find((m) => m.id === neha.id)?.endReason).toBe("TRANSFERRED");
+  });
+});
+
+describe("offers and extending on the phone", () => {
+  it("lists a plan's offers for a new member, sells with one, and extends from the member page", async () => {
+    const join = await db().planOffer.create({ data: { gymId: w.gymA.id, planId: ids.monthly, name: "Join bonus", extraCount: 15, extraUnit: "DAYS", audiences: ["NEW_MEMBERS"] } });
+    const ext = await db().planOffer.create({ data: { gymId: w.gymA.id, planId: ids.monthly, name: "Extend a week", extraCount: 1, extraUnit: "WEEKS", extraPriceMinor: 20000, audiences: ["EXTENDING"] } });
+    const fresh = await newMember("Priya", "+91 98400 77777");
+
+    const plans = staffPlansResponseSchema.parse((await callApi(plansRoute.GET, { token: tokens.desk, query: { memberId: fresh } })).body);
+    expect(plans.audience).toBe("NEW_MEMBERS");
+    expect(plans.offers.map((o) => o.id)).toEqual([join.id]);
+    expect(plans.plans.find((p) => p.id === ids.monthly)).toMatchObject({ allowCustomExtend: true, extendMinMonthMinor: 0 });
+    expect(staffPlansResponseSchema.parse((await callApi(plansRoute.GET, { token: tokens.desk, query: { memberId: ids.karthik } })).body).audience).toBe("RENEWALS");
+
+    const sold = await sell(tokens.desk, { memberId: fresh, planId: ids.monthly, ...FULL, offer: join.id });
+    expect(sold.status).toBe(201);
+    const sale = sellResponseSchema.parse(sold.body);
+    expect(sale.bonusDays).toBe(15);
+    expect(sale.endDate).toBe(addDays(today(), 44));
+
+    const m = (await profile(tokens.desk, fresh)).memberships.find((x) => x.id === sale.membershipId)!;
+    expect(m).toMatchObject({ bonusDays: 15, canExtend: true });
+
+    const opts = staffExtendOptionsSchema.parse((await callApi(extendOptionsRoute.GET, { token: tokens.desk, params: { membershipId: sale.membershipId } })).body);
+    expect(opts.blocked).toBeNull();
+    expect(opts.offers.map((o) => o.id)).toEqual([ext.id]);
+
+    const done = await callApi(extendRoute.POST, { token: tokens.desk, body: { membershipId: sale.membershipId, offer: ext.id, ...FULL } });
+    expect(done.status).toBe(201);
+    const r = staffExtendResponseSchema.parse(done.body);
+    // ₹200 + 18% tax.
+    expect(r).toMatchObject({ days: 7, endDate: addDays(today(), 51), totalMinor: 23600, paidMinor: 23600 });
   });
 });

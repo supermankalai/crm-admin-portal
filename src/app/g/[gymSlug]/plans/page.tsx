@@ -7,6 +7,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StatusDot } from "@/components/status-dot";
 import { formatMoneyFigure, minorToMajorInput } from "@/domain/money";
 import { listMembershipPlans } from "@/server/services/membership-plans";
+import { listPlanOffers } from "@/server/services/plan-offers";
+import { OFFER_AUDIENCE_LABELS, extraTimeLabel } from "@/domain/offers";
+import { formatDate } from "@/domain/dates";
+import { OfferDialog, OfferRowActions, PresetOffers } from "./offer-dialog";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { onlinePayAvailable } from "@/server/services/online-pay/settings";
 import { ArchivePlanButton } from "./archive-plan-button";
@@ -19,7 +23,8 @@ const TYPE_LABELS: Record<string, string> = { MONTHLY: "Monthly", QUARTERLY: "Qu
 export default async function PlansPage({ params }: { params: Promise<{ gymSlug: string }> }) {
   const ctx = await requireGymAccess((await params).gymSlug);
   if (!hasPermission(ctx, "plans.view")) return <AccessDenied what="membership plans" />;
-  const plans = await listMembershipPlans(ctx);
+  const [plans, offers] = await Promise.all([listMembershipPlans(ctx), listPlanOffers(ctx)]);
+  const offerPlans = plans.map((p) => ({ id: p.id, name: p.name, priceMinor: p.priceMinor, durationDays: p.durationDays }));
   const canManage = hasPermission(ctx, "plans.manage") && ctx.access.writable && !ctx.supportSessionId;
   const online = onlinePayAvailable(ctx);
   const studio = Boolean(ctx.plan?.features.studio);
@@ -116,6 +121,8 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
                       maxTransfers: p.maxTransfers,
                       upgradeCredits: p.upgradeCredits,
                       upgradeDefault: p.upgradeDefault,
+                      allowCustomExtend: p.allowCustomExtend,
+                      extendMinMonth: minorToMajorInput(p.extendMinMonthMinor),
                     }}
                   />
                   <ArchivePlanButton gymSlug={ctx.gym.slug} planId={p.id} name={p.name} activeMemberships={p.activeMemberships} />
@@ -125,6 +132,92 @@ export default async function PlansPage({ params }: { params: Promise<{ gymSlug:
           ))}
         </ul>
       )}
+
+      {plans.length > 0 && (
+        <section className="mt-10 grid gap-4" aria-labelledby="offers-heading">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="offers-heading" className="type-section">
+                Offers
+              </h2>
+              <p className="mt-1 text-[13px] text-muted-foreground">Extra time on a plan, free or for a little more. Staff pick one when selling or extending.</p>
+            </div>
+            {canManage && <OfferDialog gymSlug={ctx.gym.slug} currency={ctx.gym.currency} plans={offerPlans} />}
+          </div>
+          {canManage && <PresetOffers gymSlug={ctx.gym.slug} currency={ctx.gym.currency} plans={offerPlans} />}
+          {offers.length === 0 ? (
+            <p className="rounded-[22px] border border-dashed bg-card px-6 py-8 text-center text-sm text-muted-foreground">No offers yet. Add one, or start from a ready-made offer.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-[22px] border bg-card shadow-card">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="px-5 py-3 font-medium">Offer</th>
+                    <th className="px-3 py-3 font-medium">Plan</th>
+                    <th className="px-3 py-3 font-medium">Extra time</th>
+                    <th className="px-3 py-3 font-medium">Who</th>
+                    <th className="px-3 py-3 font-medium">Dates</th>
+                    <th className="px-3 py-3 text-right font-medium">Used</th>
+                    <th className="px-3 py-3 font-medium">Status</th>
+                    {canManage && <th className="px-5 py-3"><span className="sr-only">Actions</span></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {offers.map((o) => (
+                    <tr key={o.id} className="border-b last:border-0">
+                      <td className="px-5 py-3 font-medium">{o.name}</td>
+                      <td className="px-3 py-3">{o.planName}</td>
+                      <td className="px-3 py-3">
+                        +{extraTimeLabel(o.extraCount, o.extraUnit)}{" "}
+                        <span className="text-muted-foreground">{o.extraPriceMinor === 0 ? "free" : `for ${figure(o.extraPriceMinor)}`}</span>
+                      </td>
+                      <td className="px-3 py-3 text-[13px]">{o.audiences.map((a) => OFFER_AUDIENCE_LABELS[a]).join(", ")}</td>
+                      <td className="px-3 py-3 text-[13px] text-muted-foreground">
+                        {o.startsOn || o.endsOn ? `${o.startsOn ? formatDate(o.startsOn) : "Now"} – ${o.endsOn ? formatDate(o.endsOn) : "no end"}` : "Any time"}
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">{o.used.toLocaleString("en-IN")}</td>
+                      <td className="px-3 py-3">
+                        <StatusDot tone={o.status === "on" ? "good" : "neutral"}>{OFFER_STATUS[o.status]}</StatusDot>
+                      </td>
+                      {canManage && (
+                        <td className="px-5 py-2">
+                          <OfferRowActions
+                            gymSlug={ctx.gym.slug}
+                            offerId={o.id}
+                            name={o.name}
+                            isActive={o.isActive}
+                            editing={
+                              <OfferDialog
+                                gymSlug={ctx.gym.slug}
+                                currency={ctx.gym.currency}
+                                plans={offerPlans}
+                                offer={{
+                                  offerId: o.id,
+                                  planId: o.planId,
+                                  name: o.name,
+                                  extraCount: o.extraCount,
+                                  extraUnit: o.extraUnit,
+                                  extraPrice: minorToMajorInput(o.extraPriceMinor),
+                                  audiences: o.audiences,
+                                  startsOn: o.startsOn ?? "",
+                                  endsOn: o.endsOn ?? "",
+                                  isActive: o.isActive,
+                                }}
+                              />
+                            }
+                          />
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }
+
+const OFFER_STATUS = { on: "On", ended: "Ended", upcoming: "Not started", off: "Off" } as const;

@@ -97,6 +97,23 @@ describe("words on coloured backgrounds stay dark enough to read", () => {
     for (const t of [TOKENS.dark, TOKENS.light]) for (const bg of [t.card, t.subtle]) expect(contrastRatio(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
+  const extraReply = (extra: Record<string, unknown>) => ({
+    member: { name: "Priya Raman", memberNumber: "M-0042", photoUrl: null, gender: null },
+    current: { id: "ms1", planName: "Monthly", planType: "MONTHLY", state: "active", startDate: "2026-12-01", endDate: "2027-02-15", daysRemaining: 45, classCreditsRemaining: null, frozen: null, cancelledAt: null, ...extra },
+    upcoming: [], past: [], renewal: null, rules: { bookingDaysAhead: 7, cancelHoursBefore: 2 },
+  });
+  it("membership card: extra days from an offer or extending are shown", async () => {
+    routes["GET /member/membership"] = extraReply({ bonusDays: 46 });
+    await show(<MembershipScreen />);
+    expect(await screen.findByText("Includes 46 extra days")).toBeTruthy();
+  });
+  it("membership card: no extra-days line when there are none (or an older server leaves it out)", async () => {
+    routes["GET /member/membership"] = extraReply({});
+    await show(<MembershipScreen />);
+    await screen.findByText("45 days left");
+    expect(screen.queryByText(/extra day/)).toBeNull();
+  });
+
   it("photo viewer: Delete photo reads on the black viewer in Light too", async () => {
     mockParams = { id: "p1", takenOn: "2026-12-01" };
     routes["GET /member/progress"] = { entries: [], photos: [{ id: "p1", url: "/p1.jpg", takenOn: "2026-12-01" }] };

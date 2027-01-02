@@ -41,6 +41,8 @@ const NEW_PLAN: MembershipPlanFormValues = {
   maxTransfers: 1,
   upgradeCredits: ["UNUSED_DAYS", "FROM_START"],
   upgradeDefault: "UNUSED_DAYS",
+  allowCustomExtend: true,
+  extendMinMonth: "0",
 };
 
 const WAY_HELP: Record<(typeof UPGRADE_CREDITS)[number], string> = {
@@ -58,6 +60,7 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
   const type = useWatch({ control: form.control, name: "type" });
   const allowFreeze = useWatch({ control: form.control, name: "allowFreeze" });
   const allowTransfer = useWatch({ control: form.control, name: "allowTransfer" });
+  const allowCustomExtend = useWatch({ control: form.control, name: "allowCustomExtend" });
   const allowUpgrade = useWatch({ control: form.control, name: "allowUpgrade" });
   const price = useWatch({ control: form.control, name: "price" });
   const maxDiscountPct = useWatch({ control: form.control, name: "maxDiscountPct" });
@@ -235,6 +238,24 @@ export function PlanDialog({ gymSlug, currency, plan, online = false }: { gymSlu
                     {msg("maxTransfers")}
                   </div>
                 </>
+              )}
+            </fieldset>
+
+            <fieldset className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+              <legend className="px-1 text-sm font-medium">Extra time</legend>
+              <div className="grid gap-1 sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" {...form.register("allowCustomExtend")} /> Allow custom extra time
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">Staff can add any number of days, weeks or months when selling or extending, not only this plan&apos;s offers.</p>
+              </div>
+              {allowCustomExtend && (
+                <div className="grid content-start gap-2">
+                  <Label htmlFor={id("extendMinMonth")}>Lowest price a month ({currency})</Label>
+                  <Input id={id("extendMinMonth")} inputMode="decimal" {...form.register("extendMinMonth")} aria-invalid={!!errors.extendMinMonth} />
+                  {msg("extendMinMonth")}
+                  <p className="text-xs text-muted-foreground">Worked out per day. 0 = it may be free. Owners and managers can go lower with a reason.</p>
+                </div>
               )}
             </fieldset>
 

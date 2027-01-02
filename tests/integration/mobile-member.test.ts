@@ -147,6 +147,18 @@ describe("membership", () => {
     expect(r.body.renewal).toBeNull();
     expect(r.body.rules).toEqual({ bookingDaysAhead: 14, cancelHoursBefore: 2 });
   });
+
+  it("says how many extra days (offers, extending) the membership includes", async () => {
+    const db = getOwnerDb();
+    const ms = await db.membership.findFirstOrThrow({ where: { memberId: members.bea.memberId } });
+    await db.membership.update({ where: { id: ms.id }, data: { bonusDays: 15 } });
+    try {
+      const r = await callApi<{ current: { bonusDays: number } }>(membershipRoute.GET, { token: await memberToken("bea") });
+      expect(r.body.current.bonusDays).toBe(15);
+    } finally {
+      await db.membership.update({ where: { id: ms.id }, data: { bonusDays: 0 } });
+    }
+  });
 });
 
 describe("class booking", () => {

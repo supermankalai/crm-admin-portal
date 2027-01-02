@@ -26,6 +26,7 @@ export type NavIcon =
   | "billing"
   | "announcements"
   | "workouts"
+  | "diet"
   | "pt"
   | "ptClients"
   | "leads"
@@ -50,6 +51,7 @@ export type NavItem = { label: string; path: string; icon: NavIcon; permission: 
 export const GYM_NAV: NavItem[] = [
   { label: "Dashboard", path: "dashboard", icon: "dashboard", permission: "dashboard.view", hub: "desk", keywords: ["desk", "home", "today"] },
   { label: "Members", path: "members", icon: "members", permission: "members.view", hub: "members", keywords: ["clients", "people", "trial"] },
+  { label: "Check-ins", path: "check-ins", icon: "visits", permission: "checkin.perform", hub: "members", keywords: ["attendance", "door", "at the door", "fingerprint", "turned away", "visits log"] },
   { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "receipts"] },
   { label: "Pending payments", path: "payments/pending", icon: "dues", permission: "payments.view", hub: "money", keywords: ["dues", "owed", "overdue", "part payment", "balance", "collect"] },
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },
@@ -58,6 +60,7 @@ export const GYM_NAV: NavItem[] = [
   { label: "PT clients", path: "pt/clients", icon: "ptClients", permission: "workouts.manage", hub: "classes", keywords: ["pt", "personal training", "clients", "trainer", "sessions left"] },
   { label: "Personal training", path: "pt", icon: "pt", permission: "workouts.manage", hub: "classes", keywords: ["pt", "trainer", "packages", "sessions"] },
   { label: "Workout plans", path: "workouts", icon: "workouts", permission: "workouts.manage", hub: "classes", keywords: ["exercise", "routine"] },
+  { label: "Diet plans", path: "diet", icon: "diet", permission: "workouts.manage", hub: "classes", keywords: ["diet", "meal plan", "nutrition", "food", "calories", "protein"] },
   { label: "Leads", path: "marketing", icon: "leads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["marketing", "enquiries", "lead board", "follow up", "trial"] },
   { label: "Lead forms", path: "marketing/forms", icon: "forms", permission: "marketing.manage", hub: "grow", feature: "marketing", group: "Find members", keywords: ["join page", "qr", "poster", "marketing"] },
   { label: "Meta ads", path: "marketing/meta", icon: "ads", permission: "leads.view", hub: "grow", feature: "marketing", group: "Find members", keywords: ["facebook", "instagram", "ads", "marketing"] },

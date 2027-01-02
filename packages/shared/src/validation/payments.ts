@@ -3,6 +3,7 @@ import { isDateString } from "../domain/dates";
 import { parseMajorToMinor } from "../domain/money";
 import { normalisePhone } from "../domain/phone";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
+import { EXTRA_MAX, EXTRA_UNITS } from "../domain/offers";
 
 const id = z.string().trim().min(1).max(64);
 
@@ -87,15 +88,66 @@ function toSale<T extends PayValues & { discount: string; discountReason: string
   };
 }
 
+/**
+ * Extra time: none, one of the plan's offers (its id), or custom (count, unit and price). Left out
+ * (older phone apps) is none.
+ */
+const extraFields = {
+  offer: z.string().trim().max(64).default(""),
+  extraCount: z.string().trim().default(""),
+  extraUnit: z.enum(EXTRA_UNITS).default("DAYS"),
+  extraPrice: z.string().trim().default(""),
+  extraReason: z.string().trim().max(200).default(""),
+};
+type ExtraValues = { offer: string; extraCount: string; extraUnit: (typeof EXTRA_UNITS)[number]; extraPrice: string; extraReason: string };
+
+function checkExtra(v: ExtraValues, ctx: z.RefinementCtx) {
+  if (v.offer !== "custom") return;
+  const n = Number(v.extraCount);
+  if (!Number.isInteger(n) || n < 1 || n > EXTRA_MAX[v.extraUnit]) {
+    ctx.addIssue({ code: "custom", path: ["extraCount"], message: `Enter 1 to ${EXTRA_MAX[v.extraUnit]}` });
+  }
+  if (v.extraPrice !== "" && parseMajorToMinor(v.extraPrice) === null) {
+    ctx.addIssue({ code: "custom", path: ["extraPrice"], message: "Enter the price like 500, or 0 for free" });
+  }
+}
+
+export type ExtraChoice = { kind: "none" } | { kind: "offer"; offerId: string } | { kind: "custom"; count: number; unit: (typeof EXTRA_UNITS)[number]; priceMinor: number; reason: string | null };
+
+function toExtra({ offer, extraCount, extraUnit, extraPrice, extraReason }: ExtraValues): ExtraChoice {
+  if (offer === "") return { kind: "none" };
+  if (offer !== "custom") return { kind: "offer", offerId: offer };
+  return { kind: "custom", count: Number(extraCount), unit: extraUnit, priceMinor: extraPrice === "" ? 0 : (parseMajorToMinor(extraPrice) as number), reason: extraReason === "" ? null : extraReason };
+}
+
 export const sellMembershipSchema = z
   .object({
     memberId: id,
     planId: id,
     startDate: z.string().trim().refine(isDateString, "Choose a start date"),
     ...saleFields,
+    ...extraFields,
   })
-  .superRefine(checkSale)
-  .transform(toSale);
+  .superRefine((v, ctx) => {
+    checkSale(v, ctx);
+    checkExtra(v, ctx);
+  })
+  .transform(({ offer, extraCount, extraUnit, extraPrice, extraReason, ...v }) => ({ ...toSale(v), extra: toExtra({ offer, extraCount, extraUnit, extraPrice, extraReason }) }));
+
+/** Extend a membership someone already has: an offer for extending, or custom extra time. */
+export const extendMembershipSchema = z
+  .object({ membershipId: id, ...extraFields, offer: z.string().trim().min(1, "Choose an offer or custom extra time").max(64), ...payAtSaleFields })
+  .superRefine((v, ctx) => {
+    checkExtra(v, ctx);
+    checkPayment(v, ctx);
+  })
+  .transform(({ offer, extraCount, extraUnit, extraPrice, extraReason, ...v }) => ({
+    ...v,
+    amountMinor: amountMinorOf(v),
+    extra: toExtra({ offer, extraCount, extraUnit, extraPrice, extraReason }) as Exclude<ExtraChoice, { kind: "none" }>,
+  }));
+export type ExtendMembershipInput = z.output<typeof extendMembershipSchema>;
+export type ExtendMembershipFormValues = z.input<typeof extendMembershipSchema>;
 
 /**
  * Upgrade to a plan that costs more. Some money is taken now ("pay later" is not offered): an unpaid
@@ -146,5 +198,5 @@ export const refundSchema = z.object({
 export const voidInvoiceSchema = z.object({ invoiceId: id, reason: z.string().trim().min(3, "Give a reason").max(300) });
 
 /** Discount fields are optional for callers that build the input themselves (tests, older code). */
-export type SellMembershipInput = Omit<z.output<typeof sellMembershipSchema>, "discountMinor" | "discountReason"> & { discountMinor?: number; discountReason?: string | null };
+export type SellMembershipInput = Omit<z.output<typeof sellMembershipSchema>, "discountMinor" | "discountReason" | "extra"> & { discountMinor?: number; discountReason?: string | null; extra?: ExtraChoice };
 export type SellMembershipFormValues = z.input<typeof sellMembershipSchema>;

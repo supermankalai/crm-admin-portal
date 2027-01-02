@@ -22,8 +22,9 @@ import { cancelMembership, freezeMembership, unfreezeMembership } from "@/server
 import { approveFreezeRequest, declineFreezeRequest } from "@/server/services/members/freeze-requests";
 import { declineFreezeSchema } from "@/lib/validation/guest-freeze";
 import { createMemberAppInvite, setMemberAppAccess } from "@/server/services/member-app-invites";
-import { transferMembershipSchema, upgradeMembershipSchema } from "@/lib/validation/payments";
+import { extendMembershipSchema, transferMembershipSchema, upgradeMembershipSchema } from "@/lib/validation/payments";
 import { transferMembership, upgradeMembership } from "@/server/services/members/plan-change";
+import { extendMembership } from "@/server/services/members/extend";
 
 const refresh = (slug: string, memberId?: string) => {
   revalidatePath(`/g/${slug}/members`);
@@ -102,6 +103,13 @@ export const cancelMembershipAction = gymAction({ permission: "members.edit", sc
 
 export const upgradeMembershipAction = gymAction({ permission: "payments.record", schema: upgradeMembershipSchema, write: true }, async (ctx, input) => {
   const result = await upgradeMembership(ctx, input, await getRequestMeta());
+  refresh(ctx.gym.slug, result.memberId);
+  revalidatePath(`/g/${ctx.gym.slug}/payments`);
+  return result;
+});
+
+export const extendMembershipAction = gymAction({ permission: "payments.record", schema: extendMembershipSchema, write: true }, async (ctx, input) => {
+  const result = await extendMembership(ctx, input, await getRequestMeta());
   refresh(ctx.gym.slug, result.memberId);
   revalidatePath(`/g/${ctx.gym.slug}/payments`);
   return result;

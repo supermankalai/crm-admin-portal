@@ -3,7 +3,10 @@ import { changePasswordSchema } from "../validation/auth";
 import { BANNER_ACTIONS, BANNER_KINDS, BANNER_THEMES } from "../domain/banners";
 import { CALL_OUTCOMES } from "../domain/follow-ups";
 import { DUES_VIEWS } from "../domain/dues";
+import { DOOR_RESULTS } from "../domain/door-log";
+import { DAY_TYPES, DIET_CATEGORIES, DIET_GOALS, FOOD_TYPES, MEAL_LOG_STATUSES } from "../domain/diet";
 import { UPGRADE_CREDITS } from "../domain/plan-change";
+import { EXTRA_UNITS, OFFER_AUDIENCES } from "../domain/offers";
 import { GENDERS } from "../domain/gender";
 import { LEAD_STAGES } from "../domain/marketing";
 import { PURCHASE_STATUSES } from "../domain/online-pay";
@@ -244,6 +247,8 @@ export const membershipViewSchema = z.object({
   endDate: dateOnly,
   daysRemaining: z.number().int(),
   classCreditsRemaining: z.number().int().nullable(),
+  /** Extra days on top of the plan (an offer, or extended). */
+  bonusDays: z.number().int().default(0),
   frozen: z.object({ from: dateOnly, to: dateOnly }).nullable(),
   cancelledAt: isoDateTime.nullable(),
 });
@@ -433,6 +438,11 @@ export const staffDashboardResponseSchema = z.object({
   overdue: z.object({ count: z.number().int(), totalMinor: z.number().int() }).nullable(),
   /** Lead follow-ups for the Dashboard card: null when not available, absent from older servers. */
   followUps: followUpSummarySchema.nullable().optional(),
+  /** Today's latest arrivals (one per member, newest first) for staff who check members in; null otherwise, absent from older servers. */
+  atTheDoor: z
+    .array(z.object({ memberId: z.string(), name: z.string(), at: isoDateTime, note: z.object({ text: z.string(), tone: z.enum(["warn", "muted"]) }) }))
+    .nullable()
+    .optional(),
   todaysClasses: z.array(
     z.object({
       id: z.string(),
@@ -498,6 +508,9 @@ export const staffMemberProfileSchema = z.object({
       /** The caller may open Upgrade / Transfer for it now (the page says why if it's blocked). */
       canUpgrade: z.boolean(),
       canTransfer: z.boolean(),
+      /** Extra days on top of the plan, and whether the caller may add more now. */
+      bonusDays: z.number().int().default(0),
+      canExtend: z.boolean().default(false),
     })
   ),
   visits: z.object({ last30Days: z.number().int(), total: z.number().int() }),
@@ -516,12 +529,42 @@ export const staffMemberProfileSchema = z.object({
 export const createMemberResponseSchema = z.object({ memberId: z.string(), memberNumber: z.string() });
 export const recordPaymentResponseSchema = z.object({ paymentId: z.string(), invoiceStatus: z.enum(["OPEN", "PAID", "VOID"]), amountPaidMinor: z.number().int() });
 
+export const staffPlansQuerySchema = z.object({ memberId: z.string().min(1).max(64).optional() });
+
+/** An offer staff can pick now: extra time, free or for an extra price. */
+export const staffOfferSchema = z.object({
+  id: z.string(),
+  planId: z.string(),
+  name: z.string(),
+  extraCount: z.number().int(),
+  extraUnit: z.enum(EXTRA_UNITS),
+  extraPriceMinor: z.number().int(),
+  audiences: z.array(z.enum(OFFER_AUDIENCES)),
+  endsOn: dateOnly.nullable(),
+});
+
 export const staffPlansResponseSchema = z.object({
   currency: z.string(),
   taxRateBps: z.number().int(),
-  plans: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), priceMinor: z.number().int(), durationDays: z.number().int(), classCredits: z.number().int().nullable(), maxDiscountPct: z.number().int() })),
-  /** Owners and managers may give more than a plan's discount limit. */
+  plans: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      type: z.string(),
+      priceMinor: z.number().int(),
+      durationDays: z.number().int(),
+      classCredits: z.number().int().nullable(),
+      maxDiscountPct: z.number().int(),
+      allowCustomExtend: z.boolean().default(false),
+      extendMinMonthMinor: z.number().int().default(0),
+    })
+  ),
+  /** Owners and managers may give more than a plan's discount limit (and go below the lowest price for extra time). */
   canExceedDiscount: z.boolean(),
+  /** Offers on now for new members or renewals. */
+  offers: z.array(staffOfferSchema).default([]),
+  /** With ?memberId: new member or renewal, which decides the offers they can get. */
+  audience: z.enum(OFFER_AUDIENCES).nullable().default(null),
 });
 
 export const sellResponseSchema = z.object({
@@ -532,6 +575,7 @@ export const sellResponseSchema = z.object({
   paidMinor: z.number().int(),
   startDate: dateOnly,
   endDate: dateOnly,
+  bonusDays: z.number().int().default(0),
 });
 
 export const staffAlertsResponseSchema = z.object({
@@ -1067,6 +1111,36 @@ export const purchaseStatusSchema = z.object({
   message: z.string().nullable(),
 });
 
+// ─────────────────────────────── Check-ins log (staff) ───────────────────────────────
+
+export const staffCheckInsQuerySchema = z.object({
+  /** The gym-local day to show; today when left out. */
+  date: dateOnly.optional(),
+  result: z.enum(DOOR_RESULTS).optional(),
+  cursor: z.string().regex(/^[a-z0-9]{10,40}$/).optional(),
+});
+
+export const staffCheckInsResponseSchema = z.object({
+  date: dateOnly,
+  today: dateOnly,
+  summary: z.object({ visits: z.number().int(), allowed: z.number().int(), denied: z.number().int() }),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      at: isoDateTime,
+      allowed: z.boolean(),
+      /** "Let in", or why the door stayed shut: "Expired", "Frozen", "No membership". */
+      result: z.string(),
+      /** "Fingerprint", "QR code", "Desk · by Divya". */
+      how: z.string(),
+      location: z.string(),
+      member: z.object({ id: z.string(), name: z.string() }),
+      note: z.object({ text: z.string(), tone: z.enum(["warn", "muted"]) }),
+    })
+  ),
+  nextCursor: z.string().nullable(),
+});
+
 // ─────────────────────────────── Pending payments, upgrade, transfer (staff) ───────────────────────────────
 
 export const staffDuesQuerySchema = z.object({ view: z.enum(DUES_VIEWS).optional() });
@@ -1124,6 +1198,28 @@ export const staffUpgradeOptionsSchema = z.object({
 
 export const staffUpgradeResponseSchema = sellResponseSchema.extend({ creditMinor: z.number().int() });
 
+export const staffExtendOptionsSchema = z.object({
+  currency: z.string(),
+  taxRateBps: z.number().int(),
+  today: dateOnly,
+  member: z.object({ id: z.string(), name: z.string() }),
+  membership: z.object({ id: z.string(), planName: z.string(), startDate: dateOnly, endDate: dateOnly, state: z.string(), bonusDays: z.number().int() }),
+  plan: z.object({ priceMinor: z.number().int(), durationDays: z.number().int(), allowCustomExtend: z.boolean(), extendMinMonthMinor: z.number().int() }),
+  offers: z.array(staffOfferSchema.omit({ planId: true, audiences: true })),
+  canGoBelowMinimum: z.boolean(),
+  /** Why it can't be extended now, or null. */
+  blocked: z.string().nullable(),
+});
+
+export const staffExtendResponseSchema = z.object({
+  membershipId: z.string(),
+  days: z.number().int(),
+  endDate: dateOnly,
+  invoiceId: z.string().nullable(),
+  totalMinor: z.number().int(),
+  paidMinor: z.number().int(),
+});
+
 export const staffTransferOptionsSchema = z.object({
   currency: z.string(),
   taxRateBps: z.number().int(),
@@ -1140,4 +1236,84 @@ export const staffTransferResponseSchema = z.object({
   daysLeft: z.number().int(),
   endDate: dateOnly,
   fee: z.object({ invoiceNumber: z.string(), totalMinor: z.number().int(), paidMinor: z.number().int() }).nullable(),
+});
+
+// ─────────────────────────────── Diet plans ───────────────────────────────
+
+const dietTotalsSchema = z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() });
+
+export const dietFoodItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: z.enum(DIET_CATEGORIES),
+  foodType: z.enum(FOOD_TYPES),
+  portion: z.string(),
+  kcal: z.number().int(),
+  /** Tenths of a gram. */
+  proteinDg: z.number().int(),
+  carbsDg: z.number().int(),
+  fatDg: z.number().int(),
+  /** A signed link (the gym's own photo) or a path to a built-in photo, relative to the API host. */
+  photoUrl: z.string().nullable(),
+});
+
+export const memberDietMealSchema = z.object({
+  id: z.string(),
+  dayType: z.enum(DAY_TYPES),
+  name: z.string(),
+  /** Minutes after midnight, gym time. */
+  atMinute: z.number().int().nullable(),
+  /** qtyTenths: portions in tenths (15 = 1.5 portions). Swap items are what the member may eat instead. */
+  items: z.array(z.object({ qtyTenths: z.number().int(), isSwap: z.boolean(), food: dietFoodItemSchema })),
+  log: z.object({ status: z.enum(MEAL_LOG_STATUSES), swapFoodId: z.string().nullable(), photoUrl: z.string().nullable() }).nullable(),
+});
+
+export const memberDietQuerySchema = z.object({ date: dateOnly.optional() });
+
+export const memberDietResponseSchema = z.union([
+  z.object({ plan: z.null() }),
+  z.object({
+    plan: z.object({ id: z.string(), title: z.string(), goal: z.enum(DIET_GOALS), foodType: z.enum(FOOD_TYPES), trainer: z.string(), notes: z.string().nullable(), hasRestDay: z.boolean(), reviewOn: dateOnly.nullable() }),
+    date: dateOnly,
+    today: dateOnly,
+    dayType: z.enum(DAY_TYPES),
+    targets: dietTotalsSchema,
+    planned: dietTotalsSchema,
+    eaten: dietTotalsSchema,
+    water: z.object({ glasses: z.number().int(), goal: z.number().int() }),
+    meals: z.array(memberDietMealSchema),
+    week: z.object({ pct: z.number().int().nullable(), followed: z.number().int(), counted: z.number().int() }),
+  }),
+]);
+
+export const mealIdParamsSchema = z.object({ mealId: z.string().min(1).max(64) });
+export const mealPhotoBodySchema = z.object({ onDate: dateOnly });
+
+export const shoppingQuerySchema = z.object({ days: z.enum(["3", "7"]).default("7") });
+export const memberShoppingResponseSchema = z.object({
+  plan: z.object({ id: z.string(), title: z.string() }).nullable(),
+  days: z.number().int(),
+  from: dateOnly,
+  to: dateOnly.optional(),
+  groups: z.array(z.object({ category: z.enum(DIET_CATEGORIES), label: z.string(), rows: z.array(z.object({ food: dietFoodItemSchema, tenths: z.number().int(), label: z.string() })) })),
+});
+
+export const trainerDietCheckResponseSchema = z.object({
+  weekStart: dateOnly,
+  weekEnd: dateOnly,
+  needHelp: z.number().int(),
+  rows: z.array(
+    z.object({
+      memberId: z.string(),
+      name: z.string(),
+      planId: z.string(),
+      planTitle: z.string(),
+      /** Null until a meal is due this week. */
+      pct: z.number().int().nullable(),
+      followed: z.number().int(),
+      counted: z.number().int(),
+      mostMissed: z.object({ name: z.string(), times: z.number().int() }).nullable(),
+      lastLoggedAt: isoDateTime.nullable(),
+    })
+  ),
 });

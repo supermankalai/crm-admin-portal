@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { priceMembershipSale, renewalStartDate } from "@fitcrm/shared/domain/billing";
-import { isDateString } from "@fitcrm/shared/domain/dates";
+import { addDays, isDateString } from "@fitcrm/shared/domain/dates";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, sellMembershipSchema } from "@fitcrm/shared/validation/payments";
 import { BandTail, BandText } from "@/components/band-header";
 import { ChoiceCards, FormCard } from "@/components/blocks";
@@ -16,6 +16,8 @@ import { useSession } from "@/hooks/use-session";
 import { errorMessage, fieldErrorsOf } from "@/lib/errors";
 import { date, localDay, money, wholeMoney } from "@/lib/format";
 import { discountCheck } from "@/lib/plan-change";
+import { ExtraTimeFields } from "@/components/extra-time";
+import { extraSummary, NO_EXTRA, type ExtraValue } from "@/lib/extra-time";
 import { useSellMembership, useStaffMember, useStaffPlans, type StaffMemberProfile } from "@/lib/staff-queries";
 
 type Values = z.input<typeof sellMembershipSchema>;
@@ -29,7 +31,7 @@ const PAY_NOW = [
 /** Sell or renew: pick a plan, see the price with tax, and take payment now or later. */
 export default function SellMembership() {
   const { memberId } = useLocalSearchParams<{ memberId: string }>();
-  const plans = useStaffPlans();
+  const plans = useStaffPlans(memberId);
   const member = useStaffMember(memberId);
   const { gym } = useSession();
   const [today] = useState(() => localDay(new Date().toISOString(), gym?.timezone ?? "UTC"));
@@ -57,6 +59,7 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
   const sell = useSellMembership();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [extra, setExtra] = useState<ExtraValue>(NO_EXTRA);
   const latestEnd = profile.memberships.filter((m) => m.state === "active" || m.state === "frozen" || m.state === "upcoming").reduce<string | null>((acc, m) => (!acc || m.endDate > acc ? m.endDate : acc), null);
   const form = useForm<Values, unknown, z.output<typeof sellMembershipSchema>>({
     resolver: zodResolver(sellMembershipSchema),
@@ -67,13 +70,22 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
   // The plan's discount limit, explained before the tap; the server checks it again.
   const disc = discountCheck({ plan, canExceed: plans.canExceedDiscount, text: discount ?? "", money: (m) => wholeMoney(m, plans.currency) });
   const off = disc.blocked ? 0 : (disc.discountMinor ?? 0);
-  const price = isDateString(startDate) ? priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - off }, plans.taxRateBps, startDate, today) : null;
+  // The plan's offers this member can get (new member or renewal), plus custom extra time.
+  const offers = plans.offers.filter((o) => o.planId === plan.id && (plans.audience ? o.audiences.includes(plans.audience) : true));
+  const planEnd = isDateString(startDate) ? addDays(startDate, plan.durationDays - 1) : null;
+  const extraInfo = extraSummary(extra, offers, plan, planEnd, plans.canExceedDiscount, (m) => wholeMoney(m, plans.currency));
+  const extraBlocked = extra.offer !== "" && extraInfo.problem !== null;
+  const base = isDateString(startDate) ? priceMembershipSale({ ...plan, priceMinor: plan.priceMinor - off + extraInfo.priceMinor }, plans.taxRateBps, startDate, today) : null;
+  const price = base && extraInfo.newEnd && extra.offer !== "" && !extraBlocked ? { ...base, endDate: extraInfo.newEnd } : base;
 
   const submit = form.handleSubmit(async () => {
     setError(null);
     try {
-      const r = await sell.mutateAsync(form.getValues());
-      setDone(`${plan.name} sold, ${date(r.startDate)} – ${date(r.endDate)}. Invoice ${r.invoiceNumber}: ${money(r.paidMinor, plans.currency)} of ${money(r.totalMinor, plans.currency)} paid.`);
+      if (extraBlocked) return;
+      const r = await sell.mutateAsync({ ...form.getValues(), ...extra });
+      setDone(
+        `${plan.name} sold, ${date(r.startDate)} – ${date(r.endDate)}${r.bonusDays > 0 ? ` (${r.bonusDays} extra days)` : ""}. Invoice ${r.invoiceNumber}: ${money(r.paidMinor, plans.currency)} of ${money(r.totalMinor, plans.currency)} paid.`
+      );
     } catch (e) {
       for (const [k, v] of Object.entries(fieldErrorsOf(e))) form.setError(k as keyof Values, { message: v });
       setError(errorMessage(e));
@@ -106,7 +118,18 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
           <Controller
             control={form.control}
             name="planId"
-            render={({ field: f }) => <ChoiceCards label="Plan" options={plans.plans.map((p) => ({ value: p.id, title: p.name, right: wholeMoney(p.priceMinor, plans.currency) }))} value={f.value} onChange={f.onChange} />}
+            render={({ field: f }) => (
+              <ChoiceCards
+                label="Plan"
+                options={plans.plans.map((p) => ({ value: p.id, title: p.name, right: wholeMoney(p.priceMinor, plans.currency) }))}
+                value={f.value}
+                onChange={(v) => {
+                  f.onChange(v);
+                  // Offers belong to a plan.
+                  setExtra((x) => (x.offer === "custom" ? x : NO_EXTRA));
+                }}
+              />
+            )}
           />
           <Controller
             control={form.control}
@@ -114,6 +137,23 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
             render={({ field: f, fieldState }) => <TextField label="Start date" value={f.value} onChangeText={f.onChange} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" error={fieldState.error?.message} />}
           />
         </FormCard>
+        {offers.length > 0 || plan.allowCustomExtend ? (
+          <FormCard title="Extra time">
+            <Text className="text-[13px] text-muted">
+              {plans.audience === "NEW_MEMBERS" ? "Offers for new members joining." : plans.audience === "RENEWALS" ? "Offers for members renewing." : "Offers on this plan."}
+            </Text>
+            <ExtraTimeFields
+              offers={offers}
+              plan={plan}
+              value={extra}
+              onChange={setExtra}
+              summary={extraInfo}
+              canGoBelow={plans.canExceedDiscount}
+              money={(m) => wholeMoney(m, plans.currency)}
+              allowNone
+            />
+          </FormCard>
+        ) : null}
         <FormCard title="Discount">
           <Controller
             control={form.control}
@@ -149,7 +189,8 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
               {price.classCredits !== null ? ` · ${price.classCredits} classes` : ""}
             </Text>
             <Text className="text-sm text-ink">
-              {off > 0 ? `${money(plan.priceMinor, plans.currency)} − ${money(off, plans.currency)} discount = ` : ""}
+              {off > 0 ? `${money(plan.priceMinor, plans.currency)} − ${money(off, plans.currency)} discount${extraInfo.priceMinor > 0 && !extraBlocked ? "" : " ="} ` : ""}
+              {extraInfo.priceMinor > 0 && !extraBlocked ? `${off > 0 ? "" : money(plan.priceMinor, plans.currency)} + ${money(extraInfo.priceMinor, plans.currency)} extra time = ` : ""}
               {money(price.subtotalMinor, plans.currency)} + tax {money(price.taxMinor, plans.currency)}
             </Text>
             <Text className="text-[30px] font-bold leading-9 text-ink">{money(price.totalMinor, plans.currency)}</Text>
@@ -179,7 +220,7 @@ function SellForm({ memberId, profile, plans, today }: { memberId: string; profi
         </FormCard>
         <FormError message={error} />
         {!online ? <FormError message="You're offline. Selling needs a connection." /> : null}
-        <Button label={price ? `Sell for ${money(price.totalMinor, plans.currency)}` : "Sell membership"} icon="card-outline" onPress={submit} loading={sell.isPending} disabled={!online || disc.blocked} />
+        <Button label={price ? `Sell for ${money(price.totalMinor, plans.currency)}` : "Sell membership"} icon="card-outline" onPress={submit} loading={sell.isPending} disabled={!online || disc.blocked || extraBlocked} />
       </View>
     </ScrollView>
   );

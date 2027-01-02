@@ -61,7 +61,7 @@ export async function memberListWhere(ctx: TenantContext, tx: Tx, filters: Membe
   return { AND: status === "nofinger" ? [...base, { id: { notIn: await enrolledMemberIds(tx, ctx.gym.id) } }] : base };
 }
 
-function searchWhere(ctx: TenantContext, q: string | undefined): Prisma.MemberWhereInput {
+export function searchWhere(ctx: TenantContext, q: string | undefined): Prisma.MemberWhereInput {
   const search = parseMemberSearch(q);
   switch (search.kind) {
     case "memberNumber":

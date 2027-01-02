@@ -13,10 +13,10 @@ import { mobileKey } from "./crypto";
 
 export const FILE_URL_TTL_SECONDS = 5 * 60;
 
-type FileKind = "file" | "photo" | "studio";
-const ROUTES: Record<FileKind, string> = { file: "/api/mobile/v1/files/", photo: "/api/mobile/v1/progress-photos/", studio: "/api/mobile/v1/studio/clips/" };
-const SUFFIX: Record<FileKind, string> = { file: "", photo: "", studio: "/video" };
-const TTL: Record<FileKind, number> = { file: FILE_URL_TTL_SECONDS, photo: FILE_URL_TTL_SECONDS, studio: STUDIO_LIMITS.linkTtlSeconds };
+type FileKind = "file" | "photo" | "meal" | "studio";
+const ROUTES: Record<FileKind, string> = { file: "/api/mobile/v1/files/", photo: "/api/mobile/v1/progress-photos/", meal: "/api/mobile/v1/meal-photos/", studio: "/api/mobile/v1/studio/clips/" };
+const SUFFIX: Record<FileKind, string> = { file: "", photo: "", meal: "", studio: "/video" };
+const TTL: Record<FileKind, number> = { file: FILE_URL_TTL_SECONDS, photo: FILE_URL_TTL_SECONDS, meal: FILE_URL_TTL_SECONDS, studio: STUDIO_LIMITS.linkTtlSeconds };
 
 function sign(kind: FileKind, id: string, userId: string, gymId: string, exp: number) {
   // Logo URLs keep their original message format so links issued before photos existed still verify.
@@ -62,6 +62,15 @@ export function verifyPhotoSignature(photoId: string, params: URLSearchParams, n
 }
 
 /** A Studio clip's play link, issued only after the member's access was checked (5 minutes). */
+/** A diet meal photo (by its meal log), for the member and their trainers and managers. */
+export function signedMealPhotoPath(logId: string, userId: string, gymId: string, now = Date.now()): string {
+  return signedPath("meal", logId, userId, gymId, now);
+}
+
+export function verifyMealPhotoSignature(logId: string, params: URLSearchParams, now = Date.now()) {
+  return verify("meal", logId, params, now);
+}
+
 export function signedStudioPath(clipId: string, userId: string, gymId: string, now = Date.now()): string {
   return signedPath("studio", clipId, userId, gymId, now);
 }

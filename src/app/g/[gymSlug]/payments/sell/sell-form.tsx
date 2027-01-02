@@ -16,9 +16,12 @@ import { discountLimitMinor, discountMinorFromInput, discountPercentLabel, disco
 import { calculateTax, formatMoney, formatMoneyFigure, minorToMajorInput, parseMajorToMinor } from "@/domain/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, sellMembershipSchema, type SellMembershipFormValues, type SellMembershipInput } from "@/lib/validation/payments";
 import { cn } from "@/lib/utils";
-import { sellMembershipAction, suggestStartDateAction } from "../actions";
+import { ExtraTimePicker, extraSummary, NO_EXTRA, type ExtraValue, type PickerOffer } from "@/components/members/extra-time-picker";
+import type { OfferAudience } from "@/domain/offers";
+import { saleAudienceAction, sellMembershipAction, suggestStartDateAction } from "../actions";
 
-type Plan = { id: string; name: string; type: string; priceMinor: number; durationDays: number; classCredits: number | null; maxDiscountPct: number };
+type Plan = { id: string; name: string; type: string; priceMinor: number; durationDays: number; classCredits: number | null; maxDiscountPct: number; allowCustomExtend: boolean; extendMinMonthMinor: number };
+type SaleOffer = PickerOffer & { planId: string; audiences: OfferAudience[] };
 
 const TYPE_LABELS: Record<string, string> = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly", CLASS_PACK: "Class pack" };
 const PAY_NOW = [
@@ -53,6 +56,8 @@ export function SellForm({
   initialStart,
   initialPlanId,
   canExceedDiscount,
+  offers,
+  initialAudience,
 }: {
   gymSlug: string;
   plans: Plan[];
@@ -65,6 +70,10 @@ export function SellForm({
   initialPlanId?: string;
   /** Owners and managers may give more than a plan's discount limit. */
   canExceedDiscount: boolean;
+  /** Offers on now for new members or renewals. */
+  offers: SaleOffer[];
+  /** New member or renewal, once a member is chosen. */
+  initialAudience: OfferAudience | null;
 }) {
   const router = useRouter();
   const [member, setMember] = useState<PickedMember | null>(initialMember);
@@ -73,6 +82,8 @@ export function SellForm({
     resolver: zodResolver(sellMembershipSchema),
     defaultValues: { memberId: initialMember?.id ?? "", planId: initialPlanId ?? plans[0]?.id ?? "", startDate: initialStart, payNow: "full", amount: "", method: "CASH", reference: "", discount: "", discountReason: "" },
   });
+  const [audience, setAudience] = useState<OfferAudience | null>(initialAudience);
+  const [extra, setExtra] = useState<ExtraValue>(NO_EXTRA);
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [discountText, setDiscountText] = useState("");
   const [planId, startDate, payNow, method, amount] = useWatch({ control: form.control, name: ["planId", "startDate", "payNow", "method", "amount"] });
@@ -83,7 +94,11 @@ export function SellForm({
   const limitMinor = plan ? discountLimitMinor(plan.priceMinor, plan.maxDiscountPct) : 0;
   const overLimit = !!plan && discount > limitMinor && discount <= plan.priceMinor;
   const discountBlocked = discountMinor === null || problem !== null;
-  const taxable = plan ? plan.priceMinor - Math.min(discount, plan.priceMinor) : 0;
+  const planOffers = offers.filter((o) => o.planId === planId && (audience ? o.audiences.includes(audience) : true));
+  const validToPlan = plan && /^\d{4}-\d{2}-\d{2}$/.test(startDate ?? "") ? addDays(startDate, plan.durationDays - 1) : null;
+  const extraInfo = extraSummary(extra, planOffers, plan, validToPlan, canExceedDiscount, currency);
+  const extraBlocked = extra.offer !== "" && extraInfo.problem !== null;
+  const taxable = plan ? plan.priceMinor - Math.min(discount, plan.priceMinor) + extraInfo.priceMinor : 0;
   const tax = plan ? calculateTax(taxable, taxRateBps) : 0;
   const total = plan ? taxable + tax : 0;
   const switchMode = (mode: "amount" | "percent") => {
@@ -97,24 +112,30 @@ export function SellForm({
   const figure = (v: number) => formatMoneyFigure(v, currency);
   const errors = form.formState.errors;
   const partMinor = payNow === "partial" ? parseMajorToMinor(amount ?? "") : null;
-  const validTo = plan && /^\d{4}-\d{2}-\d{2}$/.test(startDate ?? "") ? addDays(startDate, plan.durationDays - 1) : null;
+  const validTo = extraInfo.newEnd ?? validToPlan;
 
   const pickMember = (m: PickedMember | null) => {
     setMember(m);
     form.setValue("memberId", m?.id ?? "", { shouldValidate: !!m });
+    setAudience(null);
     if (m) {
       startTransition(async () => {
-        const r = await suggestStartDateAction(gymSlug, { memberId: m.id });
+        const [r, a] = await Promise.all([suggestStartDateAction(gymSlug, { memberId: m.id }), saleAudienceAction(gymSlug, { memberId: m.id })]);
         if (r.ok) form.setValue("startDate", r.data);
+        if (a.ok) {
+          setAudience(a.data);
+          // An offer for the other kind of sale no longer applies.
+          setExtra((x) => (x.offer && x.offer !== "custom" && !offers.some((o) => o.id === x.offer && o.audiences.includes(a.data)) ? NO_EXTRA : x));
+        }
       });
     }
   };
 
   const submit = form.handleSubmit(() =>
     startTransition(async () => {
-      if (discountBlocked) return;
-      // Raw values; the server re-validates (and re-checks the plan's discount limit).
-      const r = await sellMembershipAction(gymSlug, { ...form.getValues(), discount: discount > 0 ? minorToMajorInput(discount) : "" });
+      if (discountBlocked || extraBlocked) return;
+      // Raw values; the server re-validates (and re-checks the plan's discount limit and the offer).
+      const r = await sellMembershipAction(gymSlug, { ...form.getValues(), discount: discount > 0 ? minorToMajorInput(discount) : "", ...extra });
       if (!r.ok) {
         for (const [field, messages] of Object.entries(r.fieldErrors ?? {})) {
           if (messages?.[0]) form.setError(field as keyof SellMembershipFormValues, { message: messages[0] });
@@ -128,6 +149,8 @@ export function SellForm({
 
   const paying = discountBlocked
     ? "Can't sell with this discount."
+    : extraBlocked
+      ? "Fix the extra time first."
     : plan && total === 0
       ? "Nothing to pay. The invoice is marked paid."
       : payNow === "full"
@@ -161,9 +184,10 @@ export function SellForm({
                   value={p.id}
                   className="sr-only"
                   {...form.register("planId", {
-                    // A rupee discount was for the old plan's price: start the discount again.
+                    // A rupee discount was for the old plan's price: start the discount again. Offers belong to a plan.
                     onChange: () => {
                       if (discountMode === "amount") setDiscountText("");
+                      setExtra((x) => (x.offer === "custom" ? x : NO_EXTRA));
                     },
                   })}
                 />
@@ -192,6 +216,27 @@ export function SellForm({
             {errors.startDate && <p className="text-[13px] text-bad-text">{errors.startDate.message}</p>}
           </div>
         </Section>
+
+        {plan && (planOffers.length > 0 || plan.allowCustomExtend) && (
+          <Section
+            title="Extra time"
+            description={
+              audience === "NEW_MEMBERS" ? "Offers for new members joining." : audience === "RENEWALS" ? "Offers for members renewing." : "Choose the member to see only the offers they can get."
+            }
+          >
+            <ExtraTimePicker
+              name="sale-extra"
+              offers={planOffers}
+              plan={plan}
+              value={extra}
+              onChange={setExtra}
+              canGoBelow={canExceedDiscount}
+              currency={currency}
+              allowNone
+              summary={extraInfo}
+            />
+          </Section>
+        )}
 
         <Section
           title="Discount"
@@ -337,6 +382,12 @@ export function SellForm({
                 <dd className={cn("tabular-nums font-medium", discountBlocked ? "text-bad-text" : "text-good-text")}>−{money(discount)}</dd>
               </div>
             )}
+            {extraInfo.label && !extraBlocked && (
+              <div className="flex justify-between gap-3 py-1">
+                <dt className="min-w-0 truncate text-muted-foreground">{extraInfo.label}</dt>
+                <dd className="tabular-nums">{extraInfo.priceMinor > 0 ? money(extraInfo.priceMinor) : "Free"}</dd>
+              </div>
+            )}
             <div className="flex justify-between gap-3 py-1">
               <dt className="text-muted-foreground">Tax ({(taxRateBps / 100).toFixed(2)}%)</dt>
               <dd className="tabular-nums">{money(tax)}</dd>
@@ -357,7 +408,7 @@ export function SellForm({
           <p aria-live="polite" className="text-[13px] text-muted-foreground">
             {paying}
           </p>
-          <Button type="submit" size="lg" className="w-full" disabled={pending || !plans.length || discountBlocked}>
+          <Button type="submit" size="lg" className="w-full" disabled={pending || !plans.length || discountBlocked || extraBlocked}>
             {pending && <Loader2 className="animate-spin" aria-hidden />} {discountBlocked && problem === "above_limit" ? "Discount above the limit" : "Sell membership"}
           </Button>
         </div>

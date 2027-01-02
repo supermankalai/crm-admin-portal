@@ -28,7 +28,7 @@ type Handler = Parameters<typeof callApi>[0];
 type RouteModule = Partial<Record<Endpoint["method"], Handler>>;
 
 const ROUTES = import.meta.glob("/src/app/api/mobile/v1/**/route.ts", { eager: true }) as Record<string, RouteModule>;
-const NOT_IN_CONTRACT = ["/files/[fileId]", "/progress-photos/[photoId]", "/studio/clips/[clipId]/video", "/openapi.json"]; // binary/document responses, tested elsewhere
+const NOT_IN_CONTRACT = ["/files/[fileId]", "/progress-photos/[photoId]", "/meal-photos/[logId]", "/studio/clips/[clipId]/video", "/openapi.json"]; // binary/document responses, tested elsewhere
 const routeKey = (path: string) => `/src/app/api/mobile/v1${path.replace(/\{(\w+)\}/g, "[$1]")}/route.ts`;
 const ENDPOINTS = Object.entries(api) as [keyof typeof api, Endpoint][];
 const handler = (name: keyof typeof api) => {
@@ -59,6 +59,14 @@ function sampleBody(name: keyof typeof api): unknown {
       return { token: "ExponentPushToken[matrix-0001-abcdefgh]", platform: "android" };
     case "memberCompleteWorkout":
       return { note: "" };
+    case "memberLogMeal":
+      return { mealId: A.mealId, onDate: today(), status: "AS_PLANNED", swapFoodId: null };
+    case "memberUndoMeal":
+      return { mealId: A.mealId, onDate: today() };
+    case "memberDietWater":
+      return { onDate: today(), glasses: 3 };
+    case "memberDietDayType":
+      return { onDate: today(), dayType: "WORKOUT" };
     case "memberSaveProgress":
       return { recordedOn: today(), weightKg: "80", ...EMPTY_PROGRESS };
     case "memberUpdateProfile":
@@ -115,6 +123,8 @@ function sampleBody(name: keyof typeof api): unknown {
       return { note: "Not this month" };
     case "staffUpgrade":
       return { membershipId: A.membershipId, planId: A.membershipPlanId, credit: "UNUSED_DAYS", payNow: "full", amount: "", method: "CASH", reference: "" };
+    case "staffExtend":
+      return { membershipId: A.membershipId, offer: "custom", extraCount: "7", extraUnit: "DAYS", extraPrice: "0", extraReason: "Matrix", payNow: "none", amount: "", method: "CASH", reference: "" };
     case "staffTransfer":
       return { membershipId: A.membershipId, to: { kind: "new", firstName: "Ravi", lastName: "Kumar", phone: "+91 98888 22222" }, feePaidBy: "giver", payNow: "none", amount: "", method: "CASH", reference: "", agreed: true };
     case "changePassword":
@@ -129,6 +139,7 @@ async function call(name: keyof typeof api, token: string | undefined, params: R
   if (def.upload) {
     const form = new FormData();
     form.append("takenOn", today());
+    form.append("onDate", today());
     form.append("photo", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" }), "p.jpg");
     return callApi(handler(name), { token, params, form, method: def.method });
   }
@@ -205,6 +216,13 @@ beforeAll(async () => {
   });
   A.planId = plan1.id;
   A.dayId = plan1.days[0].id;
+  const food = await db.dietFood.create({ data: { gymId: w.gymA.id, name: "Idli", category: "BREAKFAST", foodType: "VEG", portion: "2 idli", kcal: 150, proteinDg: 50, carbsDg: 300, fatDg: 10 } });
+  const diet = await db.dietPlan.create({
+    data: { gymId: w.gymA.id, trainerId: w.staff.ownerA.id, memberId: w.memberA.id, title: "A diet", goal: "GENERAL", foodType: "VEG", kcalTarget: 1800, proteinTargetG: 100, carbsTargetG: 200, fatTargetG: 50, status: "ACTIVE" },
+    select: { id: true },
+  });
+  A.mealId = (await db.dietMeal.create({ data: { gymId: w.gymA.id, planId: diet.id, dayType: "WORKOUT", position: 0, name: "Breakfast" } })).id;
+  await db.dietMealItem.create({ data: { gymId: w.gymA.id, mealId: A.mealId, foodId: food.id, position: 0, qtyTenths: 10 } });
   A.entryId = (await db.progressEntry.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, recordedOn: fromDateString(today()), measurementsEnc: "v1.x.y.z" } })).id;
   A.photoId = (await db.progressPhoto.create({ data: { gymId: w.gymA.id, memberId: w.memberA.id, takenOn: fromDateString(today()), storageKey: `${w.gymA.id}/progress-photo/none.jpg`, mimeType: "image/jpeg", sizeBytes: 1, sha256: "x" } })).id;
   A.trainingSessionId = (
@@ -293,7 +311,7 @@ describe("cross-gym and cross-member access", () => {
   it("gym B's staff and members get 'not found' for gym A's ids, and gym A is unchanged", async () => {
     const before = await gymRowCount(w.gymA.id);
     const wrong: string[] = [];
-    const BODY_ID_ENDPOINTS = new Set(["staffSellMembership", "staffRecordPayment", "trainerCreatePlan", "trainerCreateSession"]);
+    const BODY_ID_ENDPOINTS = new Set(["staffSellMembership", "staffRecordPayment", "trainerCreatePlan", "trainerCreateSession", "memberLogMeal"]);
     for (const [name, d] of ENDPOINTS) {
       const keys = Object.keys(d.params?.shape ?? {});
       if (!keys.length && !BODY_ID_ENDPOINTS.has(name)) continue;

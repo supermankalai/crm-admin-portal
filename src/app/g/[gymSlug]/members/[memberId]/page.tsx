@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowUpCircle, HeartPulse, Repeat } from "lucide-react";
+import { ArrowUpCircle, CalendarPlus, HeartPulse, Repeat } from "lucide-react";
 import { AccessDenied } from "@/components/access-denied";
 import { EmptyState } from "@/components/empty-state";
 import { LinkTabs } from "@/components/link-tabs";
@@ -36,6 +36,7 @@ import { memberWhatsApp } from "@/server/services/whatsapp/history";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 import { SellPackageDialog } from "../../pt/package-forms";
 import { PtClientView } from "../../pt/pt-client-view";
+import { DietTab } from "./diet-tab";
 import { MemberPackagesList } from "../../pt/pt-shared";
 import { EnrollmentWatch } from "./enrollment-watch";
 import { FingerprintCard } from "./fingerprint-card";
@@ -49,9 +50,9 @@ import { WhatsAppCard } from "./whatsapp-card";
 
 export const metadata: Metadata = { title: "Member" };
 
-const TABS = ["overview", "memberships", "payments", "attendance", "pt", "notes", "details"] as const;
+const TABS = ["overview", "memberships", "payments", "attendance", "pt", "diet", "notes", "details"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABELS: Record<Tab, string> = { overview: "Overview", memberships: "Memberships", payments: "Payments", attendance: "Attendance", pt: "Personal training", notes: "Notes", details: "Details" };
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", memberships: "Memberships", payments: "Payments", attendance: "Attendance", pt: "Personal training", diet: "Diet", notes: "Notes", details: "Details" };
 
 const CHECK_IN_METHOD: Record<string, string> = { QR: "QR code", MEMBER_ID: "Member ID", NAME_SEARCH: "Name search", BIOMETRIC: "Device" };
 const CHECK_IN_RESULT: Record<string, { text: string; tone: RowTone }> = {
@@ -152,7 +153,7 @@ export default async function MemberProfilePage({
   const hasPt = profile.trainers.length > 0 || (ptPackages?.length ?? 0) > 0;
 
   const requested = (await searchParams).tab as Tab | undefined;
-  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : t === "pt" ? canCoach && hasPt : true));
+  const available = TABS.filter((t) => (t === "payments" ? permissions.canSeePayments : t === "notes" ? permissions.canSeeNotes : t === "pt" ? canCoach && hasPt : t === "diet" ? canCoach : true));
   const tab: Tab = requested && available.includes(requested) ? requested : "overview";
   const base = `${gymBase(gymSlug)}/members/${memberId}`;
   const tabHref = (t: Tab) => (t === "overview" ? base : `${base}?tab=${t}`);
@@ -188,7 +189,7 @@ export default async function MemberProfilePage({
   // Upgrades and transfers change the membership in use today (not frozen, not being cancelled).
   const changeable = (m: { state: MembershipState; cancelledAt: Date | null }) => m.state === "active" && !m.cancelledAt;
   const canTransfer = canSell && hasPermission(ctx, "members.edit");
-  const changeHref = (what: "upgrade" | "transfer", membershipId: string) => `${gymBase(gymSlug)}/members/${member.id}/${what}?membership=${membershipId}`;
+  const changeHref = (what: "upgrade" | "transfer" | "extend", membershipId: string) => `${gymBase(gymSlug)}/members/${member.id}/${what}?membership=${membershipId}`;
 
   const showOverview = tab === "overview";
   const [visits, app, deviceAccess, whatsapp] = await Promise.all([
@@ -326,7 +327,7 @@ export default async function MemberProfilePage({
           />
         </div>
 
-        {tab === "pt" ? (
+        {tab === "pt" || tab === "diet" ? (
           <div className="h-5" />
         ) : (
         <div key={tab} className="animate-page-in p-5 sm:p-7">
@@ -361,17 +362,24 @@ export default async function MemberProfilePage({
                           {renewal.planName} booked from {formatDate(renewal.startDate)}
                         </StatusDot>
                       )}
-                      {canSell && !renewal && (
+                      {canSell && (!renewal || current.canExtend) && (
                         <div className="mt-1 flex flex-wrap gap-2">
                           {!renewal && (
                             <Button asChild size="sm" variant="outline">
                               <Link href={renewHref}>{renewLabel}</Link>
                             </Button>
                           )}
-                          {changeable(current) && current.canUpgrade && (
+                          {!renewal && changeable(current) && current.canUpgrade && (
                             <Button asChild size="sm" variant="ghost">
                               <Link href={changeHref("upgrade", current.id)}>
                                 <ArrowUpCircle aria-hidden /> Upgrade
+                              </Link>
+                            </Button>
+                          )}
+                          {current.canExtend && (
+                            <Button asChild size="sm" variant="ghost">
+                              <Link href={changeHref("extend", current.id)}>
+                                <CalendarPlus aria-hidden /> Extend
                               </Link>
                             </Button>
                           )}
@@ -552,16 +560,23 @@ export default async function MemberProfilePage({
                           ))}
                         </TableCell>
                         <TableCell>
-                          {changeable(m) && (canSell || canTransfer) && (m.canUpgrade || m.canTransfer) && (
+                          {((changeable(m) && (canSell || canTransfer) && (m.canUpgrade || m.canTransfer)) || (canSell && m.canExtend)) && (
                             <div className="mb-2 flex flex-wrap gap-2">
-                              {canSell && m.canUpgrade && (
+                              {canSell && m.canExtend && (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href={changeHref("extend", m.id)}>
+                                    <CalendarPlus aria-hidden /> Extend
+                                  </Link>
+                                </Button>
+                              )}
+                              {changeable(m) && canSell && m.canUpgrade && (
                                 <Button asChild size="sm" variant="outline">
                                   <Link href={changeHref("upgrade", m.id)}>
                                     <ArrowUpCircle aria-hidden /> Upgrade
                                   </Link>
                                 </Button>
                               )}
-                              {canTransfer && m.canTransfer && (
+                              {changeable(m) && canTransfer && m.canTransfer && (
                                 <Button asChild size="sm" variant="outline">
                                   <Link href={changeHref("transfer", m.id)}>
                                     <Repeat aria-hidden /> Transfer
@@ -757,6 +772,12 @@ export default async function MemberProfilePage({
       {tab === "pt" && (
         <div key="pt" className="animate-page-in">
           <PtClientView ctx={ctx} gymSlug={gymSlug} memberId={member.id} variant="tab" />
+        </div>
+      )}
+
+      {tab === "diet" && (
+        <div key="diet" className="animate-page-in">
+          <DietTab ctx={ctx} gymSlug={gymSlug} memberId={member.id} memberName={`${member.firstName} ${member.lastName}`} />
         </div>
       )}
 
