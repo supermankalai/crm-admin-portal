@@ -19,12 +19,11 @@ export async function expenseFormOptions(ctx: TenantContext) {
   assertCan(ctx, "expenses.add");
   return inTenant(ctx, async (tx) => {
     await ensureCategories(tx, ctx.gym.id);
-    const [categories, vendors, locations, rules] = await Promise.all([
-      tx.expenseCategory.findMany({ where: { archivedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, countsAs: true, monthlyBudgetMinor: true } }),
-      tx.expenseVendor.findMany({ where: { archivedAt: null }, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } }),
-      tx.location.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-      loadRules(tx, ctx.gym.id),
-    ]);
+    // One query at a time: a transaction has one connection, and pg warns (pg 9 refuses) on overlap.
+    const categories = await tx.expenseCategory.findMany({ where: { archivedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, countsAs: true, monthlyBudgetMinor: true } });
+    const vendors = await tx.expenseVendor.findMany({ where: { archivedAt: null }, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } });
+    const locations = await tx.location.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    const rules = await loadRules(tx, ctx.gym.id);
     return {
       today: todayFor(ctx),
       currency: ctx.gym.currency,
