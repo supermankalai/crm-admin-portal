@@ -46,6 +46,9 @@ export const PERMISSIONS = [
   "banners.manage", // member app home banners: add, edit, schedule, switch off
   "shop.orders", // gym shop: see orders, mark ready, mark collected (records the payment), cancel
   "payments.online.manage", // Razorpay keys and the "Members can pay online" switch (owners only)
+  "expenses.add", // add an expense (front desk: up to the gym's limit without approval, and sees only their own)
+  "expenses.manage", // every expense, edit, repeating bills, profit, export
+  "expenses.admin", // approve or decline, delete, import, categories, budgets, vendors and rules (owners only)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -87,6 +90,8 @@ const MANAGER = new Set<Permission>([
   "shop.manage",
   "shop.orders",
   "banners.manage",
+  "expenses.add",
+  "expenses.manage",
 ]);
 
 const FRONT_DESK = new Set<Permission>([
@@ -106,6 +111,7 @@ const FRONT_DESK = new Set<Permission>([
   "leads.view",
   "leads.manage",
   "shop.orders",
+  "expenses.add",
 ]);
 
 const TRAINER = new Set<Permission>([
