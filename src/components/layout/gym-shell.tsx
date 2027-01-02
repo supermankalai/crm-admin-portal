@@ -51,6 +51,10 @@ import {
   Users,
   Wallet,
   X,
+  ReceiptIndianRupee,
+  CalendarCheck,
+  PiggyBank,
+  Tags,
   type LucideIcon,
 } from "lucide-react";
 import { buildHubs, tabStrips, withCurrentOpen, type HubKey } from "@/domain/hubs";
@@ -108,6 +112,10 @@ const TAB_ICONS: Record<NavIcon, LucideIcon> = {
   staff: UserCog,
   settings: Settings,
   billing: Receipt,
+  expenses: ReceiptIndianRupee,
+  bills: CalendarCheck,
+  profit: PiggyBank,
+  expenseSetup: Tags,
   audit: ScrollText,
   notifications: Bell,
 };

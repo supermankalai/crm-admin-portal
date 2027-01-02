@@ -24,8 +24,9 @@ const nextConfig: NextConfig = {
   // Dev-only; ignored by production builds.
   allowedDevOrigins: ["192.168.1.5", "192.168.*.*", "10.*.*.*"],
   serverExternalPackages: ["@node-rs/argon2", "pg"],
-  // Images are capped at 2 MB by the upload validator; leave room for multipart overhead.
-  experimental: { serverActions: { bodySizeLimit: "2200kb" } },
+  // Images are capped at 2 MB and expense bill photos/PDFs at 5 MB by the upload validators;
+  // leave room for multipart overhead.
+  experimental: { serverActions: { bodySizeLimit: "5300kb" } },
   // Gym subdomains: <gym>.aatralx.com → /g/<gym> (src/lib/gym-rewrites.ts). Redirects stay in src/proxy.ts.
   async rewrites() {
     return { beforeFiles: gymHostRewrites(process.env.NEXT_PUBLIC_GYM_DOMAIN), afterFiles: [], fallback: [] };

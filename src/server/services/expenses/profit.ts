@@ -115,7 +115,8 @@ export async function profitReport(ctx: TenantContext, month?: MonthString) {
     activeMembers: active,
     costPerMemberMinor: costPerMember(now.runningMinor, active),
     breakEvenMembers: breakEvenMembers(now.runningMinor, now.collectedMinor, active),
-    per100: per100(categories.map((c) => ({ label: c.name, amountMinor: c.nowMinor })), now.collectedMinor),
+    // Three categories + "Everything else" + Profit: at most five parts, one colour each.
+    per100: per100(categories.map((c) => ({ label: c.name, amountMinor: c.nowMinor })), now.collectedMinor, 3),
     categories,
     budget: { totalMinor: budgeted.reduce((s, c) => s + (c.budgetMinor ?? 0), 0), spentMinor: budgeted.reduce((s, c) => s + c.nowMinor, 0) },
     biggestRises: categories.filter((c) => c.changeMinor > 0).sort((a, b) => b.changeMinor - a.changeMinor).slice(0, 3).map((c) => ({ name: c.name, changeMinor: c.changeMinor })),

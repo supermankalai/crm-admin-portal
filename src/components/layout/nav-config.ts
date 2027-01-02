@@ -35,7 +35,11 @@ export type NavIcon =
   | "whatsapp"
   | "shop"
   | "studio"
-  | "banners";
+  | "banners"
+  | "expenses"
+  | "bills"
+  | "profit"
+  | "expenseSetup";
 
 /**
  * `feature`: shown only when the gym's plan includes it. `hub`: its group in the dock (null:
@@ -54,6 +58,8 @@ export const GYM_NAV: NavItem[] = [
   { label: "Check-ins", path: "check-ins", icon: "visits", permission: "checkin.perform", hub: "members", keywords: ["attendance", "door", "at the door", "fingerprint", "turned away", "visits log"] },
   { label: "Payments", path: "payments", icon: "payments", permission: "payments.view", hub: "money", keywords: ["invoices", "collect", "receipts"] },
   { label: "Pending payments", path: "payments/pending", icon: "dues", permission: "payments.view", hub: "money", keywords: ["dues", "owed", "overdue", "part payment", "balance", "collect"] },
+  { label: "Expenses", path: "expenses", icon: "expenses", permission: "expenses.add", hub: "money", keywords: ["spend", "costs", "rent", "salary", "eb bill", "vendor", "receipt"] },
+  { label: "Bills to pay", path: "expenses/bills", icon: "bills", permission: "expenses.manage", hub: "money", keywords: ["rent", "repeating", "due", "electricity", "recurring"] },
   { label: "Membership plans", path: "plans", icon: "plans", permission: "plans.view", hub: "money", keywords: ["pricing", "packages", "memberships"] },
   { label: "Classes", path: "classes", icon: "classes", permission: "classes.view", hub: "classes", keywords: ["timetable", "sessions", "live"] },
   { label: "My schedule", path: "schedule", icon: "schedule", permission: "schedule.view", hub: "classes", keywords: ["calendar", "my classes"] },
@@ -76,8 +82,10 @@ export const GYM_NAV: NavItem[] = [
   { label: "Enquiries", path: "analytics/enquiries", icon: "leads", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["leads", "conversion", "sources", "funnel"] },
   { label: "Money", path: "analytics/money", icon: "revenue", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["revenue", "income", "export", "payment methods"] },
   { label: "Classes & trainers", path: "analytics/classes", icon: "classes", permission: "reports.view", hub: "analytics", feature: "reports", keywords: ["class fill", "trainers", "pt", "no-shows"] },
+  { label: "Profit", path: "analytics/profit", icon: "profit", permission: "expenses.manage", hub: "analytics", feature: "reports", keywords: ["profit", "loss", "expenses", "break-even", "cost per member", "budget"] },
   { label: "Staff", path: "staff", icon: "staff", permission: "staff.view", hub: "setup", keywords: ["trainers", "team", "invite"] },
   { label: "Settings", path: "settings", icon: "settings", permission: "settings.manage", hub: "setup", keywords: ["profile", "branding", "hours", "devices", "biometric", "razorpay", "locations"] },
+  { label: "Expense setup", path: "expense-setup", icon: "expenseSetup", permission: "expenses.admin", hub: "setup", keywords: ["expense categories", "budgets", "vendors", "approval limit"] },
   { label: "Plan & billing", path: "billing", icon: "billing", permission: "billing.manage", hub: "setup", keywords: ["subscription", "upgrade"] },
   { label: "Audit log", path: "audit", icon: "audit", permission: "audit.view", hub: "setup", keywords: ["history", "activity"] },
   { label: "Notifications", path: "notifications", icon: "notifications", permission: "notifications.view", hub: null },

@@ -7,6 +7,7 @@ import { DoorCard } from "@/components/desk/door-card";
 import { GrowthCard } from "@/components/desk/growth-card";
 import { DeskHero, type HeroFigure, type HeroJoins } from "@/components/desk/hero";
 import { PendingCard } from "@/components/desk/pending-card";
+import { ProfitCard } from "@/components/desk/profit-card";
 import { RevenueCard } from "@/components/desk/revenue-card";
 import { addDays, diffDays, fromDateString } from "@/domain/dates";
 import { buildStories, greetingFor, hourlyProfile, joinsLine, monthName, usualLine, weekOfMonth, weekdayName } from "@/domain/desk";
@@ -14,6 +15,7 @@ import { gymBase } from "@/lib/gym-url";
 import { duesSummary } from "@/server/services/billing/dues";
 import { getDashboard } from "@/server/services/dashboard";
 import { getRevenueCard } from "@/server/services/desk-revenue";
+import { profitSnapshot } from "@/server/services/expenses/profit";
 import { hasPermission, requireGymAccess } from "@/server/tenant";
 
 export const metadata: Metadata = { title: "Desk" };
@@ -26,6 +28,8 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
   const dues = hasPermission(ctx, "payments.view") ? await duesSummary(ctx) : null;
   // This month against last (owners and managers); it replaced the old "month so far" figure.
   const revenueCard = await getRevenueCard(ctx);
+  // Profit this month and last, bills due (owners and managers who can see money).
+  const profit = hasPermission(ctx, "expenses.manage") && hasPermission(ctx, "dashboard.financials") ? await profitSnapshot(ctx) : null;
   const tz = ctx.gym.timezone;
   const currency = ctx.gym.currency;
   const base = gymBase(ctx.gym.slug);
@@ -121,6 +125,7 @@ export default async function DeskPage({ params }: { params: Promise<{ gymSlug: 
         </div>
         <GrowthCard stories={stories} defaultKey={defaultKey} currency={currency} index={5} className={dues ? "xl:col-span-8" : "xl:col-span-12"} />
         {dues && <PendingCard totals={dues.totals} top={dues.top} href={`${base}/payments/pending`} currency={currency} index={6} className="xl:col-span-4" />}
+        {profit && <ProfitCard data={profit} currency={currency} base={base} index={7} className="xl:col-span-12" />}
       </div>
     </>
   );
