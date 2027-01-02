@@ -5,6 +5,7 @@ import { diffDays, localDate, localTime } from "@fitcrm/shared/domain/dates";
 import { greetingFor } from "@fitcrm/shared/domain/desk";
 import { BandButton } from "@/components/band-header";
 import { InitialsAvatar, Section, StatGrid, type StatCell } from "@/components/blocks";
+import { ProfitCard } from "@/components/expenses/profit-card";
 import { FollowUpsCard } from "@/components/follow-ups/dashboard-card";
 import { CountUp, Entrance } from "@/components/motion";
 import { Well } from "@/components/neu";
@@ -17,7 +18,8 @@ import { errorMessage } from "@/lib/errors";
 import { dayMonth, endsIn, time, wholeMoney } from "@/lib/format";
 import { firstName } from "@/lib/home";
 import { useUnreadCount } from "@/lib/inbox-queries";
-import { bookingText } from "@/lib/staff";
+import { bookingText, can } from "@/lib/staff";
+import { useProfit } from "@/lib/expense-queries";
 import { useStaffDashboard } from "@/lib/staff-queries";
 import { routesFor } from "@/nav/tabs";
 import { openInMore } from "@/nav/more-links";
@@ -33,6 +35,10 @@ export default function DashboardTab() {
   const { gym, user } = useSession();
   const tz = gym?.timezone ?? "UTC";
   const q = useStaffDashboard();
+  // Owners and managers who see money: this month's profit, from Expenses.
+  const perms = gym?.permissions ?? [];
+  const seesProfit = can(perms, "expenses.manage") && can(perms, "dashboard.financials");
+  const profit = useProfit(seesProfit);
   const unread = useUnreadCount();
   const d = q.data;
   const now = new Date();
@@ -46,7 +52,7 @@ export default function DashboardTab() {
       neu
       title={name ? `${hello}, ${name}` : hello}
       kicker={dayMonth(localDate(now, tz))}
-      onRefresh={() => q.refetch()}
+      onRefresh={() => Promise.all([q.refetch(), seesProfit ? profit.refetch() : null])}
       right={<BandButton icon="notifications-outline" label={unread ? `Notifications, ${unread} unread` : "Notifications"} count={unread} onPress={() => openInMore(router, "/more/notifications")} />}
     >
       {q.isPending ? (
@@ -61,6 +67,11 @@ export default function DashboardTab() {
           <Entrance index={0} playKey="dash">
             <Hero d={d} />
           </Entrance>
+          {profit.data ? (
+            <Entrance index={1} playKey="dash">
+              <ProfitCard p={profit.data} />
+            </Entrance>
+          ) : null}
           {d.followUps ? (
             <Entrance index={1} playKey="dash">
               <FollowUpsCard data={d.followUps} />

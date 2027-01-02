@@ -78,6 +78,12 @@ export default function MoreScreen() {
         </Card>
       ) : null}
 
+      {gym && gym.role !== "MEMBER" && can(gym.permissions, "expenses.add") ? (
+        <Card className="p-0">
+          <ListRow icon="wallet-outline" title="Expenses" subtitle={can(gym.permissions, "expenses.manage") ? "Rent, salary, bills and approvals" : "Add what you paid for the gym"} onPress={() => router.push("/more/expenses")} />
+        </Card>
+      ) : null}
+
       {gym && gym.role !== "MEMBER" && gym.shop && (can(gym.permissions, "shop.orders") || can(gym.permissions, "shop.manage")) ? (
         <Card className="p-0">
           {can(gym.permissions, "shop.orders") ? <ListRow icon="bag-handle-outline" title="Shop orders" subtitle="Pack, hand over and take payment" onPress={() => router.push("/more/shop-orders")} /> : null}
