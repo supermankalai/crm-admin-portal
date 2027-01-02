@@ -15,7 +15,7 @@ import {
   type MonthString,
   type PaidFrom,
 } from "@/domain/expenses";
-import { toCsv } from "@/domain/member-import";
+import { csvMoney, toCsv } from "@/domain/reports";
 import { formatMoneyFigure } from "@/domain/money";
 import type { ExpenseFilters, ExpenseInput } from "@/lib/validation/expenses";
 import { recordAudit } from "@/server/audit/tenant-audit";
@@ -188,6 +188,19 @@ export async function getExpense(ctx: TenantContext, expenseId: string) {
 }
 
 /** Part payments of a repeating bill: recount what's paid and open or close the due. */
+/**
+ * Row locks for read-then-write changes: paying a due, approving an expense. Two people (or the jobs
+ * run) doing it at once wait for each other instead of both acting on what they read before.
+ */
+export async function lockDue(tx: Tx, dueId: string) {
+  await tx.$queryRaw`SELECT id FROM "ExpenseBillDue" WHERE id = ${dueId} FOR UPDATE`;
+}
+
+async function lockExpense(tx: Tx, expenseId: string) {
+  await tx.$queryRaw`SELECT id FROM "Expense" WHERE id = ${expenseId} FOR UPDATE`;
+}
+
+/** Call with the due locked (lockDue). */
 export async function syncDue(tx: Tx, dueId: string) {
   const due = await tx.expenseBillDue.findFirst({ where: { id: dueId }, select: { id: true, status: true, amountMinor: true, bill: { select: { amountMinor: true } } } });
   if (!due) return;
@@ -202,15 +215,18 @@ function repeatMessage(ctx: TenantContext, r: { amountMinor: number; spentOn: Da
   return `This looks like a repeat: ${formatMoneyFigure(r.amountMinor, ctx.gym.currency)} ${what} on ${formatDate(dateOf(r.spentOn))} is already saved. Tick "It's a different bill" to save it anyway.`;
 }
 
+/** Front desk is told about a repeat they can't see only in general terms. */
+const OTHERS_REPEAT = `This looks like a repeat of an expense already saved for the same amount on the same day. Tick "It's a different bill" to save it anyway.`;
+
 async function assertNotRepeat(tx: Tx, ctx: TenantContext, key: { amountMinor: number; spentOn: DateString; vendorId: string | null; categoryId: string }, exceptId: string | null) {
   const same = await tx.expense.findMany({
     where: { amountMinor: key.amountMinor, spentOn: dbDate(key.spentOn), status: { not: "DECLINED" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
     take: 20,
-    select: { amountMinor: true, spentOn: true, vendorId: true, categoryId: true, vendor: { select: { name: true } }, category: { select: { name: true } } },
+    select: { amountMinor: true, spentOn: true, vendorId: true, categoryId: true, addedById: true, vendor: { select: { name: true } }, category: { select: { name: true } } },
   });
   const hit = same.find((s) => isLikelyRepeat(key, { ...s, spentOn: dateOf(s.spentOn) }));
   if (hit) {
-    const message = repeatMessage(ctx, hit);
+    const message = canManage(ctx) || (hit.addedById !== null && hit.addedById === ctx.staffId) ? repeatMessage(ctx, hit) : OTHERS_REPEAT;
     throw new ValidationError(message, { allowRepeat: [message] });
   }
 }
@@ -299,8 +315,10 @@ export async function updateExpense(ctx: TenantContext, expenseId: string, input
   let oldKey: string | null = null;
   try {
     const result = await inTenant(ctx, async (tx) => {
+      await lockExpense(tx, expenseId);
       const found = await tx.expense.findFirst({ where: { id: expenseId, ...visibleWhere(ctx) }, select: { id: true, status: true, billDueId: true, receipt: { select: { id: true, storageKey: true } } } });
       if (!found) throw new NotFoundError("Expense not found.");
+      if (found.billDueId) await lockDue(tx, found.billDueId);
       const manage = canManage(ctx);
       if (found.status === "DECLINED") throw new ConflictError("A declined expense can't be changed.");
       if (!manage && found.status !== "PENDING") throw new ForbiddenError("Only the owner or a manager can change a saved expense.");
@@ -353,8 +371,10 @@ export async function deleteExpense(ctx: TenantContext, expenseId: string, meta:
   assertCan(ctx, "expenses.add");
   assertWritable(ctx);
   const key = await inTenant(ctx, async (tx) => {
+    await lockExpense(tx, expenseId);
     const found = await tx.expense.findFirst({ where: { id: expenseId, ...visibleWhere(ctx) }, select: { id: true, status: true, amountMinor: true, addedById: true, billDueId: true, receipt: { select: { id: true, storageKey: true } } } });
     if (!found) throw new NotFoundError("Expense not found.");
+    if (found.billDueId) await lockDue(tx, found.billDueId);
     const own = found.addedById !== null && found.addedById === ctx.staffId && found.status === "PENDING";
     if (!hasPermission(ctx, "expenses.admin") && !own) throw new ForbiddenError("Only the owner can delete an expense.");
     await tx.expense.delete({ where: { id: expenseId }, select: { id: true } });
@@ -371,6 +391,7 @@ export async function decideExpense(ctx: TenantContext, expenseId: string, decis
   assertCan(ctx, "expenses.admin");
   assertWritable(ctx);
   return inTenant(ctx, async (tx) => {
+    await lockExpense(tx, expenseId);
     const found = await tx.expense.findFirst({ where: { id: expenseId }, select: { id: true, status: true } });
     if (!found) throw new NotFoundError("Expense not found.");
     if (found.status !== "PENDING") throw new ConflictError("This expense was already decided.");
@@ -382,18 +403,29 @@ export async function decideExpense(ctx: TenantContext, expenseId: string, decis
   });
 }
 
-/** Add or replace the bill photo (the phone sends it right after saving). */
+/**
+ * Add or replace the bill photo (the phone sends it right after saving). Front desk adds one to their
+ * own while it waits, or to a saved one that has none yet; replacing a saved one's photo is for
+ * owners and managers, so the bill the owner approved stays as it was.
+ */
+function assertReceiptChange(ctx: TenantContext, e: { status: ExpenseStatus; receiptId: string | null }) {
+  if (e.status === "DECLINED") throw new ConflictError("A declined expense can't be changed.");
+  if (!canManage(ctx) && e.status !== "PENDING" && e.receiptId) throw new ForbiddenError("Only the owner or a manager can change the bill photo of a saved expense.");
+}
+
 export async function setExpenseReceipt(ctx: TenantContext, expenseId: string, bytes: Buffer, meta: RequestMeta): Promise<{ receiptId: string }> {
   assertCan(ctx, "expenses.add");
   assertWritable(ctx);
-  const visible = await inTenant(ctx, (tx) => tx.expense.findFirst({ where: { id: expenseId, ...visibleWhere(ctx) }, select: { status: true } }));
+  const visible = await inTenant(ctx, (tx) => tx.expense.findFirst({ where: { id: expenseId, ...visibleWhere(ctx) }, select: { status: true, receiptId: true } }));
   if (!visible) throw new NotFoundError("Expense not found.");
-  if (visible.status === "DECLINED") throw new ConflictError("A declined expense can't be changed.");
+  assertReceiptChange(ctx, visible);
   const stored = await storeReceipt(ctx, bytes);
   try {
     const { receiptId, oldKey } = await inTenant(ctx, async (tx) => {
-      const found = await tx.expense.findFirst({ where: { id: expenseId }, select: { receipt: { select: { id: true, storageKey: true } } } });
+      await lockExpense(tx, expenseId);
+      const found = await tx.expense.findFirst({ where: { id: expenseId, ...visibleWhere(ctx) }, select: { status: true, receiptId: true, receipt: { select: { id: true, storageKey: true } } } });
       if (!found) throw new NotFoundError("Expense not found.");
+      assertReceiptChange(ctx, found);
       const receiptId = await createReceiptAsset(tx, ctx, stored);
       await tx.expense.update({ where: { id: expenseId }, data: { receiptId }, select: { id: true } });
       if (found.receipt) await tx.fileAsset.delete({ where: { id: found.receipt.id }, select: { id: true } });
@@ -415,12 +447,13 @@ export async function exportExpenses(ctx: TenantContext, filters: ExpenseFilters
   const month = filters.month ?? monthOf(todayFor(ctx));
   return inTenant(ctx, async (tx) => {
     const rows = (await tx.expense.findMany({ where: filterWhere(ctx, filters, month), orderBy: [{ spentOn: "asc" }, { createdAt: "asc" }], take: 20000, select: ROW_SELECT })).map(rowView);
-    const rupees = (minor: number | null) => (minor === null ? "" : (minor / 100).toFixed(2));
-    const csv = toCsv([
+    const rupees = (minor: number | null) => (minor === null ? "" : csvMoney(minor));
+    // The reports CSV writer: cells front desk typed can't start a spreadsheet formula.
+    const csv = toCsv(
       ["Date", "Amount", "Category", "Paid to", "What for", "Paid with", "Money came from", "GST", "Bill no", "Location", "Status", "Added by", "Bill photo"],
-      ...rows.map((r) => [r.spentOn, rupees(r.amountMinor), r.category.name, r.vendor?.name ?? "", r.title ?? "", EXPENSE_METHOD_LABELS[r.method], PAID_FROM_LABELS[r.paidFrom], rupees(r.gstMinor), r.billNumber ?? "", r.location?.name ?? "", r.status, r.addedBy, r.receipt ? "Yes" : ""]),
-    ]);
+      rows.map((r) => [r.spentOn, rupees(r.amountMinor), r.category.name, r.vendor?.name ?? "", r.title ?? "", EXPENSE_METHOD_LABELS[r.method], PAID_FROM_LABELS[r.paidFrom], rupees(r.gstMinor), r.billNumber ?? "", r.location?.name ?? "", r.status, r.addedBy, r.receipt ? "Yes" : ""])
+    );
     await recordAudit(tx, ctx, { action: "expenses.export", entityType: "Expense", entityId: ctx.gym.id, changes: { month, rows: rows.length } }, meta);
-    return { filename: `expenses-${month}.csv`, csv: `\uFEFF${csv}` };
+    return { filename: `expenses-${month}.csv`, csv };
   });
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { addDays, type DateString } from "@/domain/dates";
-import { BILL_FREQUENCY_LABELS, billDuesBetween, billLookaheadEnd, dueGroup, monthName, monthOf, type BillFrequency, type DueGroup, type ExpenseMethod } from "@/domain/expenses";
+import { BILL_FREQUENCY_LABELS, billDuesBetween, billLookaheadEnd, dueGroup, monthFirstDay, monthName, monthOf, type BillFrequency, type DueGroup, type ExpenseMethod } from "@/domain/expenses";
 import type { ExpenseBillInput, PayBillDueInput } from "@/lib/validation/expenses";
 import { recordAudit } from "@/server/audit/tenant-audit";
 import type { Tx } from "@/server/db/context";
@@ -10,7 +10,7 @@ import { todayFor } from "@/server/services/members/shared";
 import { assertCan, assertWritable, inTenant } from "@/server/tenant/guards";
 import type { TenantContext } from "@/server/tenant/types";
 import { dateOf, dbDate, ensureCategories, vendorFor } from "./common";
-import { syncDue } from "./expenses";
+import { lockDue, syncDue } from "./expenses";
 
 /**
  * Repeating bills (rent, salaries, EB, licences). Each bill's dues are put on the list up to a month
@@ -18,11 +18,20 @@ import { syncDue } from "./expenses";
  * linked to it. Works in the gym's own transaction, or the jobs run's (owner role, gymId given).
  */
 
-/** Put any missing due on the list, from each running bill's first due date to a month ahead. */
+/**
+ * Put any missing due on the list, from each running bill's first due date to a month ahead. A bill
+ * has at most one due a month: after its due day moves, a month it was already paid (or skipped) in
+ * doesn't get a second one.
+ */
 export async function ensureBillDues(tx: Tx, gymId: string, today: DateString) {
   const bills = await tx.expenseBill.findMany({ where: { gymId, stoppedAt: null }, select: { id: true, startsOn: true, dueDay: true, frequency: true, amountMinor: true } });
+  if (!bills.length) return 0;
+  const existing = await tx.expenseBillDue.findMany({ where: { gymId, billId: { in: bills.map((b) => b.id) } }, select: { billId: true, dueOn: true } });
+  const taken = new Set(existing.map((d) => `${d.billId}|${monthOf(dateOf(d.dueOn))}`));
   const data = bills.flatMap((b) =>
-    billDuesBetween({ startsOn: dateOf(b.startsOn), dueDay: b.dueDay, frequency: b.frequency }, dateOf(b.startsOn), billLookaheadEnd(today)).map((dueOn) => ({ gymId, billId: b.id, dueOn: dbDate(dueOn), amountMinor: b.amountMinor }))
+    billDuesBetween({ startsOn: dateOf(b.startsOn), dueDay: b.dueDay, frequency: b.frequency }, dateOf(b.startsOn), billLookaheadEnd(today))
+      .filter((dueOn) => !taken.has(`${b.id}|${monthOf(dueOn)}`))
+      .map((dueOn) => ({ gymId, billId: b.id, dueOn: dbDate(dueOn), amountMinor: b.amountMinor }))
   );
   if (!data.length) return 0;
   return (await tx.expenseBillDue.createMany({ data, skipDuplicates: true })).count;
@@ -35,21 +44,29 @@ export async function autoRecordBills(tx: Tx, gymId: string, today: DateString) 
     take: 200,
     select: { id: true, dueOn: true, bill: { select: { name: true, categoryId: true, vendorId: true, amountMinor: true, method: true } } },
   });
+  let recorded = 0;
   for (const d of dues) {
     const amount = d.bill.amountMinor!;
+    // Claim the due first. Someone paying it by hand right now holds its row: Postgres re-checks
+    // "still open, nothing paid" once they're done, so the claim then matches nothing. (The jobs
+    // run's role has no search_path for the app schema, so no raw FOR UPDATE here.)
+    const claimed = await tx.expenseBillDue.updateMany({ where: { id: d.id, status: "OPEN", paidMinor: 0 }, data: { paidMinor: amount, amountMinor: amount, status: "PAID" } });
+    if (claimed.count !== 1) continue;
     await tx.expense.create({
       data: { gymId, categoryId: d.bill.categoryId, vendorId: d.bill.vendorId, title: `${d.bill.name}, ${monthName(monthOf(dateOf(d.dueOn)))}`, amountMinor: amount, spentOn: d.dueOn, method: d.bill.method ?? "BANK", paidFrom: "GYM_BANK", billDueId: d.id },
       select: { id: true },
     });
-    await tx.expenseBillDue.update({ where: { id: d.id }, data: { paidMinor: amount, amountMinor: amount, status: "PAID" }, select: { id: true } });
+    recorded++;
   }
-  return dues.length;
+  return recorded;
 }
 
 /** The jobs run, per gym: new dues, then bills that record themselves. */
 export async function runExpenseJobs(tx: Tx, gymId: string, today: DateString) {
   return { dues: await ensureBillDues(tx, gymId, today), autoRecorded: await autoRecordBills(tx, gymId, today) };
 }
+
+const earliest = (a: DateString, b: DateString) => (a < b ? a : b);
 
 function repeatsLabel(frequency: BillFrequency, dueDay: number, startsOn: DateString) {
   const day = dueDay >= 31 ? "last day" : `on the ${ordinal(dueDay)}`;
@@ -136,8 +153,8 @@ export async function getBill(ctx: TenantContext, billId: string) {
 }
 
 /**
- * Add a bill, or change one. A change applies from the next due date given: open dues from today
- * on that nothing was paid against are replaced; past dues and paid ones stay as they were.
+ * Add a bill, or change one. A change applies from the first due date given: unpaid dues from that
+ * month on (or from today, if sooner) are replaced; earlier dues and paid ones stay as they were.
  */
 export async function saveBill(ctx: TenantContext, billId: string | null, input: ExpenseBillInput, meta: RequestMeta) {
   assertCan(ctx, "expenses.manage");
@@ -156,7 +173,7 @@ export async function saveBill(ctx: TenantContext, billId: string | null, input:
     if (id) {
       if (!(await tx.expenseBill.count({ where: { id, stoppedAt: null } }))) throw new NotFoundError("Bill not found.");
       await tx.expenseBill.update({ where: { id }, data, select: { id: true } });
-      await tx.expenseBillDue.deleteMany({ where: { billId: id, status: "OPEN", paidMinor: 0, dueOn: { gte: dbDate(today < input.firstDueOn ? today : input.firstDueOn) }, payments: { none: {} } } });
+      await tx.expenseBillDue.deleteMany({ where: { billId: id, status: "OPEN", paidMinor: 0, dueOn: { gte: dbDate(earliest(today, monthFirstDay(monthOf(input.firstDueOn)))) }, payments: { none: {} } } });
     } else id = (await tx.expenseBill.create({ data: { gymId: ctx.gym.id, ...data }, select: { id: true } })).id;
     await ensureBillDues(tx, ctx.gym.id, today);
     await recordAudit(tx, ctx, { action: billId ? "expense_bill.update" : "expense_bill.create", entityType: "ExpenseBill", entityId: id, changes: { name: input.name, amountMinor: input.amount, frequency: input.frequency } }, meta);
@@ -183,6 +200,7 @@ export async function payBillDue(ctx: TenantContext, input: PayBillDueInput, met
   const today = todayFor(ctx);
   if (input.spentOn > today) throw new ValidationError("The date can't be in the future.", { spentOn: ["The date can't be in the future."] });
   return inTenant(ctx, async (tx) => {
+    await lockDue(tx, input.dueId);
     const due = await tx.expenseBillDue.findFirst({
       where: { id: input.dueId },
       select: { id: true, dueOn: true, status: true, amountMinor: true, paidMinor: true, bill: { select: { name: true, categoryId: true, vendorId: true, amountMinor: true } } },
@@ -212,6 +230,7 @@ export async function skipBillDue(ctx: TenantContext, dueId: string, meta: Reque
   assertCan(ctx, "expenses.manage");
   assertWritable(ctx);
   return inTenant(ctx, async (tx) => {
+    await lockDue(tx, dueId);
     const due = await tx.expenseBillDue.findFirst({ where: { id: dueId }, select: { status: true, paidMinor: true } });
     if (!due) throw new NotFoundError("Bill not found.");
     if (due.status !== "OPEN" || due.paidMinor > 0) throw new ConflictError("Only an unpaid bill can be skipped.");

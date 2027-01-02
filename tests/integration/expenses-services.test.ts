@@ -116,7 +116,7 @@ describe("adding and approving", () => {
 
   it("warns about a likely repeat until ticked", async () => {
     await addExpense(owner, form({ amount: "6500", vendor: "FitServe Chennai", categoryId: cat.repair }), { bytes: null }, meta);
-    const err = await fails(addExpense(desk, form({ amount: "6500", vendor: "fitserve chennai", categoryId: cat.cleaning }), { bytes: null }, meta));
+    const err = await fails(addExpense(manager, form({ amount: "6500", vendor: "fitserve chennai", categoryId: cat.cleaning }), { bytes: null }, meta));
     expect(err).toBeInstanceOf(ValidationError);
     expect((err as ValidationError).fieldErrors.allowRepeat?.[0]).toMatch(/This looks like a repeat: ₹6,500 to FitServe Chennai/);
     expect((await addExpense(desk, form({ amount: "6500", vendor: "FitServe Chennai", allowRepeat: true }), { bytes: null }, meta)).status).toBe("PENDING");
@@ -157,12 +157,12 @@ describe("bill photos", () => {
     expect(await readGymFile(trainer, fileId)).toBe(null);
     expect(await readGymFile(ownerB, fileId)).toBe(null);
 
-    // Replacing it removes the old file.
+    // Replacing it (a manager, once it's saved) removes the old file.
     const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF");
-    const { receiptId } = await setExpenseReceipt(desk, e.expenseId, pdf, meta);
+    const { receiptId } = await setExpenseReceipt(manager, e.expenseId, pdf, meta);
     expect(await db().fileAsset.count({ where: { id: fileId } })).toBe(0);
     expect((await getExpense(owner, e.expenseId)).receipt).toEqual({ id: receiptId, pdf: true });
-    expect(await fails(setExpenseReceipt(desk, e.expenseId, Buffer.from("hello"), meta))).toBeInstanceOf(ValidationError);
+    expect(await fails(setExpenseReceipt(manager, e.expenseId, Buffer.from("hello"), meta))).toBeInstanceOf(ValidationError);
     await deleteExpense(owner, e.expenseId, meta);
     expect(await db().fileAsset.count({ where: { id: receiptId } })).toBe(0);
   });
@@ -300,5 +300,99 @@ describe("alerts to owners", () => {
     await saveExpenseRules(owner, { deskLimit: 2_000_00, budgetAlerts: false, billReminders: false, warnRepeats: true, receiptRequired: false }, meta);
     await getOwnerDb().$transaction((tx) => generateGymNotifications(tx, w.gymA.id));
     expect((await db().notification.findMany({ where: { gymId: w.gymA.id, type: { in: ["EXPENSE_APPROVAL", "BILL_DUE", "BUDGET_NEAR"] } }, select: { type: true } })).map((n) => n.type)).toEqual(["EXPENSE_APPROVAL"]);
+  });
+});
+
+describe("review fixes", () => {
+  const rent = (over: Record<string, unknown> = {}) => expenseBillSchema.parse({ name: "Shop rent", categoryId: cat.rent, vendor: "", amount: "45000", frequency: "MONTHLY", firstDueOn: addDays(today(), 3), ...over });
+  const pay = (ctx: TenantContext, dueId: string, amount: number) => payBillDue(ctx, { dueId, billAmount: null, amount, spentOn: today(), method: "BANK", paidFrom: "GYM_BANK" }, meta);
+  const dueOf = async (billId: string) => (await db().expenseBillDue.findFirst({ where: { billId }, orderBy: { dueOn: "asc" }, select: { id: true } }))!.id;
+  const paidAgainst = async (dueId: string) => (await db().expense.aggregate({ where: { billDueId: dueId }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0;
+
+  it("two people paying the same bill at once pay it only once", async () => {
+    const { billId } = await saveBill(owner, null, rent(), meta);
+    const dueId = await dueOf(billId);
+    const results = await Promise.allSettled([pay(owner, dueId, 45_000_00), pay(manager, dueId, 45_000_00)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await paidAgainst(dueId)).toBe(45_000_00);
+    expect(await db().expenseBillDue.findUnique({ where: { id: dueId }, select: { status: true, paidMinor: true } })).toEqual({ status: "PAID", paidMinor: 45_000_00 });
+  });
+
+  it("two part payments at once both count", async () => {
+    const { billId } = await saveBill(owner, null, rent(), meta);
+    const dueId = await dueOf(billId);
+    await Promise.all([pay(owner, dueId, 20_000_00), pay(manager, dueId, 25_000_00)]);
+    expect(await db().expenseBillDue.findUnique({ where: { id: dueId }, select: { status: true, paidMinor: true } })).toEqual({ status: "PAID", paidMinor: 45_000_00 });
+  });
+
+  it("the jobs run recording a bill while someone pays it by hand records it once", async () => {
+    const { billId } = await saveBill(owner, null, rent({ firstDueOn: today(), autoRecord: "on" }), meta);
+    const dueId = await dueOf(billId);
+    await Promise.allSettled([getOwnerDb().$transaction((tx) => autoRecordBills(tx, w.gymA.id, today())), pay(manager, dueId, 45_000_00)]);
+    expect(await paidAgainst(dueId)).toBe(45_000_00);
+    expect(await db().expenseBillDue.findUnique({ where: { id: dueId }, select: { status: true, paidMinor: true } })).toEqual({ status: "PAID", paidMinor: 45_000_00 });
+  });
+
+  it("approving and declining at once: only one decision sticks", async () => {
+    const e = await addExpense(desk, form({ amount: "3200", title: "Cable" }), { bytes: null }, meta);
+    const results = await Promise.allSettled([decideExpense(owner, e.expenseId, { approve: true }, meta), decideExpense(owner, e.expenseId, { approve: false, reason: "No" }, meta)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await db().auditLog.count({ where: { entityId: e.expenseId, action: { in: ["expense.approve", "expense.decline"] } } })).toBe(1);
+  });
+
+  it("the CSV never starts a cell with a formula", async () => {
+    await addExpense(desk, form({ amount: "450", title: "=HYPERLINK(\"https://x.test\",\"Bill\")", vendor: "+SUM(1,1)", billNumber: "@cmd" }), { bytes: null }, meta);
+    const csv = (await exportExpenses(owner, {}, meta)).csv;
+    expect(csv).toContain("'+SUM(1");
+    expect(csv).toContain('"\'=HYPERLINK(""https://x.test"",""Bill"")"');
+    expect(csv).toContain("'@cmd");
+    expect(csv).toMatch(/,450\.00,/);
+  });
+
+  it("front desk can't swap the bill photo once the owner has approved it", async () => {
+    const e = await addExpense(desk, form({ amount: "3000", title: "Cable" }), { bytes: await jpeg() }, meta);
+    const before = (await db().expense.findUnique({ where: { id: e.expenseId }, select: { receipt: { select: { id: true, storageKey: true } } } }))!.receipt!;
+    await decideExpense(owner, e.expenseId, { approve: true }, meta);
+    expect(await fails(setExpenseReceipt(desk, e.expenseId, await jpeg(), meta))).toBeInstanceOf(ForbiddenError);
+    expect((await db().expense.findUnique({ where: { id: e.expenseId }, select: { receiptId: true } }))!.receiptId).toBe(before.id);
+    expect(await db().fileAsset.count({ where: { id: before.id } })).toBe(1);
+    // The phone's save-then-send flow still works: a saved one with no photo yet takes one, once.
+    const small = await addExpense(desk, form({ amount: "450" }), { bytes: null, coming: true }, meta);
+    expect(small.status).toBe("APPROVED");
+    await setExpenseReceipt(desk, small.expenseId, await jpeg(), meta);
+    expect(await fails(setExpenseReceipt(desk, small.expenseId, await jpeg(), meta))).toBeInstanceOf(ForbiddenError);
+    // Owners and managers still replace it.
+    await setExpenseReceipt(manager, e.expenseId, await jpeg(), meta);
+  });
+
+  it("the repeat warning doesn't tell front desk about someone else's expense", async () => {
+    await addExpense(owner, form({ amount: "6500", vendor: "FitServe Chennai", categoryId: cat.repair }), { bytes: null }, meta);
+    const err = (await fails(addExpense(desk, form({ amount: "6500", vendor: "FitServe Chennai", categoryId: cat.cleaning }), { bytes: null }, meta))) as ValidationError;
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fieldErrors.allowRepeat?.[0]).toMatch(/^This looks like a repeat/);
+    expect(err.fieldErrors.allowRepeat?.[0]).not.toMatch(/FitServe|6,500/);
+    // Their own earlier one is named.
+    await addExpense(desk, form({ amount: "700", vendor: "Aqua" }), { bytes: null }, meta);
+    expect(((await fails(addExpense(desk, form({ amount: "700", vendor: "Aqua" }), { bytes: null }, meta))) as ValidationError).fieldErrors.allowRepeat?.[0]).toMatch(/₹700 to Aqua/);
+  });
+
+  it("moving a bill's due day keeps one due a month", async () => {
+    const m = monthOf(addDays(today(), -35));
+    const monthsWithTwo = async (billId: string) => {
+      const dues = await db().expenseBillDue.findMany({ where: { billId }, select: { dueOn: true } });
+      const months = dues.map((d) => d.dueOn.toISOString().slice(0, 7));
+      return months.filter((x, i) => months.indexOf(x) !== i);
+    };
+    const open = await saveBill(owner, null, rent({ name: "Open rent", firstDueOn: `${m}-05` }), meta);
+    await saveBill(owner, open.billId, rent({ name: "Open rent", firstDueOn: `${m}-10` }), meta);
+    expect(await monthsWithTwo(open.billId)).toEqual([]);
+    expect((await db().expenseBillDue.findFirst({ where: { billId: open.billId }, orderBy: { dueOn: "asc" }, select: { dueOn: true } }))!.dueOn.toISOString().slice(0, 10)).toBe(`${m}-10`);
+
+    const paid = await saveBill(owner, null, rent({ name: "Paid rent", firstDueOn: `${m}-05` }), meta);
+    await pay(owner, await dueOf(paid.billId), 45_000_00);
+    await saveBill(owner, paid.billId, rent({ name: "Paid rent", firstDueOn: `${m}-10` }), meta);
+    expect(await monthsWithTwo(paid.billId)).toEqual([]);
+    await listBills(owner);
+    expect(await monthsWithTwo(paid.billId)).toEqual([]);
   });
 });
