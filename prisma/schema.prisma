@@ -214,6 +214,9 @@ enum NotificationType {
   FREEZE_APPROVED
   FREEZE_DECLINED
   REFERRAL_REWARD
+  EXPENSE_APPROVAL
+  BILL_DUE
+  BUDGET_NEAR
 }
 
 enum FreezeRequestStatus {
@@ -236,6 +239,7 @@ enum FileKind {
   PRODUCT_PHOTO
   HOME_BANNER
   FOOD_PHOTO
+  EXPENSE_RECEIPT
 }
 
 enum BannerKind {
@@ -459,6 +463,12 @@ model Gym {
   studioSettings       GymStudioSettings?
   studioPlays          StudioPlay[]
   shopOrderItems       ShopOrderItem[]
+  expenseSettings      ExpenseSettings?
+  expenseCategories    ExpenseCategory[]
+  expenseVendors       ExpenseVendor[]
+  expenses             Expense[]
+  expenseBills         ExpenseBill[]
+  expenseBillDues      ExpenseBillDue[]
 }
 
 model GymSubscription {
@@ -593,6 +603,8 @@ model StaffMember {
   leadsAssigned     Lead[]                   @relation("LeadAssignee")
   shopOrdersHandled ShopOrder[]
   homeBanners       HomeBanner[]
+  expensesAdded     Expense[]                @relation("ExpenseAddedBy")
+  expensesDecided   Expense[]                @relation("ExpenseDecidedBy")
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -710,6 +722,7 @@ model Location {
   rooms        Room[]
   checkIns     CheckIn[]
   devices      AccessDevice[]
+  expenses     Expense[]
 
   @@unique([gymId, id])
   @@unique([gymId, name])
@@ -1295,12 +1308,13 @@ model FileAsset {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  gym          Gym           @relation(fields: [gymId], references: [id])
-  uploadedBy   StaffMember?  @relation(fields: [gymId, uploadedById], references: [gymId, id])
-  memberPhotos Member[]
-  shopProducts ShopProduct[]
-  homeBanners  HomeBanner[]
-  dietFoods    DietFood[]
+  gym             Gym           @relation(fields: [gymId], references: [id])
+  uploadedBy      StaffMember?  @relation(fields: [gymId, uploadedById], references: [gymId, id])
+  memberPhotos    Member[]
+  shopProducts    ShopProduct[]
+  homeBanners     HomeBanner[]
+  dietFoods       DietFood[]
+  expenseReceipts Expense[]
 
   @@unique([gymId, id])
   @@index([gymId, kind])
@@ -3155,4 +3169,195 @@ model DietDayLog {
 
   @@unique([memberId, onDate])
   @@index([gymId, memberId, onDate])
+}
+
+// ═══════════════════════════ Expenses and profit ═══════════════════════════
+// docs/superpowers/plans/2027-01-02-expenses.md. Staff only: members never read these.
+
+enum ExpenseMethod {
+  CASH
+  UPI
+  CARD
+  BANK
+}
+
+/// Where the money for an expense came from.
+enum ExpensePaidFrom {
+  CASH_DRAWER
+  GYM_BANK
+  OWNER
+}
+
+/// Running costs count towards budgets and cost per member; big purchases are shown apart.
+enum ExpenseCountsAs {
+  RUNNING
+  BIG_PURCHASE
+}
+
+/// PENDING: added by front desk above the gym's limit, waiting for the owner. Only APPROVED counts.
+enum ExpenseStatus {
+  APPROVED
+  PENDING
+  DECLINED
+}
+
+enum BillFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum BillDueStatus {
+  OPEN
+  PAID
+  SKIPPED
+}
+
+/// A gym's expense rules (made the first time the owner saves them; defaults until then).
+model ExpenseSettings {
+  id              String   @id @default(cuid(2))
+  gymId           String   @unique
+  /// Front desk can add up to this without the owner's approval.
+  deskLimitMinor  Int      @default(200000)
+  budgetAlerts    Boolean  @default(true)
+  billReminders   Boolean  @default(true)
+  warnRepeats     Boolean  @default(true)
+  receiptRequired Boolean  @default(false)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id])
+}
+
+/// Ready-made categories are copied in on first use (builtinKey); gyms rename, budget, hide or add.
+model ExpenseCategory {
+  id                 String          @id @default(cuid(2))
+  gymId              String
+  builtinKey         String?
+  name               String
+  countsAs           ExpenseCountsAs @default(RUNNING)
+  monthlyBudgetMinor Int?
+  sortOrder          Int             @default(0)
+  archivedAt         DateTime?       @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+
+  gym      Gym           @relation(fields: [gymId], references: [id])
+  expenses Expense[]
+  bills    ExpenseBill[]
+
+  @@unique([gymId, id])
+  @@unique([gymId, builtinKey])
+}
+
+model ExpenseVendor {
+  id         String    @id @default(cuid(2))
+  gymId      String
+  name       String
+  phone      String?
+  gstin      String?
+  note       String?
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  gym      Gym           @relation(fields: [gymId], references: [id])
+  expenses Expense[]
+  bills    ExpenseBill[]
+
+  @@unique([gymId, id])
+  @@index([gymId, name])
+}
+
+model Expense {
+  id            String          @id @default(cuid(2))
+  gymId         String
+  categoryId    String
+  vendorId      String?
+  locationId    String?
+  /// What for ("December salaries"); the list shows the category when empty.
+  title         String?
+  amountMinor   Int
+  /// GST on the bill, for the accountant (already inside amountMinor).
+  gstMinor      Int?
+  billNumber    String?
+  spentOn       DateTime        @db.Date
+  method        ExpenseMethod
+  paidFrom      ExpensePaidFrom @default(GYM_BANK)
+  receiptId     String?
+  status        ExpenseStatus   @default(APPROVED)
+  /// Null when GymPilot recorded a repeating bill by itself.
+  addedById     String?
+  decidedById   String?
+  decidedAt     DateTime?       @db.Timestamptz(3)
+  declineReason String?
+  /// Set when this pays (all or part of) a repeating bill.
+  billDueId     String?
+  imported      Boolean         @default(false)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
+
+  gym       Gym             @relation(fields: [gymId], references: [id])
+  category  ExpenseCategory @relation(fields: [gymId, categoryId], references: [gymId, id])
+  vendor    ExpenseVendor?  @relation(fields: [gymId, vendorId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  location  Location?       @relation(fields: [gymId, locationId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  receipt   FileAsset?      @relation(fields: [gymId, receiptId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  addedBy   StaffMember?    @relation("ExpenseAddedBy", fields: [gymId, addedById], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy StaffMember?    @relation("ExpenseDecidedBy", fields: [gymId, decidedById], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  billDue   ExpenseBillDue? @relation(fields: [gymId, billDueId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([gymId, id])
+  @@index([gymId, spentOn])
+  @@index([gymId, status])
+  @@index([gymId, billDueId])
+}
+
+/// A repeating bill: rent, salaries, EB, licences. Its dues are put on the list ahead of time.
+model ExpenseBill {
+  id          String         @id @default(cuid(2))
+  gymId       String
+  name        String
+  categoryId  String
+  vendorId    String?
+  /// Null: the amount changes each time (EB bill) and is filled in when paying.
+  amountMinor Int?
+  frequency   BillFrequency
+  /// 1-31; 31 means the month's last day.
+  dueDay      Int
+  startsOn    DateTime       @db.Date
+  method      ExpenseMethod?
+  /// On the due day GymPilot records it as paid (fixed amount, auto-debit).
+  autoRecord  Boolean        @default(false)
+  stoppedAt   DateTime?      @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  gym      Gym              @relation(fields: [gymId], references: [id])
+  category ExpenseCategory  @relation(fields: [gymId, categoryId], references: [gymId, id])
+  vendor   ExpenseVendor?   @relation(fields: [gymId, vendorId], references: [gymId, id], onDelete: Restrict, onUpdate: Restrict)
+  dues     ExpenseBillDue[]
+
+  @@unique([gymId, id])
+}
+
+/// One due date of a repeating bill. Paid by one or more expenses (part payments).
+model ExpenseBillDue {
+  id          String        @id @default(cuid(2))
+  gymId       String
+  billId      String
+  dueOn       DateTime      @db.Date
+  /// The bill's amount this time (null until known for bills whose amount changes).
+  amountMinor Int?
+  paidMinor   Int           @default(0)
+  status      BillDueStatus @default(OPEN)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  gym      Gym         @relation(fields: [gymId], references: [id])
+  bill     ExpenseBill @relation(fields: [gymId, billId], references: [gymId, id])
+  payments Expense[]
+
+  @@unique([gymId, id])
+  @@unique([billId, dueOn])
+  @@index([gymId, status, dueOn])
 }
