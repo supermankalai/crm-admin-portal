@@ -83,6 +83,7 @@ export function quickActionsFor(gym: QuickGym, data: QuickData): QuickAction[] {
     freeze: { key: "freeze", label: "Freeze requests", icon: "snow-outline", to: route("/alerts"), show: can("members.edit"), badge: count(data.freezeRequests) },
     ending: { key: "ending", label: "Expiring soon", icon: "time-outline", to: route("/members?status=ending"), show: true },
     classes: { key: "classes", label: "Today's classes", icon: "calendar-outline", to: route("/classes"), show: true },
+    addExpense: { key: "addExpense", label: "Add expense", icon: "wallet-outline", to: more("/more/expenses/add"), show: writable && can("expenses.add") },
     shopOrders: { key: "shopOrders", label: "Shop orders", icon: "receipt-outline", to: more("/more/shop-orders"), show: !!gym.shop && can("shop.orders") },
   };
 
@@ -110,12 +111,12 @@ export function quickActionsFor(gym: QuickGym, data: QuickData): QuickAction[] {
     case "OWNER":
     case "MANAGER": {
       const s = staffTiles;
-      tiles = [s.addMember, s.collect, s.sell, s.enquiry, s.followUps, s.freeze, s.ending, s.classes, s.shopOrders];
+      tiles = [s.addMember, s.collect, s.sell, s.enquiry, s.followUps, s.freeze, s.ending, s.classes, s.addExpense, s.shopOrders];
       break;
     }
     case "FRONT_DESK": {
       const s = staffTiles;
-      tiles = [s.enquiry, s.followUps, s.addMember, s.collect, s.classes, s.ending];
+      tiles = [s.enquiry, s.followUps, s.addMember, s.collect, s.classes, s.ending, s.addExpense];
       break;
     }
     case "TRAINER":

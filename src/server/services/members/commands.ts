@@ -214,6 +214,13 @@ export async function readGymFile(ctx: TenantContext, fileId: string) {
       const visible = await tx.member.count({ where: { photoFileId: fileId, ...visibilityWhere(ctx) } });
       if (!visible) return null;
     }
+    // Bill photos: whoever manages expenses, or the person who added that expense.
+    if (found?.kind === "EXPENSE_RECEIPT") {
+      if (ctx.permissions.has("expenses.manage")) return found;
+      if (!ctx.permissions.has("expenses.add") || !ctx.staffId) return null;
+      const own = await tx.expense.count({ where: { receiptId: fileId, addedById: ctx.staffId } });
+      if (!own) return null;
+    }
     return found;
   });
   if (!asset) return null;

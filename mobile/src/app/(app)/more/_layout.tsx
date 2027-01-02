@@ -26,6 +26,8 @@ export default function MoreLayout() {
       <Stack.Screen name="shop-orders" options={{ title: "Shop orders" }} />
       <Stack.Screen name="shop-products/index" options={{ title: "Products" }} />
       <Stack.Screen name="shop-products/edit" options={{ title: "Product" }} />
+      <Stack.Screen name="expenses/index" options={{ title: "Expenses" }} />
+      <Stack.Screen name="expenses/add" options={{ title: "Add expense" }} />
       <Stack.Screen name="studio/index" options={{ title: "GymPilot Studio" }} />
       <Stack.Screen name="studio/[group]" options={{ title: "Studio" }} />
       <Stack.Screen name="profile" options={{ title: "My details" }} />

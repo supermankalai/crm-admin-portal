@@ -1,6 +1,6 @@
 import { quickActionsFor, trainerQuickData, type QuickGym } from "@/nav/quick-actions";
 
-const ALL_STAFF = ["members.create", "payments.record", "leads.manage", "members.edit", "shop.orders", "classes.view"];
+const ALL_STAFF = ["members.create", "payments.record", "leads.manage", "members.edit", "shop.orders", "classes.view", "expenses.add"];
 const gym = (role: QuickGym["role"], over: Partial<QuickGym> = {}): QuickGym => ({
   role,
   permissions: role === "MEMBER" ? [] : ALL_STAFF,
@@ -39,7 +39,8 @@ describe("quick actions: members", () => {
 describe("quick actions: owners and managers", () => {
   it("lists the nine owner shortcuts, Add member first, with waiting counts", () => {
     const a = quickActionsFor(gym("OWNER"), { followUpsToCall: 6, freezeRequests: 2 });
-    expect(a.map((x) => x.label)).toEqual(["Add member", "Collect payment", "Sell a plan", "Add enquiry", "Follow-ups", "Freeze requests", "Expiring soon", "Today's classes", "Shop orders"]);
+    expect(a.map((x) => x.label)).toEqual(["Add member", "Collect payment", "Sell a plan", "Add enquiry", "Follow-ups", "Freeze requests", "Expiring soon", "Today's classes", "Add expense", "Shop orders"]);
+    expect(a.find((x) => x.label === "Add expense")?.to).toEqual({ kind: "more", href: "/more/expenses/add" });
     expect(a[0].primary).toBe(true);
     expect(a.find((x) => x.label === "Follow-ups")?.badge).toBe(6);
     expect(a.find((x) => x.label === "Freeze requests")).toMatchObject({ badge: 2, to: { kind: "route", href: "/alerts" } });
@@ -61,13 +62,15 @@ describe("quick actions: owners and managers", () => {
     expect(labels(gym("OWNER", { access: { writable: false } }))).not.toEqual(expect.arrayContaining(["Add member"]));
     expect(labels(gym("OWNER", { access: { writable: false } }))).not.toContain("Add enquiry");
     expect(labels(gym("OWNER", { access: { writable: false } }))).not.toContain("Collect payment");
+    expect(labels(gym("OWNER", { access: { writable: false } }))).not.toContain("Add expense");
+    expect(labels(gym("FRONT_DESK", { permissions: ALL_STAFF.filter((p) => p !== "expenses.add") }))).not.toContain("Add expense");
   });
 });
 
 describe("quick actions: front desk", () => {
   it("lists six shortcuts, Add enquiry first", () => {
     const a = quickActionsFor(gym("FRONT_DESK"), { followUpsToCall: 6 });
-    expect(a.map((x) => x.label)).toEqual(["Add enquiry", "Follow-ups", "Add member", "Collect payment", "Today's classes", "Expiring soon"]);
+    expect(a.map((x) => x.label)).toEqual(["Add enquiry", "Follow-ups", "Add member", "Collect payment", "Today's classes", "Expiring soon", "Add expense"]);
     expect(a[0].primary).toBe(true);
   });
 

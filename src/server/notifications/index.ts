@@ -4,8 +4,13 @@ import { OFFLINE_ALERT_AFTER_MS } from "@/domain/biometric";
 import { addDays, diffDays, formatDate, formatDateTime, fromDateString, localDate, localDateTime, toDateString, type DateString } from "@/domain/dates";
 import { LEAD_NOTES } from "@/domain/lead-automation";
 import { formatInvoiceNumber } from "@/domain/billing";
+import { billReminderStage, budgetLevel, budgetPercent, monthFirstDay, monthLastDay, monthOf } from "@/domain/expenses";
+import { formatMoneyFigure } from "@/domain/money";
 import {
+  billDueText,
+  budgetNearText,
   CLASS_REMINDER_MINUTES,
+  expenseApprovalText,
   classFullText,
   classReminderText,
   dedupeKey,
@@ -104,6 +109,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
     where: { id: gymId },
     select: {
       timezone: true,
+      currency: true,
       status: true,
       subscription: { select: { status: true, trialEndsAt: true, currentPeriodEnd: true, plan: { select: { name: true, maxMembers: true, maxStaff: true, maxLocations: true, featureLiveSessions: true, featureBiometricDevices: true, featureMarketing: true } } } },
     },
@@ -207,6 +213,7 @@ export async function generateGymNotifications(tx: Tx, gymId: string, now = new 
   if (gym.subscription?.plan.featureLiveSessions) await liveStarting(tx, gymId, gym.timezone, now, toMember, direct);
   if (gym.subscription?.plan.featureBiometricDevices) await deviceAlerts(tx, gymId, gym.timezone, now, subjects);
   await freezeRequestAlerts(tx, gymId, subjects);
+  await expenseAlerts(tx, gymId, today, gym.currency, subjects);
   if (gym.subscription?.plan.featureMarketing) {
     await leadAlerts(tx, gymId, gym.timezone, today, now, direct);
     await metaAlerts(tx, gymId, direct);
@@ -395,6 +402,56 @@ async function freezeRequestAlerts(tx: Tx, gymId: string, subjects: Subject[]) {
   for (const r of waiting) {
     const name = `${r.member.firstName} ${r.member.lastName}`.trim();
     subjects.push({ kind: "FREEZE_REQUEST", key: r.id, ...freezeRequestText(name, r.days, formatDate(toDateString(r.startDate))), entityType: "FreezeRequest", entityId: r.id });
+  }
+}
+
+/**
+ * Expenses, to owners (docs/superpowers/plans/2027-01-02-expenses.md): an expense waiting for approval
+ * (once each), a bill due in the next 3 days and on the day (each stage once), and a category at 80%
+ * and 100% of its monthly budget (each level once a month). The last two follow the gym's switches.
+ */
+async function expenseAlerts(tx: Tx, gymId: string, today: DateString, currency: string, subjects: Subject[]) {
+  const money = (minor: number) => formatMoneyFigure(minor, currency);
+  const waiting = await tx.expense.findMany({
+    where: { gymId, status: "PENDING" },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+    select: { id: true, title: true, amountMinor: true, category: { select: { name: true } }, addedBy: { select: { user: { select: { name: true } } } } },
+  });
+  for (const e of waiting) subjects.push({ kind: "EXPENSE_APPROVAL", key: e.id, ...expenseApprovalText(e.addedBy?.user.name ?? "Someone", money(e.amountMinor), e.title ?? e.category.name), entityType: "Expense", entityId: e.id });
+
+  const rules = await tx.expenseSettings.findUnique({ where: { gymId }, select: { billReminders: true, budgetAlerts: true } });
+  if (rules?.billReminders ?? true) {
+    const dues = await tx.expenseBillDue.findMany({
+      where: { gymId, status: "OPEN", dueOn: { gte: fromDateString(today), lte: fromDateString(addDays(today, 3)) }, bill: { stoppedAt: null } },
+      take: 50,
+      select: { id: true, dueOn: true, amountMinor: true, paidMinor: true, bill: { select: { name: true, amountMinor: true } } },
+    });
+    for (const d of dues) {
+      const dueOn = toDateString(d.dueOn);
+      const stage = billReminderStage(dueOn, today);
+      if (!stage) continue;
+      const amount = d.amountMinor ?? d.bill.amountMinor;
+      subjects.push({ kind: "BILL_DUE", key: `${d.id}:${stage}`, ...billDueText(d.bill.name, amount === null ? null : money(amount - d.paidMinor), formatDate(dueOn), stage), entityType: "ExpenseBillDue", entityId: d.id });
+    }
+  }
+  if (rules?.budgetAlerts ?? true) {
+    const month = monthOf(today);
+    const cats = await tx.expenseCategory.findMany({ where: { gymId, archivedAt: null, countsAs: "RUNNING", monthlyBudgetMinor: { gt: 0 } }, select: { id: true, name: true, monthlyBudgetMinor: true } });
+    if (cats.length) {
+      const spent = await tx.expense.groupBy({
+        by: ["categoryId"],
+        where: { gymId, status: "APPROVED", categoryId: { in: cats.map((c) => c.id) }, spentOn: { gte: fromDateString(monthFirstDay(month)), lte: fromDateString(monthLastDay(month)) } },
+        _sum: { amountMinor: true },
+      });
+      const by = new Map(spent.map((s) => [s.categoryId, s._sum.amountMinor ?? 0]));
+      for (const c of cats) {
+        const used = by.get(c.id) ?? 0;
+        const level = budgetLevel(used, c.monthlyBudgetMinor);
+        if (!level) continue;
+        subjects.push({ kind: "BUDGET_NEAR", key: `${c.id}:${month}:${level}`, ...budgetNearText(c.name, money(c.monthlyBudgetMinor!), budgetPercent(used, c.monthlyBudgetMinor) ?? 0, level), entityType: "ExpenseCategory", entityId: c.id });
+      }
+    }
   }
 }
 

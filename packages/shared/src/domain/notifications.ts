@@ -40,7 +40,10 @@ export type NotificationKind =
   | "FREEZE_REQUEST"
   | "FREEZE_APPROVED"
   | "FREEZE_DECLINED"
-  | "REFERRAL_REWARD";
+  | "REFERRAL_REWARD"
+  | "EXPENSE_APPROVAL"
+  | "BILL_DUE"
+  | "BUDGET_NEAR";
 
 /** Marketing alerts to staff about leads (switched by "leads"). */
 export const LEAD_KINDS: readonly NotificationKind[] = ["LEAD_NEW", "LEAD_FOLLOW_UP_DUE", "META_RECONNECT", "WHATSAPP_ATTENTION"];
@@ -55,7 +58,7 @@ export const PT_KINDS: readonly NotificationKind[] = ["PT_ASSIGNED", "PT_ENDED",
 export const LIVE_KINDS: readonly NotificationKind[] = ["LIVE_CLASS_STARTING", "LIVE_PT_STARTING"];
 
 /** Alerts sent to staff by role (the rest go to a specific member, or everyone for announcements). */
-export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL" | "DEVICE_OFFLINE" | "DEVICE_REVIEW" | "FREEZE_REQUEST";
+export type StaffAlertKind = "MEMBERSHIP_EXPIRING" | "PAYMENT_OVERDUE" | "PLAN_LIMIT_NEAR" | "SUBSCRIPTION_EXPIRING" | "CLASS_FULL" | "DEVICE_OFFLINE" | "DEVICE_REVIEW" | "FREEZE_REQUEST" | "EXPENSE_APPROVAL" | "BILL_DUE" | "BUDGET_NEAR";
 
 export const EXPIRY_WARNING_DAYS = 7;
 export const SUBSCRIPTION_WARNING_DAYS = 7;
@@ -72,6 +75,10 @@ export const RECIPIENT_ROLES: Record<StaffAlertKind, readonly GymRole[]> = {
   DEVICE_REVIEW: ["OWNER", "MANAGER"],
   // Only owners and managers can approve a freeze (members.edit).
   FREEZE_REQUEST: ["OWNER", "MANAGER"],
+  // Expenses: only owners approve, and bills and budgets are the owner's money.
+  EXPENSE_APPROVAL: ["OWNER"],
+  BILL_DUE: ["OWNER"],
+  BUDGET_NEAR: ["OWNER"],
 };
 
 /** Members are reminded this long before a class they booked. */
@@ -274,6 +281,12 @@ export function pushText(kind: NotificationKind, recipient: Recipient, gymName: 
         return "There's an update on an online payment.";
       case "FREEZE_REQUEST":
         return "A member asked to freeze their plan.";
+      case "EXPENSE_APPROVAL":
+        return "An expense is waiting for your approval.";
+      case "BILL_DUE":
+        return "A bill is due soon.";
+      case "BUDGET_NEAR":
+        return "A spending budget is nearly used up.";
       case "PT_ASSIGNED":
         return "You have a new PT client.";
       case "PT_ENDED":
@@ -303,6 +316,24 @@ function truncate(text: string, max: number) {
 }
 
 // ── Freeze requests and referrals ──
+
+/** Front desk added an expense over the gym's limit (owners approve it). */
+export function expenseApprovalText(addedBy: string, amount: string, what: string) {
+  return { title: "Expense to approve", body: `${addedBy} added ${amount} for ${what}. Approve or decline it in Expenses.` };
+}
+
+/** A repeating bill is due: 3 days before ("soon") and on the day. amount is null when it changes each time. */
+export function billDueText(billName: string, amount: string | null, dueDay: string, stage: "soon" | "today") {
+  const what = amount ? `${billName} (${amount})` : billName;
+  return stage === "today" ? { title: "Bill due today", body: `${what} is due today.` } : { title: "Bill due soon", body: `${what} is due on ${dueDay}.` };
+}
+
+/** A category used 80% ("near") or all ("reached") of its monthly budget. */
+export function budgetNearText(category: string, budget: string, percent: number, level: "near" | "reached") {
+  return level === "reached"
+    ? { title: "Budget used up", body: `${category} has used ${percent}% of its ${budget} budget this month.` }
+    : { title: "Budget nearly used", body: `${category} has used ${percent}% of its ${budget} budget this month.` };
+}
 
 export function freezeRequestText(memberName: string, days: number, fromDay: string) {
   return { title: "Freeze request", body: `${memberName} asked to freeze for ${plural(days, "day")} from ${fromDay}.` };

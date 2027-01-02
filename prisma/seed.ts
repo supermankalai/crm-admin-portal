@@ -20,6 +20,7 @@ async function main() {
   const { seedMemberApp } = await import("./seed/member-app");
   const { removeSeededPhotoFiles, seedFitness } = await import("./seed/fitness");
   const { seedDiet } = await import("./seed/diet");
+  const { seedExpenses } = await import("./seed/expenses");
   const { seedEngagement } = await import("./seed/engagement");
   const { seedMaestroFixtures } = await import("./seed/maestro");
   const { seedDevices } = await import("./seed/devices");
@@ -93,6 +94,9 @@ async function main() {
 
     console.log("Diet plans…");
     await seedDiet(db);
+
+    console.log("Expenses and bills…");
+    await seedExpenses(db);
 
     console.log("Announcements, notifications and preferences…");
     await seedEngagement(db);

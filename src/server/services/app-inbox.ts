@@ -27,7 +27,7 @@ type Target = "classes" | "membership" | "payments" | "announcements" | "alerts"
  * Kinds added after the app's type list was fixed. Older APKs reject a list with a type they don't
  * know, so these go out as SYSTEM; the target still opens the right screen.
  */
-const SENT_AS_SYSTEM: ReadonlySet<string> = new Set(["FREEZE_REQUEST", "FREEZE_APPROVED", "FREEZE_DECLINED", "REFERRAL_REWARD"]);
+const SENT_AS_SYSTEM: ReadonlySet<string> = new Set(["FREEZE_REQUEST", "FREEZE_APPROVED", "FREEZE_DECLINED", "REFERRAL_REWARD", "EXPENSE_APPROVAL", "BILL_DUE", "BUDGET_NEAR"]);
 export const appType = (type: NotificationType): AppNotificationType => (SENT_AS_SYSTEM.has(type) ? "SYSTEM" : (type as AppNotificationType));
 
 /** Where a notification leads in the app, by who's looking. */
